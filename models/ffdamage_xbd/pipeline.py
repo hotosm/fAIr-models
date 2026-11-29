@@ -47,7 +47,7 @@ def _meta(params: dict[str, Any]) -> dict[str, Any]:
 
 
 def predict(session: Any, input_images: dict[str, str], params: dict[str, Any]) -> dict[str, Any]:
-    """Module-level predict for `fair.serve.base`: `ffdamage.serve.predict_geotiffs`, features renamed to the fAIr schema."""
+    """Module-level predict for `fair.serve.base`: ffdamage predict_geotiffs / predict_frames in the fAIr schema."""
     from ffdamage.serve import predict_geotiffs
 
     p = {**DEFAULT_INFERENCE_PARAMS, **(params or {})}
@@ -96,7 +96,7 @@ def _session_gsd(session: Any) -> float:
 
 
 def preprocess(image_path: Any, params: dict[str, Any] | None = None) -> Any:
-    """Chip -> float32 tensor (1, 3, H, W) in [0, 1] resampled to the model GSD; normalisation is inside the ONNX graph."""
+    """Chip -> float32 (1, 3, H, W) in [0, 1] at the model GSD; normalisation is inside the ONNX graph."""
     import numpy as np
     from ffdamage.geo import gsd_of, read_tile, resample_to_gsd
 
@@ -162,8 +162,13 @@ def _training_labels(labels_path: Path, frames: dict[str, Any] | None) -> Path:
         geographic = CRS.from_user_input(crs_name).is_geographic
 
     def square(x: float, y: float, half_x: float, half_y: float) -> list[list[float]]:
-        return [[x - half_x, y - half_y], [x + half_x, y - half_y], [x + half_x, y + half_y], [x - half_x, y + half_y],
-                [x - half_x, y - half_y]]
+        return [
+            [x - half_x, y - half_y],
+            [x + half_x, y - half_y],
+            [x + half_x, y + half_y],
+            [x - half_x, y + half_y],
+            [x - half_x, y - half_y],
+        ]
 
     def halves(props: dict[str, Any], y: float) -> tuple[float, float]:
         half = POINT_LABEL_M / 2
@@ -185,7 +190,8 @@ def _training_labels(labels_path: Path, frames: dict[str, Any] | None) -> Path:
         if geometry.get("type") in ("Point", "MultiPoint"):
             points = [geometry["coordinates"]] if geometry["type"] == "Point" else geometry["coordinates"]
             hx, hy = halves(props, float(points[0][1]) if points else 0.0)
-            geometry = {"type": "MultiPolygon", "coordinates": [[square(float(x), float(y), hx, hy)] for x, y, *_ in points]}
+            squares = [[square(float(x), float(y), hx, hy)] for x, y, *_ in points]
+            geometry = {"type": "MultiPolygon", "coordinates": squares}
         features.append({**feature, "properties": props, "geometry": geometry})
     out = Path(tempfile.mkdtemp(prefix="ffdamage-labels-")) / "labels.geojson"
     out.write_text(json.dumps({**data, "features": features}))
@@ -317,7 +323,7 @@ def train_model(
 
     chips_dir, frames = _resolve_inputs(dataset_chips[IMAGE_INPUT])
     model, meta = load_full(str(_local_weights(base_model_weights)))
-    # `gsd_m` hyperparameter: resolution the local model is fine-tuned (and later served) at, e.g. 0.10 for drone imagery
+    # `gsd_m`: resolution the local model is fine-tuned (and later served) at, e.g. 0.10 for drone imagery
     gsd_m = float(hyperparameters.get("gsd_m", meta.get("gsd_m", DEFAULT_GSD_M)))
     meta = {**meta, "gsd_m": gsd_m}
     lora_rank = int(hyperparameters.get("lora_rank", 0))
@@ -377,9 +383,7 @@ def evaluate_model(
     trained_model.cpu()
 
     cutoff = choose_score_threshold(pred, gt, images) if len(pred) else 0.0
-    m = building_metrics(
-        pred, gt, images, cutoff, damage_threshold=float(hyperparameters.get("damage_threshold", 0.5))
-    )
+    m = building_metrics(pred, gt, images, cutoff, damage_threshold=float(hyperparameters.get("damage_threshold", 0.5)))
     metrics = {
         "building_recall": round(_finite(m["recall"]), 4),
         "damaged_recall": round(_finite(m["damaged_recall"]), 4),

@@ -73,9 +73,9 @@ def test_train_model_gsd(
     toy_chips: Path, toy_labels: Path, base_hyperparameters: dict[str, Any], tiny_weights: str
 ) -> None:
     """A local model fine-tuned at another resolution (drone) keeps it, and export writes it into the ONNX metadata."""
-    from models.ffdamage_xbd.pipeline import GSD_METADATA_KEY, export_onnx
-
     import onnx
+
+    from models.ffdamage_xbd.pipeline import GSD_METADATA_KEY, export_onnx
 
     hp = {**base_hyperparameters, **TINY_HP, "gsd_m": 0.25}
     info = _split(toy_chips, toy_labels, hp)
@@ -186,8 +186,13 @@ def toy_frames(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, Path]:
         arr[y0 : y0 + 24, x0 : x0 + 24] = 230
         Image.fromarray(arr).save(images / name, quality=95)
         ring = [[x0, y0], [x0 + 24, y0], [x0 + 24, y0 + 24], [x0, y0 + 24], [x0, y0]]
-        feats.append({"type": "Feature", "properties": {"image": name, "damaged": k % 2 == 0},
-                      "geometry": {"type": "Polygon", "coordinates": [ring]}})
+        feats.append(
+            {
+                "type": "Feature",
+                "properties": {"image": name, "damaged": k % 2 == 0},
+                "geometry": {"type": "Polygon", "coordinates": [ring]},
+            }
+        )
         meta[name] = {"gsd_m": 0.25, "split": "val" if k == 3 else "train"}
     meta["DJI_0000.JPG"]["corners"] = [[85.0, 28.0], [85.0003, 28.0], [85.0003, 27.9998], [85.0, 27.9998]]
     (images / "images.json").write_text(json.dumps(meta))
@@ -240,18 +245,27 @@ def test_frames_pipeline(
 
 
 def test_training_labels(tmp_path: Path) -> None:
-    """fAIr's class value in `label` becomes `damaged`; point labels become 10 m squares (degrees, pixels for frames)."""
+    """fAIr's class value in `label` becomes `damaged`; point labels become 10 m squares (degrees; pixels on frames)."""
     import json
 
     from models.ffdamage_xbd.pipeline import _training_labels
 
     feats = [
-        {"type": "Feature", "properties": {"class": "damaged", "label": 2},
-         "geometry": {"type": "Point", "coordinates": [85.0, 28.0]}},
-        {"type": "Feature", "properties": {"class": "undamaged", "label": 1},
-         "geometry": {"type": "Polygon", "coordinates": [[[85, 28], [85.0001, 28], [85.0001, 28.0001], [85, 28]]]}},
-        {"type": "Feature", "properties": {"damaged": None},
-         "geometry": {"type": "Polygon", "coordinates": [[[85, 28], [85.0001, 28], [85.0001, 28.0001], [85, 28]]]}},
+        {
+            "type": "Feature",
+            "properties": {"class": "damaged", "label": 2},
+            "geometry": {"type": "Point", "coordinates": [85.0, 28.0]},
+        },
+        {
+            "type": "Feature",
+            "properties": {"class": "undamaged", "label": 1},
+            "geometry": {"type": "Polygon", "coordinates": [[[85, 28], [85.0001, 28], [85.0001, 28.0001], [85, 28]]]},
+        },
+        {
+            "type": "Feature",
+            "properties": {"damaged": None},
+            "geometry": {"type": "Polygon", "coordinates": [[[85, 28], [85.0001, 28], [85.0001, 28.0001], [85, 28]]]},
+        },
     ]
     src = tmp_path / "labels.geojson"
     src.write_text(json.dumps({"type": "FeatureCollection", "features": feats}))
@@ -262,11 +276,17 @@ def test_training_labels(tmp_path: Path) -> None:
     assert (max(ys) - min(ys)) * 110_574 == pytest.approx(10.0, rel=1e-6)
     assert (max(xs) - min(xs)) * 111_320 * 0.8829475928589269 == pytest.approx(10.0, rel=1e-6)  # cos 28 deg
 
-    frame = [{"type": "Feature", "properties": {"image": "a.jpg", "label": 1},
-              "geometry": {"type": "Point", "coordinates": [100.0, 50.0]}}]
+    frame = [
+        {
+            "type": "Feature",
+            "properties": {"image": "a.jpg", "label": 1},
+            "geometry": {"type": "Point", "coordinates": [100.0, 50.0]},
+        }
+    ]
     src.write_text(json.dumps({"type": "FeatureCollection", "features": frame}))
     (ring,) = json.loads(_training_labels(src, {"a.jpg": {"gsd_m": 0.05}}).read_text())["features"][0]["geometry"][
-        "coordinates"][0]
+        "coordinates"
+    ][0]
     assert max(p[0] for p in ring) - min(p[0] for p in ring) == pytest.approx(200.0)  # 10 m / 0.05 m per px
     with pytest.raises(ValueError, match="gsd_m"):
         _training_labels(src, {})

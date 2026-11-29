@@ -1,0 +1,114 @@
+{
+  "type": "Feature",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://stac-extensions.github.io/label/v1.0.1/schema.json",
+    "https://stac-extensions.github.io/file/v2.1.0/schema.json",
+    "https://stac-extensions.github.io/version/v1.2.0/schema.json",
+    "https://hotosm.github.io/fAIr-models/schemas/v1.0.0/dataset/schema.json"
+  ],
+  "id": "ffdamage-xbd-sample",
+  "geometry": {
+    "type": "MultiPolygon",
+    "coordinates": [
+      [
+        [
+          [
+            85.29237213134766,
+            28.109551191172844
+          ],
+          [
+            85.30333099365234,
+            28.109551191172844
+          ],
+          [
+            85.30333099365234,
+            28.119213761267964
+          ],
+          [
+            85.29237213134766,
+            28.119213761267964
+          ],
+          [
+            85.29237213134766,
+            28.109551191172844
+          ]
+        ]
+      ]
+    ]
+  },
+  "bbox": [
+    85.29237213134766,
+    28.109551191172844,
+    85.30333099365234,
+    28.119213761267964
+  ],
+  "properties": {
+    "title": "ffdamage-xbd-sample",
+    "description": "CI sample for ffdamage-xbd: 64 post-flood chips (zoom 18) around Dhunche, Rasuwa, Nepal, from the model's fair:preview imagery, with OSM building footprints.",
+    "label:type": "vector",
+    "label:tasks": [
+      "object-detection"
+    ],
+    "label:classes": [
+      {
+        "name": "class",
+        "classes": [
+          "damaged",
+          "undamaged"
+        ]
+      }
+    ],
+    "label:properties": [
+      "class"
+    ],
+    "keywords": [
+      "building",
+      "object-detection",
+      "polygon"
+    ],
+    "fair:user_id": "anonymous",
+    "version": "1",
+    "deprecated": false,
+    "providers": [
+      {
+        "name": "anonymous",
+        "roles": [
+          "producer"
+        ]
+      }
+    ],
+    "fair:source_imagery": "https://titiler.hotosm.org/cog/tiles/WebMercatorQuad/{z}/{x}/{y}@1x?url=https%3A%2F%2Fproduction-raw-data-api.s3.amazonaws.com%2FISO3%2FNPL%2Fdisasters%2Fnepal-flood%2F2026-08-28%2Fvantor_post_composite_2026-09-01.tif",
+    "fair:geometry_type": "polygon",
+    "license": "ODbL-1.0",
+    "label:description": "OSM building footprints; `class` is damaged when a point of the shipped ffdamage-xbd model (int8) with p_damaged >= 0.5 lies in the footprint buffered by 1.5 m, or when OSM tags the building with damage, else undamaged (20 damaged, 715 undamaged). A CI fixture for training and prediction, not ground truth.",
+    "created": "2026-11-29T08:50:15.052678+00:00",
+    "updated": "2026-11-29T08:50:15.052678+00:00",
+    "datetime": "2026-11-29T08:50:15.052678Z"
+  },
+  "links": [
+    {
+      "rel": "source",
+      "href": "https://titiler.hotosm.org/cog/tiles/WebMercatorQuad/{z}/{x}/{y}@1x?url=https%3A%2F%2Fproduction-raw-data-api.s3.amazonaws.com%2FISO3%2FNPL%2Fdisasters%2Fnepal-flood%2F2026-08-28%2Fvantor_post_composite_2026-09-01.tif",
+      "title": "Imagery for input image"
+    }
+  ],
+  "assets": {
+    "chips-image": {
+      "href": "chips-image",
+      "type": "image/tiff; application=geotiff",
+      "title": "Chips for input image",
+      "roles": [
+        "data"
+      ]
+    },
+    "labels": {
+      "href": "labels/labels.geojson",
+      "type": "application/geo+json",
+      "title": "Training labels",
+      "roles": [
+        "labels"
+      ]
+    }
+  }
+}

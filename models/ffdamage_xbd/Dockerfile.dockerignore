@@ -1,0 +1,6 @@
+*
+!models/ffdamage_xbd/
+!models/conftest.py
+!models/test_integration.py
+models/ffdamage_xbd/artifacts/
+models/ffdamage_xbd/__pycache__/

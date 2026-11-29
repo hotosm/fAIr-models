@@ -1,0 +1,467 @@
+{
+  "type": "Feature",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://stac-extensions.github.io/mlm/v1.5.1/schema.json",
+    "https://stac-extensions.github.io/version/v1.2.0/schema.json",
+    "https://stac-extensions.github.io/classification/v2.0.0/schema.json",
+    "https://stac-extensions.github.io/file/v2.1.0/schema.json",
+    "https://stac-extensions.github.io/raster/v1.1.0/schema.json",
+    "https://stac-extensions.github.io/datacube/v2.3.0/schema.json",
+    "https://hotosm.github.io/fAIr-models/schemas/v1.0.0/base-model/schema.json"
+  ],
+  "id": "lundai-convnext-buildings",
+  "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+      [
+        [-180, -90],
+        [180, -90],
+        [180, 90],
+        [-180, 90],
+        [-180, -90]
+      ]
+    ]
+  },
+  "bbox": [-180, -90, 180, 90],
+  "properties": {
+    "datetime": "2026-11-26T00:00:00Z",
+    "created": "2026-11-12T00:00:00Z",
+    "updated": "2026-11-26T00:00:00Z",
+    "title": "LundAI ConvNeXt Buildings",
+    "description": "A light decoder (2.9M trained parameters) fuses the four stages of a frozen DINOv3 ConvNeXt-T (LVD-1689M) encoder and predicts each building's interior, its perimeter and a vector field pointing to its centre. The maps are predicted at the 256 px input resolution and upsampled to twice that size for post-processing. Post-processing follows the vectors to separate touching buildings without distance-transform seeds, keeps or drops small, uncertain buildings with a fitted keep rule, and outlines the rest with straight, square walls. The decoder was trained on LundAISociety/hot-dataset v1.1 (global z19 OAM tiles with cleaned OSM labels) and is released as v1.1-a of LundAISociety/hot-models. Use it for inference at z19 as it is, or fine-tune the decoder's output head on a small set of OAM imagery with OSM labels.",
+    "mlm:name": "lundai-convnext-buildings",
+    "mlm:architecture": "DINOv3 ConvNeXt-T + vector-field decoder",
+    "mlm:total_parameters": 30734532,
+    "fair:flops": 149934178304,
+    "mlm:tasks": ["instance-segmentation"],
+    "mlm:framework": "PyTorch",
+    "mlm:framework_version": "2.14.1",
+    "mlm:pretrained": true,
+    "mlm:pretrained_source": "https://huggingface.co/LundAISociety/hot-models/tree/main/v1.1-a",
+    "mlm:accelerator": "amd64",
+    "mlm:accelerator_count": 1,
+    "fair:cpu_request": "1",
+    "fair:cpu_limit": "2",
+    "fair:memory_request": "2Gi",
+    "fair:memory_limit": "4Gi",
+    "fair:recommended_zoom": 19,
+    "gsd": 0.3,
+    "fair:preview": {
+      "center": [85.5203, 27.6349],
+      "zoom": {
+        "recommended": 19,
+        "min": 17,
+        "max": 21
+      },
+      "imagery": {
+        "url": "https://tiles.openaerialmap.org/62d85d11d8499800053796c1/0/62d85d11d8499800053796c2/{z}/{x}/{y}",
+        "type": "tms",
+        "name": "OpenAerialMap - Banepa",
+        "attribution": "OpenAerialMap"
+      },
+      "place": {
+        "name": "Banepa",
+        "country": "Nepal",
+        "country_code": "NP"
+      }
+    },
+    "keywords": ["building", "instance-segmentation", "polygon"],
+    "license": "other",
+    "version": "1",
+    "deprecated": false,
+    "providers": [
+      {
+        "name": "LundAI Society",
+        "roles": ["producer", "processor"],
+        "url": "https://huggingface.co/LundAISociety/hot-models",
+        "description": "Designed the model (decoder, vector-field instances and regular outlines), cleaned the training data and trained the decoder."
+      },
+      {
+        "name": "Facebook Research",
+        "roles": ["licensor"],
+        "url": "https://arxiv.org/abs/2508.10104",
+        "description": "DINOv3 ConvNeXt-T encoder, used frozen under the DINOv3 License."
+      },
+      {
+        "name": "HOTOSM",
+        "roles": ["host"],
+        "url": "https://www.hotosm.org",
+        "description": "Humanitarian OpenStreetMap Team."
+      }
+    ],
+    "fair:metrics_spec": [
+      {
+        "key": "pixel_iou",
+        "name": "Pixel IoU",
+        "description": "Building pixel IoU on the val split. Intersection and union pixels are summed over all val chips, at the resolution of the 512 px maps used in post-processing (twice the z19 chip resolution)."
+      },
+      {
+        "key": "instance_precision",
+        "name": "Instance Precision @ IoU>0.5",
+        "description": "Share of predicted buildings that match a ground-truth building at IoU > 0.5, pooled over the val chips."
+      },
+      {
+        "key": "instance_recall",
+        "name": "Instance Recall @ IoU>0.5",
+        "description": "Share of ground-truth buildings matched by a predicted building at IoU > 0.5, pooled over the val chips."
+      },
+      {
+        "key": "instance_f1",
+        "name": "Instance F1 @ IoU>0.5",
+        "description": "Harmonic mean of instance precision and recall."
+      },
+      {
+        "key": "panoptic_quality",
+        "name": "Panoptic Quality",
+        "description": "Sum of matched IoUs divided by TP + FP/2 + FN/2, with matches at IoU > 0.5, pooled over the val chips."
+      }
+    ],
+    "mlm:input": [
+      {
+        "name": "image",
+        "bands": [
+          {
+            "name": "red"
+          },
+          {
+            "name": "green"
+          },
+          {
+            "name": "blue"
+          }
+        ],
+        "input": {
+          "shape": [-1, 3, 256, 256],
+          "dim_order": ["batch", "bands", "height", "width"],
+          "data_type": "float32"
+        },
+        "pre_processing_function": {
+          "format": "python",
+          "expression": "models.lundai_convnext_buildings.pipeline:preprocess"
+        }
+      }
+    ],
+    "mlm:output": [
+      {
+        "name": "maps",
+        "description": "Sigmoid maps at twice the input resolution. The four channels are the building interior, the building perimeter, and the x and y of the vector to the building's centre (0.5 means no movement).",
+        "tasks": ["instance-segmentation"],
+        "result": {
+          "shape": [-1, 4, 512, 512],
+          "dim_order": ["batch", "channel", "height", "width"],
+          "data_type": "float32"
+        },
+        "classification:classes": [
+          {
+            "name": "background",
+            "value": 0,
+            "description": "Non-building pixels."
+          },
+          {
+            "name": "building",
+            "value": 1,
+            "description": "Building footprints.",
+            "fair:osm_tags": { "building": ["*"] }
+          }
+        ],
+        "post_processing_function": {
+          "format": "python",
+          "expression": "models.lundai_convnext_buildings.pipeline:postprocess"
+        },
+        "bands": []
+      },
+      {
+        "name": "buildings",
+        "description": "Building polygons after the instances are separated by vector flow and regularised. There is one row per feature.",
+        "tasks": ["instance-segmentation"],
+        "result": {
+          "shape": [-1, 2],
+          "dim_order": ["batch", "variables"],
+          "data_type": "float32"
+        },
+        "variables": ["class", "confidence"],
+        "classification:classes": [
+          {
+            "name": "building",
+            "value": 1,
+            "description": "Building footprints."
+          }
+        ],
+        "post_processing_function": {
+          "format": "python",
+          "expression": "models.lundai_convnext_buildings.pipeline:postprocess"
+        }
+      }
+    ],
+    "cube:dimensions": {
+      "features": {
+        "type": "geometry",
+        "bbox": [-180, -90, 180, 90],
+        "geometry_types": ["Polygon", "MultiPolygon"],
+        "reference_system": 4326
+      }
+    },
+    "cube:variables": {
+      "class": {
+        "dimensions": ["features"],
+        "type": "data",
+        "description": "Predicted class value (1 = building).",
+        "values": [1],
+        "data_type": "uint8"
+      },
+      "confidence": {
+        "dimensions": ["features"],
+        "type": "data",
+        "description": "Mean interior probability over the building.",
+        "extent": [0, 1],
+        "data_type": "float32"
+      }
+    },
+    "mlm:hyperparameters": {
+      "training.epochs": 50,
+      "training.samples_per_epoch": 48,
+      "training.batch_size": 8,
+      "training.learning_rate": 0.0001,
+      "training.weight_decay": 0.0001,
+      "training.val_ratio": 0.2,
+      "training.split_seed": 42,
+      "training.block_size": 4,
+      "inference.confidence_threshold": 0.68,
+      "inference.border_threshold": 0.01,
+      "inference.flow_steps": 104,
+      "inference.flow_min_px": 12,
+      "inference.min_area_px": 24,
+      "inference.keep_max_area_px": 600,
+      "inference.outlines": "regular",
+      "inference.sliding_stride": 192
+    },
+    "fair:split_spec": {
+      "strategy": "spatial",
+      "default_ratio": 0.2,
+      "seed": 42,
+      "block_size": 4,
+      "description": "Spatial block split based on OAM-x-y-z chip names. Chips are grouped into (x // block_size, y // block_size, zoom) blocks, and whole blocks go to val until val_ratio of the chips are there. The last block in the shuffled order always stays in train. Chips with other names, or a single block, fall back to a seeded random split."
+    },
+    "fair:hyperparameters_spec": [
+      {
+        "key": "epochs",
+        "type": "int",
+        "default": 50,
+        "min": 1,
+        "max": 500,
+        "description": "Training epochs. Only the decoder's output head is trained. The val loss is checked before training and after every epoch, and the head with the lowest val loss is kept."
+      },
+      {
+        "key": "samples_per_epoch",
+        "type": "int",
+        "default": 48,
+        "min": 1,
+        "max": 100000,
+        "description": "Number of 256 px windows taken from the train chips per epoch. They are drawn with replacement, randomly flipped and rotated by multiples of 90°."
+      },
+      {
+        "key": "batch_size",
+        "type": "int",
+        "default": 8,
+        "min": 1,
+        "max": 64,
+        "description": "Number of windows per optimiser step."
+      },
+      {
+        "key": "learning_rate",
+        "type": "float",
+        "default": 0.0001,
+        "min": 1e-7,
+        "max": 1.0,
+        "description": "AdamW learning rate for the output head. A cosine schedule decays it to 0 over the run."
+      },
+      {
+        "key": "weight_decay",
+        "type": "float",
+        "default": 0.0001,
+        "min": 0.0,
+        "max": 1.0,
+        "description": "AdamW weight decay."
+      },
+      {
+        "key": "val_ratio",
+        "type": "float",
+        "default": 0.2,
+        "min": 0.05,
+        "max": 0.5,
+        "description": "Share of chips held out for spatial validation. Blocks are added to val until this share of the chips is reached."
+      },
+      {
+        "key": "split_seed",
+        "type": "int",
+        "default": 42,
+        "min": 0,
+        "max": 2147483647,
+        "description": "Seed for the block order in the spatial split. The random fallback split uses it too."
+      },
+      {
+        "key": "block_size",
+        "type": "int",
+        "default": 4,
+        "min": 1,
+        "max": 32,
+        "description": "Side length, in OAM tiles, of the spatial blocks that keep neighbouring chips together. Larger blocks separate train and val more strongly."
+      },
+      {
+        "key": "confidence_threshold",
+        "type": "float",
+        "default": 0.68,
+        "min": 0.0,
+        "max": 1.0,
+        "description": "Interior probability at which a pixel counts as building."
+      },
+      {
+        "key": "border_threshold",
+        "type": "float",
+        "default": 0.01,
+        "min": 0.0,
+        "max": 1.0,
+        "description": "Perimeter probability at which a pixel also counts as building, if it lies within 2 px of a pixel above confidence_threshold. Distances are in pixels of the 512 px maps used in post-processing."
+      },
+      {
+        "key": "flow_steps",
+        "type": "int",
+        "default": 104,
+        "min": 1,
+        "max": 1000,
+        "description": "How far a pixel may travel along the predicted vectors towards its building's centre, in pixels of the 512 px maps used in post-processing. Values of 48, 24 or 16 cut post-processing time by 11-27% with little or no loss in PQ."
+      },
+      {
+        "key": "flow_min_px",
+        "type": "int",
+        "default": 12,
+        "min": 1,
+        "max": 1000,
+        "description": "Number of pixels whose paths must end in the same place to make a building. Lower values find more small buildings, but also more fragments."
+      },
+      {
+        "key": "min_area_px",
+        "type": "int",
+        "default": 24,
+        "min": 0,
+        "max": 100000,
+        "description": "Buildings smaller than this many pixels of the 512 px maps are dropped. Each pixel covers about 0.022 m2 at the equator."
+      },
+      {
+        "key": "keep_max_area_px",
+        "type": "int",
+        "default": 600,
+        "min": 0,
+        "max": 100000,
+        "description": "Buildings up to this many pixels of the 512 px maps are kept only if the keep rule fitted in training accepts them (0 keeps them all). The rule looks at each building's ring, highest and mean interior probability, vector length and perimeter probability."
+      },
+      {
+        "key": "outlines",
+        "type": "str",
+        "default": "regular",
+        "values": ["regular", "regular-fill", "pixel"],
+        "description": "'regular' gives square walls and round huts. 'regular-fill' also completes dented corners, as in the polygons published with v1.1-a, and takes over twice as long to outline. 'pixel' simplifies the pixel outlines by one pixel. It is the fastest but gives no square walls."
+      },
+      {
+        "key": "sliding_stride",
+        "type": "int",
+        "default": 192,
+        "min": 64,
+        "max": 256,
+        "description": "Step in pixels between the 256 px sliding windows. 256 is plain tiling and the fastest. Smaller strides overlap more and blend the window edges."
+      }
+    ]
+  },
+  "assets": {
+    "checkpoint": {
+      "href": "https://huggingface.co/LundAISociety/hot-models/resolve/main/fair/lundai-convnext-buildings/v1.1-a/lundai_convnext_buildings.pt",
+      "title": "Pretrained PyTorch checkpoint (frozen ConvNeXt and decoder)",
+      "type": "application/octet-stream; framework=pytorch",
+      "roles": ["mlm:model", "mlm:weights"],
+      "mlm:artifact_type": "torch.save",
+      "raster:bands": [
+        {
+          "name": "red"
+        },
+        {
+          "name": "green"
+        },
+        {
+          "name": "blue"
+        }
+      ]
+    },
+    "model": {
+      "href": "https://huggingface.co/LundAISociety/hot-models/resolve/main/fair/lundai-convnext-buildings/v1.1-a/lundai_convnext_buildings.onnx",
+      "title": "Portable ONNX model for inference",
+      "type": "application/octet-stream; framework=onnx",
+      "roles": ["mlm:model", "mlm:compiled"],
+      "mlm:artifact_type": "onnx",
+      "raster:bands": [
+        {
+          "name": "red"
+        },
+        {
+          "name": "green"
+        },
+        {
+          "name": "blue"
+        }
+      ]
+    },
+    "source-code": {
+      "href": "https://github.com/hotosm/fAIr-models/tree/develop/models/lundai_convnext_buildings",
+      "type": "text/html",
+      "roles": ["code"],
+      "mlm:entrypoint": "models.lundai_convnext_buildings.pipeline:run_inference"
+    },
+    "mlm:training": {
+      "href": "ghcr.io/hotosm/fair-models/lundai_convnext_buildings:latest",
+      "type": "application/vnd.oci.image.index.v1+json",
+      "title": "Training Docker Image",
+      "roles": ["mlm:training-runtime"],
+      "mlm:accelerator": "cuda",
+      "mlm:accelerator_count": 1
+    },
+    "mlm:inference": {
+      "href": "ghcr.io/hotosm/fair-models/lundai_convnext_buildings:latest-inference",
+      "type": "application/vnd.oci.image.index.v1+json",
+      "title": "Inference Docker Image",
+      "roles": ["mlm:inference-runtime"],
+      "mlm:accelerator": "amd64"
+    },
+    "readme": {
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/lundai_convnext_buildings/README.md",
+      "type": "text/markdown",
+      "roles": ["metadata"],
+      "title": "Model README"
+    }
+  },
+  "links": [
+    {
+      "rel": "license",
+      "href": "https://www.apache.org/licenses/LICENSE-2.0",
+      "type": "text/html",
+      "title": "Apache License 2.0"
+    },
+    {
+      "rel": "license",
+      "href": "https://ai.meta.com/resources/models-and-libraries/dinov3-license/",
+      "type": "text/html",
+      "title": "DINOv3 License (encoder weights)"
+    },
+    {
+      "rel": "cite-as",
+      "href": "https://arxiv.org/abs/2508.10104",
+      "type": "text/html",
+      "title": "DINOv3 encoder (Siméoni et al., 2025)"
+    },
+    {
+      "rel": "cite-as",
+      "href": "https://huggingface.co/LundAISociety/hot-models/tree/main/v1.1-a",
+      "type": "text/html",
+      "title": "LundAI Society, hot-models (v1.1-a): decoder, training and post-processing"
+    }
+  ]
+}

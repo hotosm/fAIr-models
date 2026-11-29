@@ -1,0 +1,206 @@
+# lundai-convnext-buildings
+
+Building footprints from very high resolution RGB aerial imagery. The model is a frozen DINOv3 ConvNeXt-T encoder with a light
+decoder (2.9 M trained parameters) on top of its features. For each building it predicts the interior, the perimeter and a
+vector field that points to the building's centre. Following the vectors separates touching buildings. Small, uncertain
+buildings are kept or dropped by a rule fitted in training. Each building is then outlined with straight, square walls. The
+output is GeoJSON polygons in EPSG:4326, one per building, each with a confidence score.
+
+## Summary
+
+|           |                                                                                                         |
+| --------- | ------------------------------------------------------------------------------------------------------- |
+| Task      | Building footprint extraction (instance segmentation)                                                   |
+| Input     | 3-band RGB GeoTIFF chips (VHR) at any zoom, resampled internally to z19 (~30 cm at the equator)         |
+| Output    | GeoJSON `FeatureCollection` of `Polygon` features in EPSG:4326, each with `class` and `confidence`      |
+| Coverage  | Global, with the decoder trained on z19 tiles from HOT Tasking Manager projects with cleaned OSM labels |
+| Use cases | Building inventories from OAM imagery, especially dense areas where buildings touch                     |
+| License   | Code and decoder under Apache-2.0, included DINOv3 encoder weights under the DINOv3 License             |
+
+## Architecture
+
+- **Encoder** (frozen): `facebook/dinov3-convnext-tiny-pretrain-lvd1689m` sees the 256 px window, and all four of its stages
+  feed the decoder. The encoder is used as published, without fine-tuning.
+- **Decoder**: the four feature maps are normalised with parameter-free BatchNorms and fused, deepest first, then upsampled
+  with skips from the image. The decoder outputs four maps at the input resolution: the building interior, the building
+  perimeter, and the x and y components of the unit vector to the building's centre. For inference, the ONNX graph enlarges
+  these maps bilinearly to 512 px.
+- **Instances**: a pixel is a building pixel if it is above `confidence_threshold` on the interior map. A pixel above
+  `border_threshold` on the perimeter map also counts if it lies within 2 px of such an interior pixel. Every building pixel
+  follows the vector field for a fixed number of steps, and pixels whose paths end in the same place form one building. A
+  watershed seeded at those end points then fills in the pixels whose paths got stuck. Touching buildings come apart because
+  their vectors point in different directions, so the method needs no distance maps or distance-transform seeds.
+- **Keep rule**: a building of up to `keep_max_area_px` pixels is kept only if a logistic regression accepts it. The
+  regression uses five features of the building: the mean interior probability in the ring around it, its highest and mean
+  interior probability, its mean vector length and its mean perimeter probability. The rule was fitted on training tiles at
+  the end of the training run, and it removes most of the small false positives that a plain minimum area lets through.
+- **Outlines** (`outlines`): the default, `regular`, simplifies each building's sub-pixel outline together with its
+  neighbours as one coverage and squares the walls to the building's axis. Round huts become ellipses or circles. Overlaps
+  are removed, larger buildings first. `regular-fill` adds a second pass that completes corners dented by a tree or a shadow,
+  and gives the published polygons. `pixel` gives the pixel outlines, simplified by one pixel.
+- **Inference**: the model runs on sliding 256 px windows (stride 192), blended with a Gaussian weight. Chips are mosaicked
+  first, so a building that crosses a chip edge comes out whole.
+
+## Pretraining
+
+The base model is [`v1.1-a`](https://huggingface.co/LundAISociety/hot-models/tree/main/v1.1-a) of
+[LundAISociety/hot-models](https://huggingface.co/LundAISociety/hot-models). It was trained on
+[LundAISociety/hot-dataset](https://huggingface.co/datasets/LundAISociety/hot-dataset) v1.1, which has z19 OAM tiles from HOT
+Tasking Manager projects with cleaned OSM labels. Cleaning realigned misaligned labels, removed nested and duplicate polygons
+and dropped empty tiles. Only the decoder was trained, on top of the frozen ConvNeXt-T, with random shifts, scaling, rotation
+and mirroring. The loss is soft BCE + dice on the interior and the perimeter, plus squared error on the vector, weighted
+1 : 2 : 4. The default inference settings, including the keep rule, come from a sweep on the training run's tiles
+(`v1.1-a/postprocess.json`).
+
+## Results
+
+### Validation and held-out test
+
+The numbers come from [LundAISociety/hot-metrics](https://huggingface.co/datasets/LundAISociety/hot-metrics)
+(`models/v1.1-a/results/v1.1.json`), which scores every model on the same tiles of hot-dataset v1.1, each with its own
+published settings. PQ is panoptic quality on instances matched at IoU > 0.5. Precision and recall use the same matches.
+Pixel IoU is computed on the output polygons. The ranges are 80% intervals from 1000 resamples of projects and their tiles.
+Held-out is validation and test together. The model v1.1-a was trained on the train split only.
+
+| Split      | Tiles | PQ v1.1-a           | Precision | Recall | Pixel IoU | PQ HOT dinov3s-buildings |
+| ---------- | ----: | ------------------- | --------: | -----: | --------: | -----------------------: |
+| Validation |   580 | 0.601 (0.594-0.612) |     0.801 |  0.692 |     0.798 |                    0.483 |
+| Test       |  1204 | 0.485 (0.466-0.515) |     0.685 |  0.553 |     0.784 |                    0.328 |
+| Held-out   |  1784 | 0.539 (0.527-0.554) |     0.739 |  0.617 |     0.790 |                    0.399 |
+| All        | 46968 | 0.564 (0.556-0.573) |     0.766 |  0.658 |     0.765 |                    0.401 |
+
+HOT dinov3s-buildings is fAIr's
+[`dinov3s_buildings`](https://github.com/hotosm/fAIr-models/tree/develop/models/dinov3s_buildings).
+
+## How to use
+
+### Live inference
+
+The inference container exposes `POST /predict` on port 8080. It takes a TMS URL, a bounding box and a zoom. The ONNX model is
+the `model` asset of `stac-item.json`. Tiles at any zoom are resampled to z19. Each returned feature has `properties.class = 1`
+and `properties.confidence`, the mean interior probability over the building.
+
+### Fine-tuning
+
+Provide a directory of RGB OAM chips and one `labels.geojson` of OSM building polygons, then run `training_pipeline`. The
+targets (interior, perimeter, vectors) are rasterised from the polygons, so the labels need no special format. The pipeline
+returns a fine-tuned ONNX model and val metrics: pixel IoU, and instance precision, recall, F1 and panoptic quality at
+IoU 0.5.
+
+- **What trains**: only the decoder's output head, a 1x1 convolution with 132 parameters. The encoder and the rest of the
+  decoder stay frozen. In LundAI's fine-tuning benchmark, training the whole decoder made results worse.
+- **Data**: the train chips are cut into 256 px windows at z19. Each epoch draws `samples_per_epoch` windows (default 48)
+  with replacement, in batches of `batch_size` (default 8). Each batch is randomly flipped and rotated by multiples of 90°,
+  and the vector targets are turned to match.
+- **Targets**: the same as for v1.1-a, drawn on the 256 px maps. The perimeter falls from 1 on the outline to 0 at 1 px from
+  it. The interior is the part of the building that is at least 0.5 px inside its outline and not on the perimeter.
+- **Loss**: fine-tuning uses the same loss as the base model (see [Pretraining](#pretraining)).
+- **Optimiser**: AdamW with weight decay 1e-4. The learning rate is 1e-4 with a cosine decay to 0 over `epochs`
+  (default 50).
+- **Checkpoint**: the val loss is computed for the base model before training and again after every epoch. The head with the
+  lowest val loss is kept, so a fine-tune never ends worse on val than the base model.
+
+The gain from fine-tuning is usually small, because the base model already covers a wide range of imagery, so try it
+zero-shot first. Every training step runs the frozen encoder, so a CUDA GPU is recommended. A GPU is used when present, and
+`FAIR_FORCE_CPU=1` keeps training on the CPU. Fine-tuning does not refit the inference parameters below. If a fine-tuned model
+finds too many or too few buildings, adjust `confidence_threshold` first.
+
+To try it locally, run `just setup` and `just build lundai_convnext_buildings`, then
+`FAIR_CI=1 just example lundai_convnext_buildings`. This registers the model and its sample dataset (`sample/`), runs a short
+fine-tune, promotes the model and predicts.
+
+### Inference parameters
+
+The defaults are the published settings of v1.1-a from `postprocess.json`, except `outlines` (see [Settings](#settings)).
+`postprocess.json` measures pixels on the network's 256 px maps, whereas the parameters here use the 512 px maps that
+post-processing works on. Lengths here are therefore doubled, and areas are four times larger.
+
+| Parameter              |   Default | Meaning                                                                                |
+| ---------------------- | --------: | -------------------------------------------------------------------------------------- |
+| `confidence_threshold` |      0.68 | Interior probability that counts as building                                           |
+| `border_threshold`     |      0.01 | Perimeter probability that counts as building within 2 px of the interior              |
+| `flow_steps`           |       104 | How many pixels a pixel may travel along the vectors                                   |
+| `flow_min_px`          |        12 | How many pixels' paths must end in the same place to make a building                   |
+| `min_area_px`          |        24 | Minimum building size (one pixel is ~0.022 m² at the equator)                          |
+| `keep_max_area_px`     |       600 | Largest building size checked by the keep rule (0 keeps them all)                      |
+| `outlines`             | `regular` | `regular`, `regular-fill` (corner fill) or `pixel` (pixel outlines simplified by 1 px) |
+| `sliding_stride`       |       192 | Pixels between 256 px windows (256 is plain tiling and the fastest)                    |
+
+The keep rule's coefficients are fixed from training and are not inference parameters.
+
+### Settings
+
+Post-processing (vector flow and outlines) takes most of the inference time. Two parameters trade this time against accuracy,
+and each can be set on its own, with everything else left at the published settings. These figures are from LundAI's v1.1-a
+speed benchmarks. PQ is measured on the same 50 validation tiles of hot-dataset v1.1. Times are in ms per z19 tile for Python
+post-processing on one CPU thread, without the network, measured on those 50 tiles and on 10 dense Banepa tiles. With 50
+tiles, PQ differences under ~0.005 are noise.
+
+Flow steps (`flow_steps`, measured with `regular-fill` outlines):
+
+| Preset              | `flow_steps` | PQ val | ms post, val | ms post, Banepa |
+| ------------------- | -----------: | -----: | -----------: | --------------: |
+| published (default) |          104 | 0.5874 |        119.6 |           184.9 |
+| safe                |           48 | 0.5876 |        105.9 |           159.4 |
+| balanced            |           24 | 0.5893 |         99.2 |           145.4 |
+| fast                |           16 | 0.5840 |         94.2 |           135.5 |
+
+PQ is flat from 24 to 104 steps and starts to drop at 16. Re-tuning the other settings for each step count did not help.
+
+Outlines (`outlines`, measured with 104 flow steps, which add ~38 ms of flow on top):
+
+| `outlines`          | PQ val | ms outlines | Polygons                                                |
+| ------------------- | -----: | ----------: | ------------------------------------------------------- |
+| `regular` (default) | 0.5821 |        35.7 | square walls, round huts, corners left as found         |
+| `regular-fill`      | 0.5874 |        81.4 | as `regular`, with dented corners completed (published) |
+| `pixel`             | 0.5887 |         5.8 | pixel outline simplified by 1 px, no square walls       |
+
+PQ scores the overlap with the labels, so `pixel` scores as well as the regular outlines even though its polygons look less
+like buildings on a map. For the published polygons, set `outlines` to `regular-fill`. To run faster and keep the square
+walls, set `flow_steps` to 24. The fastest combination is `flow_steps` 16 with `outlines` set to `pixel` and `sliding_stride`
+set to 256.
+
+Setting `sliding_stride` to 256 uses one window per tile instead of overlapping windows. In LundAI's in-browser benchmark this
+cut the time per tile by 27%. It also changes the outputs, and its PQ was not measured for v1.1-a.
+
+## Compute footprint
+
+|                                      |                         |
+| ------------------------------------ | ----------------------: |
+| Total parameters                     |                   ~31 M |
+| Decoder (trained in v1.1-a)          |                  2.91 M |
+| Trained in fine-tuning (output head) |                     132 |
+| Frozen encoder                       |     27.8 M (ConvNeXt-T) |
+| Checkpoint / ONNX size               |             123 MB each |
+| CPU time per z19 tile, network       |   96 ms (2 threads, M4) |
+| CPU time per z19 tile, post          | ~145 ms (`regular`, M4) |
+
+The CPU times were measured with ONNX Runtime 1.28 on an Apple M4 with 2 threads and one window per tile, on 10 dense Banepa
+z19 tiles with ~47 buildings each. With the default settings a tile takes about 240 ms in total, against 182 ms for HOT
+dinov3s-buildings. Post-processing time grows with the number of buildings and depends on the settings. The tables under
+[Settings](#settings) give it for each setting. The fastest combination given there took about 35 ms of post-processing per
+tile, measured on a loaded machine, so this figure is an upper bound. The inference pod requests 2 GiB of memory.
+
+## Limitations
+
+- **Speed**: post-processing is pure Python (NumPy, Shapely, OpenCV) and takes most of the time. See [Settings](#settings).
+- **Resolution**: everything runs at z19. Sharper imagery is downsampled, so detail finer than ~30 cm is lost. Coarser imagery
+  is upsampled, which cannot add detail that the imagery lacks.
+- **Imagery**: RGB only. SAR, multispectral and grayscale imagery are out of range.
+- **Shapes**: walls are squared to one direction, and round huts become an ellipse or a circle. Other shapes, such as curved
+  walls, are approximated.
+- **Frozen encoder**: fine-tuning changes only the output head, so it cannot adapt the encoder's features to new imagery.
+- **Labels**: the OSM labels are cleaned but imperfect. Buildings that mappers often skip, such as sheds and buildings under
+  trees, are found less reliably.
+
+## Citation
+
+- Siméoni et al., _DINOv3_, 2025. [arXiv:2508.10104](https://arxiv.org/abs/2508.10104)
+- LundAI Society, _hot-models_ (v1.1-a).
+  [huggingface.co/LundAISociety/hot-models](https://huggingface.co/LundAISociety/hot-models/tree/main/v1.1-a)
+
+## License
+
+The code and decoder weights are under Apache-2.0. The checkpoint and ONNX model also include the DINOv3 ConvNeXt-T encoder
+weights, which are under Meta's [DINOv3 License](https://ai.meta.com/resources/models-and-libraries/dinov3-license/). Users
+must follow both. The STAC item declares the license as `other`, with links to both licenses.

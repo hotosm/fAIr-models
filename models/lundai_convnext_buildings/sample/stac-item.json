@@ -1,0 +1,117 @@
+{
+  "type": "Feature",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://stac-extensions.github.io/label/v1.0.1/schema.json",
+    "https://stac-extensions.github.io/file/v2.1.0/schema.json",
+    "https://stac-extensions.github.io/version/v1.2.0/schema.json",
+    "https://hotosm.github.io/fAIr-models/schemas/v1.0.0/dataset/schema.json"
+  ],
+  "id": "lundai-convnext-buildings-sample",
+  "geometry": {
+    "type": "MultiPolygon",
+    "coordinates": [
+      [
+        [
+          [
+            85.51689834594727,
+            27.63305570068278
+          ],
+          [
+            85.5223777770996,
+            27.63305570068278
+          ],
+          [
+            85.5223777770996,
+            27.63790845244935
+          ],
+          [
+            85.51689834594727,
+            27.63790845244935
+          ],
+          [
+            85.51689834594727,
+            27.63305570068278
+          ]
+        ]
+      ]
+    ]
+  },
+  "bbox": [
+    85.51689834594727,
+    27.63305570068278,
+    85.5223777770996,
+    27.63790845244935
+  ],
+  "properties": {
+    "title": "lundai-convnext-buildings-sample",
+    "description": "Sample data for the lundai_convnext_buildings pipeline. It has OSM buildings over OpenAerialMap imagery of Banepa, Nepal.",
+    "label:type": "vector",
+    "label:tasks": [
+      "instance-segmentation"
+    ],
+    "label:classes": [
+      {
+        "name": "building",
+        "classes": [
+          "construction",
+          "greenhouse",
+          "house",
+          "school",
+          "yes"
+        ]
+      }
+    ],
+    "label:properties": [
+      "building"
+    ],
+    "keywords": [
+      "building",
+      "instance-segmentation",
+      "polygon"
+    ],
+    "fair:user_id": "anonymous",
+    "version": "1",
+    "deprecated": false,
+    "providers": [
+      {
+        "name": "anonymous",
+        "roles": [
+          "producer"
+        ]
+      }
+    ],
+    "fair:source_imagery": "https://tiles.openaerialmap.org/62d85d11d8499800053796c1/0/62d85d11d8499800053796c2/{z}/{x}/{y}",
+    "fair:geometry_type": "polygon",
+    "license": "ODbL-1.0",
+    "label:description": "OSM building footprints with their tags.",
+    "created": "2026-12-07T13:08:02.552975+00:00",
+    "updated": "2026-12-07T13:08:02.552975+00:00",
+    "datetime": "2026-12-07T13:08:02.552975Z"
+  },
+  "links": [
+    {
+      "rel": "source",
+      "href": "https://tiles.openaerialmap.org/62d85d11d8499800053796c1/0/62d85d11d8499800053796c2/{z}/{x}/{y}",
+      "title": "Imagery for input image"
+    }
+  ],
+  "assets": {
+    "chips-image": {
+      "href": "image.tif",
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+      "title": "Chips for input image",
+      "roles": [
+        "data"
+      ]
+    },
+    "labels": {
+      "href": "labels.parquet",
+      "type": "application/vnd.apache.parquet",
+      "title": "Training labels",
+      "roles": [
+        "labels"
+      ]
+    }
+  }
+}

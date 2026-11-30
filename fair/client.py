@@ -794,6 +794,7 @@ class FairClient:
             )
 
         pipeline_module = self._pipeline_module_from_item(model_item)
+        external = not pipeline_module.startswith("models.")
         require_imagery_for_inputs(model_item, input_images)
         if params:
             validate_inference_params(params, model_item)
@@ -809,12 +810,14 @@ class FairClient:
             input_images = {**input_images, **uploaded}
 
         cfg_data = generate_inference_config(model_item, input_images, params, resources_item=resources_item)
+        if external:
+            cfg_data["parameters"]["entrypoint"] = model_item.assets["source-code"].extra_fields["mlm:entrypoint"]
         cfg_dir = Path(config_dir) if config_dir else self._config_dir
         cfg_dir.mkdir(parents=True, exist_ok=True)
         inf_cfg = cfg_dir / f"inference_{local_model_id[:8]}.yaml"
         inf_cfg.write_text(yaml.dump(cfg_data, sort_keys=False))
 
-        return importlib.import_module(pipeline_module), inf_cfg
+        return importlib.import_module("fair.zenml.steps" if external else pipeline_module), inf_cfg
 
     def submit_predict(
         self,

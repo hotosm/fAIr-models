@@ -305,12 +305,12 @@ def fetch_roads(bbox: list[float], highway_values: list[str], exclude_tags: list
 
     from geomltoolkits.downloader.osm import download_osm_data
 
-    from fair.datasets import _osm_filters
+    from fair.datasets import osm_filters
 
     download = download_osm_data(
         bbox=bbox,
         api_url=RAW_DATA_API_URL,
-        filters=_osm_filters([{"name": "highway", "classes": highway_values}], "line"),
+        filters=osm_filters({"highway": highway_values}, "line"),
         geometry_types=["line"],
         use_st_within=False,  # ST_Intersects: keep the roads crossing the AOI edge
     )
@@ -326,9 +326,6 @@ def validated_roads(osm: Any, highway_values: list[str], exclude_tags: list[str]
     roads = roads[roads["osm_type"] == "ways_line"].assign(highway=roads["tags"].str.get("highway"))
     excluded = roads["tags"].apply(lambda tags: any(f"{key}={value}" in exclude_tags for key, value in tags.items()))
     roads = roads[roads["highway"].isin(highway_values) & ~excluded][["geometry", "osm_id", "highway"]]
-    if roads.empty:
-        msg = f"No OSM roads to classify: none in highway_values {highway_values} without exclude_tags {exclude_tags}"
-        raise ValueError(msg)
     return roads
 
 

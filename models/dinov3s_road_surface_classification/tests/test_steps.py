@@ -156,14 +156,6 @@ def test_fetch_roads_filters(monkeypatch: pytest.MonkeyPatch) -> None:
     assert sorted(roads["osm_id"]) == [1, 2, 3, 4, 9]
     assert requests[0]["filters"] == {"tags": {"line": {"join_or": {"highway": highway_values}}}}
 
-    # Nothing left to classify (only sidewalks and steps, or no ways at all) raises.
-    ways = {5: ways[5], 7: ways[7]}
-    with pytest.raises(ValueError, match="No OSM roads to classify"):
-        fetch_roads([0.0, 0.0, 0.001, 0.001], highway_values, exclude_tags)
-    ways = {}
-    with pytest.raises(ValueError, match="No OSM roads to classify"):
-        fetch_roads([0.0, 0.0, 0.001, 0.001], highway_values, exclude_tags)
-
 
 def test_checkpoints_match_replay_bank(example_pair: dict) -> None:
     import torch

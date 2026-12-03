@@ -49,6 +49,7 @@ from fair.stac.validators import (
 )
 from fair.stac.versioning import archive_previous_version, delete_item_with_archives, find_previous_active_item
 from fair.utils.data import (
+    chips_gsd,
     count_chips,
     create_dataset_archive,
     http_url_to_s3_uri,
@@ -395,6 +396,7 @@ class FairClient:
             user_id=user_id,
             item_id=item.id,
             chip_count=chip_count if chip_count > 0 else None,
+            gsd=chips_gsd(next(iter(chips_hrefs.values()))) if chip_count > 0 else None,
             geometry=item.geometry,
             bbox=item.bbox,
             version=version,
@@ -443,6 +445,7 @@ class FairClient:
         fields.update(
             user_id=user_id,
             chip_count=chip_count if chip_count > 0 else None,
+            gsd=chips_gsd(next(iter(params.chips_hrefs.values()))) if chip_count > 0 else None,
             version=version,
             predecessor_version_href=predecessor_href,
             download_href=str(archive_path),

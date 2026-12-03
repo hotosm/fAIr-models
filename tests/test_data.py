@@ -18,6 +18,7 @@ import pystac
 import pytest
 
 from fair.utils.data import (
+    chips_gsd,
     create_dataset_archive,
     is_remote,
     list_files,
@@ -439,3 +440,23 @@ def test_dataset_archive_rejects_an_input_name_that_is_not_a_slug(tmp_path: Path
     with pytest.raises(ValueError, match="slugs"):
         create_dataset_archive({"../pre": str(tmp_path)}, str(tmp_path), str(tmp_path / "archive.zip"))
     assert not (tmp_path / "archive.zip").exists()
+
+
+@pytest.mark.parametrize(
+    ("chip", "gsd"),
+    [
+        (f"OAM-233651-{2**18}-19.tif", 0.299),
+        (f"OAM-233651-{2**18 - 112000}-19.tif", 0.146),
+        ("drone-frame-0042.jpg", None),
+        ("frame-5-5-1.tif", None),
+    ],
+)
+def test_chips_gsd_reads_ground_resolution_from_the_first_chip_tile_name(tmp_path, chip, gsd) -> None:
+    (tmp_path / chip).write_bytes(b"x")
+    (tmp_path / "zz-later-chip.tif").write_bytes(b"x")
+    assert chips_gsd(str(tmp_path)) == gsd
+
+
+def test_chips_gsd_refuses_a_folder_without_chips(tmp_path) -> None:
+    with pytest.raises(ValueError, match="No chips found"):
+        chips_gsd(str(tmp_path))

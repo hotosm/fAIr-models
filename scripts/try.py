@@ -74,6 +74,9 @@ def read_env(path: Path) -> dict[str, str]:
 class FairStack:
     """fAIr's own compose file and example settings, run under the project name `fair`."""
 
+    def __init__(self, fair_py_ops: bool = False) -> None:
+        self.fair_py_ops = fair_py_ops
+
     def fetch(self, ref: str, env_file: Path | None) -> str:
         """Download fAIr's compose file and example settings at `ref`; return the dev token."""
         FAIR_DIR.mkdir(parents=True, exist_ok=True)
@@ -90,7 +93,10 @@ class FairStack:
     def compose(self, models: Path, *arguments: str) -> None:
         # The api and worker import pipelines from /opt/fair-models (fAIr backend/Dockerfile).
         mount = f"{models}:/opt/fair-models/models:ro"
-        services: dict[str, dict] = {name: {"volumes": [mount]} for name in ("api", "worker")}
+        volumes = [mount]
+        if self.fair_py_ops:
+            volumes.append(f"{MODELS_ROOT / 'fair'}:/opt/fair-models/fair:ro")
+        services: dict[str, dict] = {name: {"volumes": volumes} for name in ("api", "worker")}
         # The published frontend image disables sign-in on try-now; runtime config overrides it.
         services["frontend-assets"] = {"environment": {"VITE_DISABLE_AUTH_ON_TRY_FAIR": "false"}}
         override = FAIR_DIR / "compose.models.json"
@@ -275,7 +281,7 @@ class Trial:
     """One model taken from source to a base and a fine-tuned model in the local fAIr."""
 
     def __init__(self, args: argparse.Namespace) -> None:
-        self.stack = FairStack()
+        self.stack = FairStack(args.fair_py_ops)
         self.api: FairApi
         self.token = ""
         self.args = args
@@ -517,6 +523,9 @@ def parse_arguments() -> argparse.Namespace:
         help="training hyperparameters as JSON, e.g. '{\"epochs\": 2}'",
     )
     parser.add_argument("--skip-build", action="store_true", help="reuse images from the last run")
+    parser.add_argument(
+        "--fair-py-ops", action="store_true", help="run fAIr's api and worker on this checkout's fair package"
+    )
     parser.add_argument("--train-timeout", type=int, default=7200, help="seconds to wait for training")
     parser.add_argument("--fair-ref", default="develop", help="fAIr branch or tag for the compose file")
     parser.add_argument("--env-file", type=Path, help="fAIr settings; default: fAIr's env_example")

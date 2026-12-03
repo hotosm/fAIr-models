@@ -41,6 +41,7 @@
     "mlm:pretrained_source": null,
     "mlm:accelerator": "amd64",
     "fair:recommended_zoom": 19,
+    "gsd": 0.3,
     "fair:preview": {
       "center": [-13.24755, 8.44965],
       "zoom": { "recommended": 19, "min": 18, "max": 20 },

@@ -258,6 +258,7 @@ def build_dataset_item(
     predecessor_version_href: str | None = None,
     geometry_type: Literal["point", "line", "polygon"] | None = None,
     bundle_hrefs: dict[str, str] | None = None,
+    gsd: float | None = None,
 ) -> pystac.Item:
     _validate_providers(providers)
     if not chips_hrefs:
@@ -294,6 +295,8 @@ def build_dataset_item(
     }
     if chip_count is not None:
         properties["fair:chip_count"] = chip_count
+    if gsd is not None:
+        properties["gsd"] = gsd
     if source_imagery is not None:
         properties["fair:source_imagery"] = source_imagery
     if geometry_type is not None:
@@ -585,6 +588,8 @@ def build_local_model_item(
     split_info: dict[str, Any] | None = None,
     training_metrics_href: str | None = None,
     source_imagery: str | None = None,
+    splits_href: str | None = None,
+    gsd: float | None = None,
 ) -> pystac.Item:
     _validate_providers(providers)
     geom = geometry if geometry is not None else base_model_item.geometry
@@ -635,9 +640,13 @@ def build_local_model_item(
         "fair:metrics_spec",
         "fair:hyperparameters_spec",
         "fair:category",
+        "mlm:total_parameters",
+        "fair:flops",
     ):
         if field in base_props:
             properties[field] = base_props[field]
+    if gsd is not None:
+        properties["gsd"] = gsd
     if "cube:variables" in base_props:
         properties["cube:variables"] = base_props["cube:variables"]
         properties["cube:dimensions"] = _dimensions_within_bbox(base_props["cube:dimensions"], bbox)
@@ -762,6 +771,17 @@ def build_local_model_item(
                 media_type="application/json",
                 roles=["metadata"],
                 title="Per-epoch training metrics",
+            ),
+        )
+
+    if splits_href:
+        item.add_asset(
+            "splits",
+            pystac.Asset(
+                href=splits_href,
+                media_type="application/geo+json",
+                roles=["metadata"],
+                title="Train, validation and test areas",
             ),
         )
 

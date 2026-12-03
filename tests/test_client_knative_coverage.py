@@ -370,6 +370,7 @@ def test_setup_register_base_model_and_register_dataset_paths(monkeypatch, tmp_p
 
     monkeypatch.setattr(client_module.pystac.Item, "from_file", lambda _: source_item)
     monkeypatch.setattr(client_module, "count_chips", lambda _: 4)
+    monkeypatch.setattr(client_module, "chips_gsd", lambda _: None)
     monkeypatch.setattr(client_module, "create_dataset_archive", lambda **kwargs: None)
     monkeypatch.setattr(client_module, "find_previous_active_item", lambda *args, **kwargs: previous_dataset)
     monkeypatch.setattr(client_module, "build_dataset_item", lambda **kwargs: published_dataset)
@@ -977,6 +978,7 @@ def _register_from_item(monkeypatch, tmp_path, source_item: pystac.Item) -> tupl
     monkeypatch.setattr(client, "_upload_assets_if_remote", lambda *args, **kwargs: None)
     monkeypatch.setattr(client_module.pystac.Item, "from_file", lambda _: source_item)
     monkeypatch.setattr(client_module, "count_chips", lambda _: 4)
+    monkeypatch.setattr(client_module, "chips_gsd", lambda href: 0.3 if href.endswith("chips-post") else None)
     monkeypatch.setattr(client_module, "find_previous_active_item", lambda *args, **kwargs: None)
     monkeypatch.setattr(client_module, "validate_item", lambda _: [])
     monkeypatch.setattr(client_module, "create_dataset_archive", lambda **kwargs: archived.append(kwargs))
@@ -1010,6 +1012,7 @@ def test_register_dataset_from_item_keeps_the_chips_and_imagery_of_each_input(mo
 
     published, archived = _register_from_item(monkeypatch, tmp_path, source_item)
 
+    assert published.properties["gsd"] == 0.3
     assert {key: published.assets[key].href for key in ("chips-post", "chips-pre")} == {
         "chips-post": str(tmp_path / "chips-post"),
         "chips-pre": str(tmp_path / "chips-pre"),
@@ -1056,6 +1059,7 @@ def test_register_dataset_from_params_archives_and_publishes_pre_event_chips(mon
     monkeypatch.setattr(client, "_get_backend", lambda: backend)
     monkeypatch.setattr(client, "_upload_assets_if_remote", lambda *args, **kwargs: None)
     monkeypatch.setattr(client_module, "count_chips", lambda _: 4)
+    monkeypatch.setattr(client_module, "chips_gsd", lambda _: None)
     monkeypatch.setattr(client_module, "find_previous_active_item", lambda *args, **kwargs: None)
     monkeypatch.setattr(client_module, "validate_item", lambda _: [])
     monkeypatch.setattr(client_module, "create_dataset_archive", lambda **kwargs: archived.append(kwargs))

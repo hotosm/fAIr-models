@@ -417,6 +417,58 @@ class TestBuildLocalModelItem:
             license_link.to_dict(transform_href=False)
         ]
 
+    def test_local_model_carries_the_base_model_parameters_and_flops_and_its_dataset_gsd(self):
+        base = _base_model()
+        base.properties["mlm:total_parameters"] = 32174509
+        base.properties["fair:flops"] = 233656732964
+        base.properties["gsd"] = 0.3
+        local = build_local_model_item(
+            base_model_item=base,
+            item_id="local-v1",
+            checkpoint_href="https://example.com/finetuned.pt",
+            onnx_href="https://example.com/finetuned.onnx",
+            mlm_hyperparameters={"epochs": 1},
+            keywords=["building"],
+            base_model_href="../base-models/example-unet/example-unet.json",
+            dataset_href="../datasets/ds-1/ds-1.json",
+            version="1",
+            title="Local UNet v1",
+            description="Finetuned model.",
+            user_id="osm-42",
+            providers=_PROVIDERS,
+            gsd=0.15,
+        )
+        assert local.properties["mlm:total_parameters"] == 32174509
+        assert local.properties["fair:flops"] == 233656732964
+        assert local.properties["gsd"] == 0.15
+
+    @pytest.mark.parametrize("splits_href", [None, "https://example.com/splits.geojson"])
+    def test_the_local_model_schema_requires_the_splits_asset(self, splits_href: str | None):
+        base = _base_model()
+        base.properties["fair:flops"] = 233656732964
+        local = build_local_model_item(
+            base_model_item=base,
+            item_id="local-v1",
+            checkpoint_href="https://example.com/finetuned.pt",
+            onnx_href="https://example.com/finetuned.onnx",
+            mlm_hyperparameters={"training.epochs": 1, "inference.confidence_threshold": 0.5},
+            keywords=["building"],
+            base_model_href="../base-models/example-unet/example-unet.json",
+            dataset_href="../datasets/ds-1/ds-1.json",
+            version="1",
+            title="Local UNet v1",
+            description="Finetuned model.",
+            user_id="osm-42",
+            providers=_PROVIDERS,
+            splits_href=splits_href,
+        )
+        schema = json.loads(files("fair.schemas").joinpath("v1.1.0/local-model/schema.json").read_text())
+        if splits_href is None:
+            with pytest.raises(jsonschema.ValidationError, match="'splits' is a required property"):
+                jsonschema.validate(local.to_dict(), schema)
+        else:
+            jsonschema.validate(local.to_dict(), schema)
+
     def test_recommended_zoom_not_copied_to_local_top_level(self):
         base = _base_model()
         base.properties["fair:recommended_zoom"] = 19

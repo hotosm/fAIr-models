@@ -10,6 +10,7 @@ blockcache::s3://) — model developers opt in as needed.
 from __future__ import annotations
 
 import logging
+import math
 import os
 import re
 import shutil
@@ -92,6 +93,9 @@ def list_files(href: str, pattern: str = "*") -> list[str]:
     return sorted(str(f) for f in p.glob(pattern) if not f.is_dir())
 
 
+CHIP_PATTERNS = ("*.tif", "*.tiff", "*.png", "*.jpg", "*.jpeg")
+
+
 def count_chips(chips_href: str) -> int:
     """Count image files in a chips directory (local or S3).
 
@@ -99,9 +103,27 @@ def count_chips(chips_href: str) -> int:
     setting fair:chip_count on STAC dataset items.
     """
     total = 0
-    for ext in ("*.tif", "*.tiff", "*.png", "*.jpg", "*.jpeg"):
+    for ext in CHIP_PATTERNS:
         total += len(list_files(chips_href, ext))
     return total
+
+
+def chips_gsd(chips_href: str) -> float | None:
+    """Ground metres per pixel from the first chip's x-y-z tile name, as a 256 px tile; None for other names."""
+    import mercantile
+
+    from fair.stac.splits import chip_tile
+
+    names = sorted(Path(chip).name for pattern in CHIP_PATTERNS for chip in list_files(chips_href, pattern))
+    if not names:
+        raise ValueError(f"No chips found under {chips_href}")
+    try:
+        tile = chip_tile(names[0])
+    except ValueError:  # the chip isn't named after a web tile, so its resolution is unknown
+        return None
+    west, _, east, _ = mercantile.xy_bounds(tile)
+    bounds = mercantile.bounds(tile)
+    return round((east - west) / 256 * math.cos(math.radians((bounds.north + bounds.south) / 2)), 3)
 
 
 def resolve_path(href: str, local_dir: Path | None = None) -> Path:

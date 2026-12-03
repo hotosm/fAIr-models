@@ -373,26 +373,41 @@ def split_dataset(
         "seed": seed,
         "train_count": len(train),
         "val_count": len(val),
+        "train_chip_names": [chip.name for chip in train],
+        "val_chip_names": [chip.name for chip in val],
         "description": "...",
     }
     log_metadata(metadata={"fair/split": split_info})
     return split_info
 ```
 
-The `split_info` dict must contain:
+`split_info` contains the keys below.
 
-| Key           | Type   | Description                        |
-| ------------- | ------ | ---------------------------------- |
-| `strategy`    | string | `"random"`, `"spatial"`, or custom |
-| `val_ratio`   | float  | Actual validation ratio used       |
-| `seed`        | int    | Random seed for reproducibility    |
-| `train_count` | int    | Number of training samples         |
-| `val_count`   | int    | Number of validation samples       |
-| `description` | string | Human-readable explanation         |
+| Key                                  | Type   | Description                                                                                                                                                           |
+| ------------------------------------ | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `strategy`                           | string | `"random"`, `"spatial"`, or custom                                                                                                                                    |
+| `val_ratio`                          | float  | Actual validation ratio used                                                                                                                                          |
+| `seed`                               | int    | Random seed for reproducibility                                                                                                                                       |
+| `train_count`                        | int    | Number of training samples                                                                                                                                            |
+| `val_count`                          | int    | Number of validation samples                                                                                                                                          |
+| `description`                        | string | Human-readable explanation                                                                                                                                            |
+| `train_chip_names`, `val_chip_names` | list   | Chip file names in each split, ending in the tile's `x-y-z` (zoom last), for example `OAM-24134-13734-15.tif`. Required unless `split_areas` gives that split.        |
+| `test_chip_names`                    | list   | Optional. Chip file names in the test split                                                                                                                           |
+| `split_areas`                        | dict   | GeoJSON geometries in EPSG:4326 keyed `train`, `val`, `test`; overrides the chip names for that split. Use it when the model splits something other than whole chips. |
 
-The metadata flows through the promotion pipeline into the local model
-STAC item as `fair:split`, giving users full visibility into how each
-finetuned model was trained.
+Promotion publishes each split's area as one feature of the local model's
+`splits` asset, a GeoJSON FeatureCollection. The area is the split's
+`split_areas` geometry or the union of its chip tiles. Each feature carries
+`ml-aoi:split` (`train`, `validate` or `test`), a field
+[ML-AOI v0.2.0](https://github.com/stac-extensions/ml-aoi/tree/v0.2.0) defines on items.
+Promotion fails if `split_info` lacks a train or a val area, if a chip name
+doesn't end in a valid x-y-z tile, if a `split_areas` geometry is invalid or
+falls outside EPSG:4326 bounds, or if any two areas overlap. Areas may share
+edges.
+
+`split_dataset` logs `split_info` as `fair/split` metadata, and promotion
+publishes it on the local model item as `fair:split`, without the chip names
+and `split_areas`.
 
 #### train_model
 
@@ -821,6 +836,12 @@ validated by CI against the platform's requirements schema.
 | `fair:metrics_spec`     | object[] | Evaluation metrics vocabulary (see below)                                                                                     |
 | `fair:split_spec`       | object   | Train/val split specification (see below)                                                                                     |
 
+Optionally, set [`gsd`](https://github.com/radiantearth/stac-spec/blob/master/commons/common-metadata.md#gsd)
+to the ground resolution, in metres per pixel, of the imagery the model trained on. If it varies, use
+the most common value. fAIr shows it as the model's resolution. A local model takes `gsd` from its
+training dataset, which fair-py-ops sets at registration from the `x-y-z` tile name of the dataset's
+first chip, assuming 256 px chips. If that name isn't a tile, the local model doesn't get a `gsd`.
+
 ### fair:metrics_spec
 
 The MLM extension does not define evaluation metrics semantics. `fair:metrics_spec`
@@ -1005,7 +1026,7 @@ Every base model's item states the size and compute cost of its `model` asset:
 defines `mlm:total_parameters` and has no compute-cost field, so FLOPs go in
 `fair:flops`. For a trainable model, CI measures both on the `model` asset and
 fails on a mismatch ([CI Checks](#ci-checks)); the job summary prints the
-measured values to copy in.
+measured values to copy in. A local model item copies both from its base model.
 
 ### fair:osm_tags
 
@@ -1339,6 +1360,12 @@ Before opening a PR, make sure:
     - [ ] `README.md` explains the model clearly enough for another developer to use it
     - [ ] `README.md` contains prose only (no code snippets)
     - [ ] A trainable model ships `sample/`, built with `fair dataset build --from-preview`
+    - [ ] A trainable model's PR description gives one area to compare a fine-tune with the
+          base model: a link to a labels GeoJSON whose features name their class in a `class`
+          property (see [Sample Dataset](#sample-dataset)), a TMS URL with `{z}/{x}/{y}` for
+          each model input (for example pre and post imagery), and the zoom to train and predict
+          at. Pick an area the base model didn't train on, with every object the model detects
+          labelled.
 
 === "Pipeline"
 

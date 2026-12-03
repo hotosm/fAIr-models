@@ -55,11 +55,11 @@ extension.
 
 Extends the base model schema with training provenance: links to the base model and dataset, evaluation metrics, training duration, and ZenML artifact references.
 
-**Schema URL:** [`fair/schemas/v1.0.0/local-model/schema.json`](../fair/schemas/v1.0.0/local-model/schema.json)
+**Schema URL:** [`fair/schemas/v1.1.0/local-model/schema.json`](../fair/schemas/v1.1.0/local-model/schema.json). Items that reference [`v1.0.0`](../fair/schemas/v1.0.0/local-model/schema.json) don't need the `splits` asset.
 
 **Required properties:** `title`, `description`, `mlm:name`, `mlm:architecture`, `mlm:tasks`, `mlm:framework`, `mlm:framework_version`, `mlm:pretrained`, `mlm:pretrained_source`, `mlm:input`, `mlm:output`, `mlm:hyperparameters`, `keywords`, `version`, `deprecated`, `fair:user_id`
 
-**Required assets:** `model`, `checkpoint`, `source-code`
+**Required assets:** `model`, `checkpoint`, `source-code`, `splits`
 
 ## Versioning and IDs
 

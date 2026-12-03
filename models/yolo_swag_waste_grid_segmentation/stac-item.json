@@ -42,6 +42,7 @@
     "mlm:accelerator": "amd64",
     "mlm:accelerator_count": 1,
     "fair:recommended_zoom": 22,
+    "gsd": 0.037,
     "fair:min_zoom": 20,
     "fair:max_zoom": 22,
     "fair:pinned": true,

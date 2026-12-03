@@ -51,13 +51,16 @@ class ServeConfigError(RuntimeError):
     pass
 
 
+def _cgroup_cpu_count(cpu_max: Path = Path("/sys/fs/cgroup/cpu.max")) -> int | None:
+    if not cpu_max.is_file():
+        return None
+    quota, period = cpu_max.read_text().split()
+    return None if quota == "max" else max(1, int(quota) // int(period))
+
+
 @lru_cache(maxsize=_ONNX_CACHE_SIZE)
 def load_session(model_uri: str) -> Any:
-    """Download the ONNX artifact and build a cached CPU inference session.
-
-    Intra-op threads are capped to FAIR_KNATIVE_ONNX_THREADS so the session
-    doesn't oversubscribe the pod's CPU quota at concurrency 1.
-    """
+    """Cached CPU session for an ONNX artifact, threads capped to FAIR_KNATIVE_ONNX_THREADS or the cgroup quota."""
     from onnxruntime import GraphOptimizationLevel, InferenceSession, SessionOptions
     from upath import UPath
 
@@ -68,8 +71,8 @@ def load_session(model_uri: str) -> Any:
     options = SessionOptions()
     options.graph_optimization_level = GraphOptimizationLevel.ORT_ENABLE_ALL
     options.inter_op_num_threads = 1
-    intra_op_threads = int(os.environ.get("FAIR_KNATIVE_ONNX_THREADS", "0"))
-    if intra_op_threads > 0:
+    intra_op_threads = int(os.environ.get("FAIR_KNATIVE_ONNX_THREADS", "0")) or _cgroup_cpu_count()
+    if intra_op_threads:
         options.intra_op_num_threads = intra_op_threads
     return InferenceSession(str(local_path), sess_options=options, providers=["CPUExecutionProvider"])
 

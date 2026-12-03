@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock, patch
 
@@ -95,10 +97,15 @@ def _dataset_item() -> pystac.Item:
         },
         bbox=[85.51, 27.63, 85.53, 27.64],
         geometry_type="polygon",
+        gsd=0.53,
     )
 
 
 _EVALUATED = {"fair/accuracy": 0.9}
+SPLIT_INFO = {
+    "train_chip_names": ["OAM-386400-220000-19.tif", "OAM-386401-220000-19.tif"],
+    "val_chip_names": ["OAM-386403-220000-19.tif"],
+}
 
 
 def _mock_mv(params: dict[str, Any] | None = None, *, weights_found: bool = True) -> tuple[MagicMock, MagicMock]:
@@ -107,6 +114,7 @@ def _mock_mv(params: dict[str, Any] | None = None, *, weights_found: bool = True
     mv.run_metadata = dict(_EVALUATED)
 
     step = MagicMock()
+    step.run_metadata = {"fair/split": {"strategy": "spatial"}}
     step.config.parameters = params or {}
     step.start_time = datetime(2024, 6, 1, 12, 0, tzinfo=UTC)
     step.end_time = datetime(2024, 6, 1, 13, 30, tzinfo=UTC)
@@ -128,9 +136,10 @@ def _mock_mv(params: dict[str, Any] | None = None, *, weights_found: bool = True
         onnx_art = MagicMock()
         onnx_art.uri = "s3://artifact-store/model/output/abc123-onnx"
         onnx_art.id = "artifact-version-uuid-002"
-        mv.get_artifact.side_effect = lambda name: {"trained_model_artifact": weights_art, "onnx_model": onnx_art}.get(
-            name
-        )
+        split_art = MagicMock()
+        split_art.load.return_value = SPLIT_INFO
+        artifacts = {"trained_model_artifact": weights_art, "onnx_model": onnx_art, "split_info": split_art}
+        mv.get_artifact.side_effect = artifacts.get
     else:
         mv.get_artifact.return_value = None
     return mv, client
@@ -452,6 +461,77 @@ def test_publish_stores_training_metrics_asset(mock_cls, cm):
     asset = item.assets["training-metrics"]
     assert asset.media_type == "application/json"
     assert asset.href.endswith(".json")
+
+
+@patch("fair.zenml.promotion.Client")
+def test_publish_stores_the_split_areas_as_geojson(mock_cls, cm):
+    mv, client = _mock_mv({"epochs": 1})
+    mock_cls.return_value = client
+    client.get_model_version.return_value = mv
+    item = _publish(cm, version=1)
+    asset = item.assets["splits"]
+    areas = json.loads(Path(asset.href).read_text())
+    assert asset.media_type == "application/geo+json"
+    assert [feature["properties"]["ml-aoi:split"] for feature in areas["features"]] == ["train", "validate"]
+
+
+def _log_split_on_split_step(client: MagicMock, logged: Any) -> None:
+    run = client.list_model_version_pipeline_run_links.return_value.items[0].pipeline_run
+    split_step = MagicMock()
+    split_step.run_metadata = {"fair/split": logged}
+    run.steps.get.side_effect = {"split_dataset": split_step, "train_model": run.steps.get.return_value}.get
+
+
+@patch("fair.zenml.promotion.Client")
+def test_publish_reads_fair_split_from_the_split_step_without_chip_names_or_areas(mock_cls, cm):
+    mv, client = _mock_mv({"epochs": 1})
+    areas = {"train": {"type": "Point", "coordinates": [0, 0]}}
+    _log_split_on_split_step(client, {"strategy": "spatial", "val_count": 1, "split_areas": areas, **SPLIT_INFO})
+    mock_cls.return_value = client
+    client.get_model_version.return_value = mv
+    item = _publish(cm, version=1)
+    assert item.properties["fair:split"] == {"strategy": "spatial", "val_count": 1}
+
+
+@patch("fair.zenml.promotion.Client")
+def test_publish_takes_gsd_from_the_training_dataset(mock_cls, cm):
+    mv, client = _mock_mv({"epochs": 1})
+    mock_cls.return_value = client
+    client.get_model_version.return_value = mv
+    item = _publish(cm, version=1)
+    assert item.properties["gsd"] == 0.53
+
+
+@patch("fair.zenml.promotion.Client")
+def test_publish_refuses_fair_split_that_is_not_a_dict(mock_cls, cm):
+    mv, client = _mock_mv({"epochs": 1})
+    _log_split_on_split_step(client, "spatial")
+    mock_cls.return_value = client
+    client.get_model_version.return_value = mv
+    with pytest.raises(TypeError, match="not a dict"):
+        _publish(cm, version=1)
+
+
+@patch("fair.zenml.promotion.Client")
+def test_publish_refuses_a_split_step_that_logged_no_fair_split(mock_cls, cm):
+    mv, client = _mock_mv({"epochs": 1})
+    run = client.list_model_version_pipeline_run_links.return_value.items[0].pipeline_run
+    run.steps.get.return_value.run_metadata = {}
+    mock_cls.return_value = client
+    client.get_model_version.return_value = mv
+    with pytest.raises(RuntimeError, match="without logging fair/split"):
+        _publish(cm, version=1)
+
+
+@patch("fair.zenml.promotion.Client")
+def test_publish_refuses_a_run_without_split_info(mock_cls, cm):
+    mv, client = _mock_mv({"epochs": 1})
+    artifacts = {name: mv.get_artifact(name) for name in ("trained_model_artifact", "onnx_model")}
+    mv.get_artifact.side_effect = artifacts.get
+    mock_cls.return_value = client
+    client.get_model_version.return_value = mv
+    with pytest.raises(RuntimeError, match="No 'split_info' artifact"):
+        _publish(cm, version=1)
 
 
 @patch("fair.zenml.promotion.Client")

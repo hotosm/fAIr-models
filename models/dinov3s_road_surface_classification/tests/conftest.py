@@ -18,7 +18,8 @@ RESOLUTION_M = 0.3
 ORIGIN_X, ORIGIN_Y = 9_520_000.0, 3_203_000.0
 EXTENT_M = GRID * CHIP_SIZE * RESOLUTION_M
 
-# Parallel roads 17 m apart (label 0 unpaved, 1 paved) and one unlabelled cross street (junction context only).
+# Parallel roads 17 m apart (label 0 unpaved, 1 paved); every line carries a class, as FairClient requires.
+CLASS_NAMES = ("unpaved", "paved")
 ROAD_LABELS = [0, 1, 0, 1, 0, 1, 0, 1]
 ROAD_COLORS = {0: (150, 110, 70), 1: (90, 90, 95)}
 DATA_DIR = Path(__file__).resolve().parents[1] / "data"
@@ -30,8 +31,6 @@ def _road_lines() -> list:
     for i, label in enumerate(ROAD_LABELS):
         y = ORIGIN_Y - 10 - 17 * i
         roads.append((LineString([(ORIGIN_X + 10, y), (ORIGIN_X + EXTENT_M - 10, y)]), label))
-    cross_x = ORIGIN_X + EXTENT_M / 2
-    roads.append((LineString([(cross_x, ORIGIN_Y - 5), (cross_x, ORIGIN_Y - EXTENT_M + 5)]), None))
     return roads
 
 
@@ -47,7 +46,7 @@ def create_toy_data(root: Path) -> dict:
     # Vegetation-like background, kept clear of the near-black/near-white values materialize treats as nodata.
     mosaic = np.stack([rng.integers(low, low + 40, (size, size)) for low in (60, 100, 50)]).astype(np.uint8)
     for line, label in _road_lines():
-        color = ROAD_COLORS.get(label, (120, 120, 120))
+        color = ROAD_COLORS[label]
         mask = rasterize([line.buffer(3.0)], out_shape=(size, size), transform=transform).astype(bool)
         for band, value in enumerate(color):
             mosaic[band][mask] = value + rng.integers(-10, 10, int(mask.sum()))
@@ -79,7 +78,11 @@ def create_toy_data(root: Path) -> dict:
     labels_dir = root / "labels"
     labels_dir.mkdir()
     features = [
-        {"type": "Feature", "properties": {"osm_id": 1000 + i, "label": label}, "geometry": mapping(_to_wgs84(line))}
+        {
+            "type": "Feature",
+            "properties": {"osm_id": 1000 + i, "class": CLASS_NAMES[label], "label": label},
+            "geometry": mapping(_to_wgs84(line)),
+        }
         for i, (line, label) in enumerate(_road_lines())
     ]
     (labels_dir / "labels.geojson").write_text(json.dumps({"type": "FeatureCollection", "features": features}))
@@ -146,8 +149,9 @@ def _build_dataset_stac_item(chips_dir: Path, labels_dir: Path) -> dict:
             "description": "Toy road surface dataset",
             "label:type": "vector",
             "label:tasks": ["classification"],
-            "label:classes": [{"name": "label", "classes": ["0", "1"]}],
-            "label:description": "Road lines labelled 0 unpaved, 1 paved",
+            "label:classes": [{"name": "class", "classes": list(CLASS_NAMES)}],
+            "label:properties": ["class"],
+            "label:description": "Road lines classed unpaved or paved",
             "keywords": ["road"],
             "fair:user_id": "test",
             "version": "1",
@@ -156,7 +160,7 @@ def _build_dataset_stac_item(chips_dir: Path, labels_dir: Path) -> dict:
             "providers": [{"name": "HOTOSM", "roles": ["producer"], "url": "https://www.hotosm.org"}],
         },
         "assets": {
-            "chips": {"href": str(chips_dir), "type": "image/tiff", "roles": ["data"]},
+            "chips-image": {"href": str(chips_dir), "type": "image/tiff", "roles": ["data"]},
             "labels": {"href": str(labels_dir), "type": "application/geo+json", "roles": ["labels"]},
         },
         "links": [],

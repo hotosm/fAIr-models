@@ -60,7 +60,7 @@
       "place": { "name": "Freetown", "country": "Sierra Leone", "country_code": "SL" }
     },
     "keywords": ["road", "classification", "line"],
-    "license": "MIT",
+    "license": "other",
     "version": "1",
     "deprecated": false,
     "providers": [
@@ -97,7 +97,7 @@
     ],
     "mlm:input": [
       {
-        "name": "RGB chips",
+        "name": "image",
         "bands": [{ "name": "red" }, { "name": "green" }, { "name": "blue" }],
         "input": {
           "shape": [-1, 3, 256, 256],
@@ -124,12 +124,52 @@
           {
             "name": "unpaved",
             "value": 0,
-            "description": "Road surface type without continuous pavement (eg. asphalt, concrete or tarmac) or segmented pavement (eg. sett, cobblestone or paving stones)"
+            "description": "Road surface type without continuous pavement (eg. asphalt, concrete or tarmac) or segmented pavement (eg. sett, cobblestone or paving stones)",
+            "fair:osm_tags": {
+              "surface": [
+                "unpaved",
+                "gravel",
+                "fine_gravel",
+                "compacted",
+                "dirt",
+                "earth",
+                "ground",
+                "grass",
+                "sand",
+                "mud",
+                "pebblestone",
+                "rock",
+                "woodchips",
+                "shells",
+                "clay",
+                "soil"
+              ]
+            }
           },
           {
             "name": "paved",
             "value": 1,
-            "description": "Road surface type with continuous pavement (eg. asphalt, concrete or tarmac) or segmented pavement (eg. sett, cobblestone or paving stones)"
+            "description": "Road surface type with continuous pavement (eg. asphalt, concrete or tarmac) or segmented pavement (eg. sett, cobblestone or paving stones)",
+            "fair:osm_tags": {
+              "surface": [
+                "asphalt",
+                "concrete",
+                "concrete:plates",
+                "concrete:lanes",
+                "paving_stones",
+                "paving_stones:lanes",
+                "sett",
+                "cobblestone",
+                "unhewn_cobblestone",
+                "paved",
+                "chipseal",
+                "bricks",
+                "brick",
+                "metal",
+                "wood",
+                "tartan"
+              ]
+            }
           }
         ],
         "post_processing_function": {
@@ -143,11 +183,11 @@
         "description": "OSM road LineStrings clipped to the imagery, one row per classified road.",
         "tasks": ["classification"],
         "result": {
-          "shape": [-1, 5],
+          "shape": [-1, 4],
           "dim_order": ["batch", "variables"],
           "data_type": "float32"
         },
-        "variables": ["osm_id", "highway", "class", "label", "confidence"],
+        "variables": ["osm_id", "highway", "class", "confidence"],
         "classification:classes": [
           {
             "name": "unpaved",
@@ -192,12 +232,6 @@
         "description": "Predicted class value (0 = unpaved, 1 = paved); null when the confidence is below the threshold.",
         "values": [0, 1],
         "data_type": "uint8"
-      },
-      "label": {
-        "dimensions": ["features"],
-        "type": "data",
-        "description": "Predicted class name; unknown when the confidence is below the threshold.",
-        "values": ["unpaved", "paved", "unknown"]
       },
       "confidence": {
         "dimensions": ["features"],
@@ -328,7 +362,7 @@
         "default": 0.5,
         "min": 0.5,
         "max": 0.99,
-        "description": "Below this softmax confidence a road is classed unknown."
+        "description": "Below this softmax confidence a road gets a null class."
       },
       {
         "key": "highway_values",
@@ -387,12 +421,6 @@
     }
   },
   "links": [
-    {
-      "rel": "license",
-      "href": "https://spdx.org/licenses/MIT.html",
-      "type": "text/html",
-      "title": "MIT License (code)"
-    },
     {
       "rel": "license",
       "href": "https://github.com/facebookresearch/dinov3/blob/main/LICENSE.md",

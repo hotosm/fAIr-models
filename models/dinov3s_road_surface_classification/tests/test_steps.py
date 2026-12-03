@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 
+from fair.stac.inputs import IMAGE_INPUT
 from models.dinov3s_road_surface_classification.tests.conftest import ROAD_LABELS
 
 
@@ -17,7 +18,7 @@ def test_split_dataset(toy_chips: Path, toy_labels: Path, base_hyperparameters: 
 
     def split(**overrides: Any) -> dict:
         return split_dataset.entrypoint(
-            dataset_chips=str(toy_chips),
+            dataset_chips={IMAGE_INPUT: str(toy_chips)},
             dataset_labels=str(toy_labels),
             hyperparameters={**base_hyperparameters, **overrides},
         )
@@ -52,7 +53,7 @@ def test_split_dataset_custom_id_column(
     labels.to_file(tmp_path / "labels" / "labels.geojson", driver="GeoJSON")
 
     info = split_dataset.entrypoint(
-        dataset_chips=str(toy_chips),
+        dataset_chips={IMAGE_INPUT: str(toy_chips)},
         dataset_labels=str(tmp_path / "labels"),
         hyperparameters={**base_hyperparameters, "id_column": "way", "n_clusters": 4},
     )
@@ -76,7 +77,6 @@ def test_materialize_and_load(toy_chips: Path, toy_labels: Path, tmp_path: Path)
 
     dataset_dir = materialize(str(toy_chips), str(toy_labels), tmp_path)
     dataset = PatchDataset(dataset_dir, {i: i for i in range(len(CLASS_NAMES))}, seed=0, mode="eval")
-    # Only the labelled roads are cut, not the unlabelled cross street.
     assert dataset.roads["road_id"].tolist() == list(range(len(ROAD_LABELS)))
     assert dataset.labels == ROAD_LABELS
 
@@ -199,7 +199,7 @@ def example_inputs(example_pair: dict, base_hyperparameters: dict, tmp_path: Pat
         "replay_bank_uri": str(weights / "replay_bank_2000_features.pt"),
         "epochs": 2,
     }
-    data = {"dataset_chips": str(example_pair["chips"]), "dataset_labels": str(example_pair["labels"])}
+    data = {"dataset_chips": {IMAGE_INPUT: str(example_pair["chips"])}, "dataset_labels": str(example_pair["labels"])}
     return {
         **data,
         "hyperparameters": hyperparameters,

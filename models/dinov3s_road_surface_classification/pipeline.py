@@ -5,6 +5,7 @@ from typing import Annotated, Any
 
 from zenml import log_metadata, pipeline, step
 
+from fair.stac.inputs import IMAGE_INPUT
 from fair.zenml.instrumentation import log_evaluation_results, mlflow_training_context
 from fair.zenml.materializers import ONNXMaterializer
 from fair.zenml.metrics import log_loss_history
@@ -97,14 +98,16 @@ def build_mosaic(chip_paths: list, out_dir: Path) -> Path:
 
 def load_labelled_roads(dataset_labels: str, id_column: str) -> Any:
     """The labelled roads with the `road_id` materialize gives them (it selects them with the same functions) and
-    their `id_column` value, e.g. the OSM way id; several roads can share one id."""
+    their `id_column` value, e.g. the OSM way id; several roads can share one id. Labels without `id_column`, such
+    as fAIr datasets built from OSM, give each label feature its own id."""
     from road_surface_classifier.data.materialize import load_lines, roads_to_cut
 
     from fair.utils.data import resolve_directory
 
     lines = load_lines(resolve_directory(dataset_labels, "*.geojson") / "labels.geojson", "EPSG:4326")
     roads = roads_to_cut(lines, LABEL_COLUMN).rename_axis("road_id").reset_index()
-    roads[id_column] = roads["source_row"].map(lines.drop_duplicates("source_row").set_index("source_row")[id_column])
+    ids = lines.drop_duplicates("source_row").set_index("source_row")
+    roads[id_column] = roads["source_row"].map(ids[id_column]) if id_column in ids else roads["source_row"]
     return roads.drop(columns="source_row").astype({LABEL_COLUMN: int})
 
 
@@ -326,7 +329,7 @@ def validated_roads(osm: Any, highway_values: list[str], exclude_tags: list[str]
     return roads
 
 
-def predict(session: Any, input_images: str, params: dict) -> dict:
+def predict(session: Any, input_images: dict[str, str], params: dict) -> dict:
     import geopandas as gpd
     import pandas as pd
     import rasterio
@@ -337,7 +340,9 @@ def predict(session: Any, input_images: str, params: dict) -> dict:
 
     with tempfile.TemporaryDirectory() as tmpdir:
         work_dir = Path(tmpdir)
-        mosaic_path = build_mosaic(sorted(resolve_directory(input_images, "*.tif").glob("*.tif")), work_dir)
+        mosaic_path = build_mosaic(
+            sorted(resolve_directory(input_images[IMAGE_INPUT], "*.tif").glob("*.tif")), work_dir
+        )
         with rasterio.open(mosaic_path) as mosaic:
             footprint = gpd.GeoSeries([box(*mosaic.bounds)], crs=mosaic.crs)
 
@@ -389,7 +394,6 @@ def postprocess(roads: Any, logits: dict, confidence_threshold: float) -> dict:
 
     classified = roads.loc[road_ids].assign(
         **{"class": pd.Series(class_ids, index=road_ids, dtype="Int64").where(known)},
-        label=np.where(known, np.asarray(CLASS_NAMES)[class_ids], "unknown"),
         confidence=confidence,
     )
     return json.loads(classified.to_json(drop_id=True))
@@ -397,7 +401,7 @@ def postprocess(roads: Any, logits: dict, confidence_threshold: float) -> dict:
 
 @step
 def split_dataset(
-    dataset_chips: str,
+    dataset_chips: dict[str, str],
     dataset_labels: str,
     hyperparameters: dict,
 ) -> dict:
@@ -443,7 +447,7 @@ def split_dataset(
 
 @step
 def train_model(
-    dataset_chips: str,
+    dataset_chips: dict[str, str],
     dataset_labels: str,
     base_model_weights: str,
     hyperparameters: dict,
@@ -459,7 +463,7 @@ def train_model(
     from fair.utils.data import resolve_path
 
     device = _device()
-    dataset_dir = materialize(dataset_chips, dataset_labels, Path(tempfile.mkdtemp()))
+    dataset_dir = materialize(dataset_chips[IMAGE_INPUT], dataset_labels, Path(tempfile.mkdtemp()))
     train_road_ids, val_road_ids, test_road_ids = (
         split_road_ids(dataset_labels, split_info, split) for split in ("train", "val", "test")
     )
@@ -501,7 +505,7 @@ def train_model(
 @step
 def evaluate_model(
     trained_model: Any,
-    dataset_chips: str,
+    dataset_chips: dict[str, str],
     dataset_labels: str,
     hyperparameters: dict,
     split_info: dict,
@@ -510,7 +514,9 @@ def evaluate_model(
 
     device = _device()
     model = trained_model.to(device)
-    dataset_dir = materialize(dataset_chips, dataset_labels, Path(tempfile.mkdtemp()), INFERENCE_PATCH_CONFIG_KWARGS)
+    dataset_dir = materialize(
+        dataset_chips[IMAGE_INPUT], dataset_labels, Path(tempfile.mkdtemp()), INFERENCE_PATCH_CONFIG_KWARGS
+    )
     loss, accuracy = evaluate_dataset(
         model, load_dataset(dataset_dir, split_road_ids(dataset_labels, split_info, "test"), split_info["seed"]), device
     )
@@ -563,7 +569,7 @@ def export_onnx(trained_model: Any) -> Annotated[bytes, "onnx_model"]:
 @step
 def run_inference(
     model_uri: str,
-    input_images: str,
+    input_images: dict[str, str],
     inference_params: dict,
 ) -> Annotated[dict, "predictions"]:
     from fair.serve.base import load_session
@@ -575,7 +581,7 @@ def run_inference(
 @pipeline
 def training_pipeline(
     base_model_weights: str,
-    dataset_chips: str,
+    dataset_chips: dict[str, str],
     dataset_labels: str,
     num_classes: int,
     hyperparameters: dict,
@@ -606,7 +612,7 @@ def training_pipeline(
 @pipeline
 def inference_pipeline(
     model_uri: str,
-    input_images: str,
+    input_images: dict[str, str],
     inference_params: dict,
 ) -> None:
     run_inference(

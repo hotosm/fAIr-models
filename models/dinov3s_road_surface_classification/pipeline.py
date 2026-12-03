@@ -123,10 +123,12 @@ def materialize(
     work_dir: Path,
     patch_config_kwargs: dict = PATCH_CONFIG_KWARGS,
     label_column: str | None = LABEL_COLUMN,
+    *,
+    workers: int,
 ) -> Path:
     """Cut bags along every labelled road into the source repo's dataset layout; deterministic, so each step can
     rebuild it locally. A single bag sits centred along the road. Lines without a label only count as junctions;
-    with `label_column=None` every line is cut (inference)."""
+    with `label_column=None` every line is cut (inference). `workers` processes cut the roads in parallel."""
     from road_surface_classifier.data.materialize import PatchConfig, materialize_dataset
 
     from fair.utils.data import resolve_directory
@@ -141,6 +143,7 @@ def materialize(
         label_column,
         PatchConfig(**patch_config_kwargs),
         seed=MATERIALIZE_SEED,
+        workers=workers,
     )
     return dataset_dir
 
@@ -357,7 +360,13 @@ def predict(session: Any, input_images: dict[str, str], params: dict) -> dict:
         labels_dir.mkdir()
         roads.to_file(labels_dir / "labels.geojson", driver="GeoJSON")
         dataset_dir = materialize(
-            str(work_dir), str(labels_dir), work_dir, INFERENCE_PATCH_CONFIG_KWARGS, label_column=None
+            str(work_dir),
+            str(labels_dir),
+            work_dir,
+            INFERENCE_PATCH_CONFIG_KWARGS,
+            label_column=None,
+            # A serving request carries only the params it names, not the STAC item's defaults.
+            workers=params.get("patch_workers", 1),
         )
         scene_dir = dataset_dir / SCENE_ID
 
@@ -463,7 +472,12 @@ def train_model(
     from fair.utils.data import resolve_path
 
     device = _device()
-    dataset_dir = materialize(dataset_chips[IMAGE_INPUT], dataset_labels, Path(tempfile.mkdtemp()))
+    dataset_dir = materialize(
+        dataset_chips[IMAGE_INPUT],
+        dataset_labels,
+        Path(tempfile.mkdtemp()),
+        workers=hyperparameters["patch_workers"],
+    )
     train_road_ids, val_road_ids, test_road_ids = (
         split_road_ids(dataset_labels, split_info, split) for split in ("train", "val", "test")
     )
@@ -515,7 +529,11 @@ def evaluate_model(
     device = _device()
     model = trained_model.to(device)
     dataset_dir = materialize(
-        dataset_chips[IMAGE_INPUT], dataset_labels, Path(tempfile.mkdtemp()), INFERENCE_PATCH_CONFIG_KWARGS
+        dataset_chips[IMAGE_INPUT],
+        dataset_labels,
+        Path(tempfile.mkdtemp()),
+        INFERENCE_PATCH_CONFIG_KWARGS,
+        workers=hyperparameters["patch_workers"],
     )
     loss, accuracy = evaluate_dataset(
         model, load_dataset(dataset_dir, split_road_ids(dataset_labels, split_info, "test"), split_info["seed"]), device

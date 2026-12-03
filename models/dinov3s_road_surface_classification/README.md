@@ -36,7 +36,7 @@ SUSformer labels roads with three classes. This model merges the two paved ones 
 
 The model classifies a road from several close-up patches taken at different points along it. Together these patches form a "bag" (multi-instance learning), and attention pooling combines them into one decision, giving the clearest patches the most weight. One patch on its own can mislead: a tree or a building may cover the road, or the image may be blurred there.
 
-![Example patches along roads](https://raw.githubusercontent.com/GIScience/Road-surface-classification-for-FAIR/f1d2547f812063a95dc72dcf2dd56236f7c29716/images/patches_examples.png)
+![Example patches along roads](https://raw.githubusercontent.com/GIScience/Road-surface-classification-for-FAIR/505b6e949130d926e9f375bcca87e8f9702a47c5/images/patches_examples.png)
 
 In this fAIr packaging, bags are cut by `road_surface_classifier.data.materialize.materialize_dataset` per labelled road, configured via `PATCH_CONFIG_KWARGS` in `pipeline.py`:
 
@@ -45,7 +45,7 @@ In this fAIr packaging, bags are cut by `road_surface_classifier.data.materializ
 - 5 bags per labelled road, each cut with lateral jitter (1.5 m) and bearing jitter (10°), so the model doesn't depend on exactly where along a road a patch is taken.
 - Patches too close to junctions (7.5 m clearance) or to a road's endpoints (10% margin) are avoided; junction clearance ignores minor highway values (`footway`, `path`, `cycleway`, `steps`, etc.).
 
-![Patches of one road with augmentation](https://raw.githubusercontent.com/GIScience/Road-surface-classification-for-FAIR/f1d2547f812063a95dc72dcf2dd56236f7c29716/images/patches_with_augmentation.png)
+![Patches of one road with augmentation](https://raw.githubusercontent.com/GIScience/Road-surface-classification-for-FAIR/505b6e949130d926e9f375bcca87e8f9702a47c5/images/patches_with_augmentation.png)
 
 ## Pretrained source
 
@@ -67,19 +67,19 @@ The imagery comes from the Open Imagery Network behind OpenAerialMap and is lice
 
 The base model is trained on SUSformer's labelled catalogue:
 
-![Distribution of the training scenes](https://raw.githubusercontent.com/GIScience/Road-surface-classification-for-FAIR/f1d2547f812063a95dc72dcf2dd56236f7c29716/images/scenes_distribution.png)
+![Distribution of the training scenes](https://raw.githubusercontent.com/GIScience/Road-surface-classification-for-FAIR/505b6e949130d926e9f375bcca87e8f9702a47c5/images/scenes_distribution.png)
 
 131 labelled scenes from OpenAerialMap with 4,974 labelled road segments, spread across the world.
 
 The hand labels use three classes: `unpaved` 1,915 (38.5%), `paved_continuous` 2,752 (55.3%) and `paved_segmental` 307 (6.2%). After merging the paved classes, that is 1,915 (38.5%) unpaved and 3,059 (61.5%) paved roads. The training loss is class-weighted cross-entropy to make up for the imbalance. Fine-tuning keeps the base model's class weights, so a new region with a very different class balance may need its own weighting.
 
-![Labelled roads per World Bank region](https://raw.githubusercontent.com/GIScience/Road-surface-classification-for-FAIR/f1d2547f812063a95dc72dcf2dd56236f7c29716/images/pie_chart_per_wb_region.png)
+![Labelled roads per World Bank region](https://raw.githubusercontent.com/GIScience/Road-surface-classification-for-FAIR/505b6e949130d926e9f375bcca87e8f9702a47c5/images/pie_chart_per_wb_region.png)
 
-![Labels per class and World Bank region](https://raw.githubusercontent.com/GIScience/Road-surface-classification-for-FAIR/f1d2547f812063a95dc72dcf2dd56236f7c29716/images/labels_per_class_and_wb_region.png)
+![Labels per class and World Bank region](https://raw.githubusercontent.com/GIScience/Road-surface-classification-for-FAIR/505b6e949130d926e9f375bcca87e8f9702a47c5/images/labels_per_class_and_wb_region.png)
 
 Most labelled scenes are high-resolution (5 cm and below) UAV imagery, but UAV and satellite imagery with a lower resolution is included too:
 
-![Resolution of the training scenes](https://raw.githubusercontent.com/GIScience/Road-surface-classification-for-FAIR/f1d2547f812063a95dc72dcf2dd56236f7c29716/images/resolutions.png)
+![Resolution of the training scenes](https://raw.githubusercontent.com/GIScience/Road-surface-classification-for-FAIR/505b6e949130d926e9f375bcca87e8f9702a47c5/images/resolutions.png)
 
 For a local fAIr fine-tune, `train_model` instead takes your own `dataset_chips` (imagery) and `dataset_labels` (a `labels.geojson` of roads, see [Input data](#input-data)) and re-materializes bags from those.
 
@@ -113,7 +113,7 @@ A single patch per road costs about 3.5 percentage points of accuracy, and 2x or
 
 Prediction of the base model (SUSformer): brown shows unpaved and blue paved roads, the hue shows the model's confidence.
 
-![Example prediction](https://raw.githubusercontent.com/GIScience/Road-surface-classification-for-FAIR/f1d2547f812063a95dc72dcf2dd56236f7c29716/images/example1.png)
+![Example prediction](https://raw.githubusercontent.com/GIScience/Road-surface-classification-for-FAIR/505b6e949130d926e9f375bcca87e8f9702a47c5/images/example1.png)
 
 ## Limitations
 
@@ -176,6 +176,7 @@ All defaults live in the STAC item (`mlm:hyperparameters`); fAIr passes the `tra
 | `split_seed`           |                                         42 | Seed for the order in which clusters are assigned to the splits                                                                     |
 | `encoder_uri`          |           `dinov3_encoder.zip` (SUSformer) | Fine-tuned DINOv3 ViT-S/16 encoder `state_dict` (DINOv3 License), as `encoder.pt` or a `.zip` holding it; loaded with the base head |
 | `replay_bank_uri`      | `replay_bank_2000_features.pt` (SUSformer) | Replay bank of per-patch encoder features from the base model's training scenes                                                     |
+| `patch_workers`        |                                          1 | Processes that cut the patches along the roads (training and evaluation); keep it at or below the container's CPUs                  |
 
 An epoch shows every train road once, with one of its 5 pre-cut bags picked at random and augmented, so 10 epochs show each bag about twice. `batch_size` sets how many roads go into one optimizer step: with 320 train roads and the default 8, an epoch is 40 steps and the default fine-tune 400 steps. Fewer train roads mean fewer steps per epoch. If fine-tuning on a small scene barely changes the model, lower `batch_size` instead of raising `epochs`: that adds updates while each bag is still seen only about twice. Each road costs up to 4 encoder passes, so `batch_size` also bounds the time and memory per step. The replay bags are added on top, so a small `batch_size` with the default 20 replay bags weighs the base scenes more.
 
@@ -188,6 +189,7 @@ Keep `epochs` and `learning_rate` low. Fine-tuning in fAIr sees the labelled roa
 | `confidence_threshold` |                                     0.5 | Below this softmax confidence a road gets a null `class`; 0.5 accepts every prediction of the two classes                                                                                                          |
 | `highway_values`       | roads and paths (list in the STAC item) | Comma-separated OSM `highway` values to classify: roads of all classes, `track`, `service`, and smaller ways (`footway`, `path`, `pedestrian`, `cycleway`, `bridleway`); only these ways are fetched and predicted |
 | `exclude_tags`         |     `footway=sidewalk,footway=crossing` | Comma-separated `key=value` OSM tags; ways carrying any of them are left out, by default sidewalks and crossings mapped as separate footways                                                                       |
+| `patch_workers`        |                                       1 | Processes that cut the patches along the roads to classify; keep it at or below the container's CPUs                                                                                                               |
 
 Raise `confidence_threshold` to report only confident predictions (more roads get a null `class`). Footways and paths are classified, but sidewalks are not: in OSM a sidewalk is a `highway=footway` way tagged `footway=sidewalk`, which `exclude_tags` removes. Steps, corridors, platforms and ways under construction are not in `highway_values`.
 

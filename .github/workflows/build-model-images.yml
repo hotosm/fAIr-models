@@ -93,9 +93,12 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.name }}
 
       - name: Run step tests
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           docker run --rm --entrypoint "" \
             -e FAIR_FORCE_CPU=1 \
+            -e GITHUB_TOKEN \
             -v "$PWD:/workspace" \
             -w /workspace \
             "${{ matrix.name }}:test" \
@@ -103,10 +106,13 @@ jobs:
 
       - name: Run integration test
         if: matrix.trainable
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           mkdir -p "$PWD/ci-artifacts"
           docker run --rm --entrypoint "" \
             -e FAIR_FORCE_CPU=1 \
+            -e GITHUB_TOKEN \
             -e FAIR_CI_ONNX_EXPORT_DIR=/workspace/ci-artifacts \
             -v "$PWD:/workspace" \
             -w /workspace \

@@ -1,0 +1,114 @@
+{
+  "type": "Feature",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://stac-extensions.github.io/label/v1.0.1/schema.json",
+    "https://stac-extensions.github.io/file/v2.1.0/schema.json",
+    "https://stac-extensions.github.io/version/v1.2.0/schema.json",
+    "https://hotosm.github.io/fAIr-models/schemas/v1.0.0/dataset/schema.json"
+  ],
+  "id": "dinov3s-road-surface-classification-sample",
+  "geometry": {
+    "type": "MultiPolygon",
+    "coordinates": [
+      [
+        [
+          [
+            -13.238865280151368,
+            8.474073592789066
+          ],
+          [
+            -13.236125564575195,
+            8.474073592789066
+          ],
+          [
+            -13.236125564575195,
+            8.476783313385162
+          ],
+          [
+            -13.238865280151368,
+            8.476783313385162
+          ],
+          [
+            -13.238865280151368,
+            8.474073592789066
+          ]
+        ]
+      ]
+    ]
+  },
+  "bbox": [
+    -13.238865280151368,
+    8.474073592789066,
+    -13.236125564575195,
+    8.476783313385162
+  ],
+  "properties": {
+    "title": "dinov3s-road-surface-classification-sample",
+    "description": "Sample for the dinov3s_road_surface_classification pipeline: OSM roads with a surface tag over OpenAerialMap imagery of Freetown, Sierra Leone.",
+    "label:type": "vector",
+    "label:tasks": [
+      "classification"
+    ],
+    "label:classes": [
+      {
+        "name": "surface",
+        "classes": [
+          "asphalt",
+          "unpaved"
+        ]
+      }
+    ],
+    "label:properties": [
+      "surface"
+    ],
+    "keywords": [
+      "road",
+      "classification",
+      "line"
+    ],
+    "fair:user_id": "anonymous",
+    "version": "1",
+    "deprecated": false,
+    "providers": [
+      {
+        "name": "anonymous",
+        "roles": [
+          "producer"
+        ]
+      }
+    ],
+    "fair:source_imagery": "https://tiles.openaerialmap.org/690585b76415e43597ffd7ea/0/690585b76415e43597ffd7eb/{z}/{x}/{y}",
+    "fair:geometry_type": "line",
+    "license": "ODbL-1.0",
+    "label:description": "OSM roads classed by their surface tag.",
+    "created": "2026-12-03T13:02:10.625711+00:00",
+    "updated": "2026-12-03T13:02:10.625711+00:00",
+    "datetime": "2026-12-03T13:02:10.625711Z"
+  },
+  "links": [
+    {
+      "rel": "source",
+      "href": "https://tiles.openaerialmap.org/690585b76415e43597ffd7ea/0/690585b76415e43597ffd7eb/{z}/{x}/{y}",
+      "title": "Imagery for input image"
+    }
+  ],
+  "assets": {
+    "chips-image": {
+      "href": "chips-image",
+      "type": "image/tiff; application=geotiff",
+      "title": "Chips for input image",
+      "roles": [
+        "data"
+      ]
+    },
+    "labels": {
+      "href": "labels/labels.geojson",
+      "type": "application/geo+json",
+      "title": "Training labels",
+      "roles": [
+        "labels"
+      ]
+    }
+  }
+}

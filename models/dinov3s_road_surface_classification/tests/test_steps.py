@@ -75,7 +75,7 @@ def test_materialize_and_load(toy_chips: Path, toy_labels: Path, tmp_path: Path)
         road_subset,
     )
 
-    dataset_dir = materialize(str(toy_chips), str(toy_labels), tmp_path)
+    dataset_dir = materialize(str(toy_chips), str(toy_labels), tmp_path, workers=1)
     dataset = PatchDataset(dataset_dir, {i: i for i in range(len(CLASS_NAMES))}, seed=0, mode="eval")
     assert dataset.roads["road_id"].tolist() == list(range(len(ROAD_LABELS)))
     assert dataset.labels == ROAD_LABELS
@@ -103,7 +103,7 @@ def test_materialize_inference_config(toy_chips: Path, toy_labels: Path, tmp_pat
         materialize,
     )
 
-    dataset_dir = materialize(str(toy_chips), str(toy_labels), tmp_path, INFERENCE_PATCH_CONFIG_KWARGS)
+    dataset_dir = materialize(str(toy_chips), str(toy_labels), tmp_path, INFERENCE_PATCH_CONFIG_KWARGS, workers=1)
     patches = pd.read_parquet(dataset_dir / SCENE_ID / PATCHES_FILENAME, columns=["road_id", "bag"])
     # A single bag per road, within the patch budget.
     assert set(patches["bag"]) == {0}
@@ -198,6 +198,7 @@ def example_inputs(example_pair: dict, base_hyperparameters: dict, tmp_path: Pat
         "encoder_uri": str(encoder_zip),
         "replay_bank_uri": str(weights / "replay_bank_2000_features.pt"),
         "epochs": 2,
+        "patch_workers": 1,
     }
     data = {"dataset_chips": {IMAGE_INPUT: str(example_pair["chips"])}, "dataset_labels": str(example_pair["labels"])}
     return {

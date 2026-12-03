@@ -133,7 +133,7 @@ def materialize(
 
     from fair.utils.data import resolve_directory
 
-    chips = sorted(resolve_directory(dataset_chips, "*.tif").glob("*.tif"))
+    chips = sorted(resolve_directory(dataset_chips, "*.tif*").glob("*.tif"))
     raster = chips[0] if len(chips) == 1 else build_mosaic(chips, work_dir)
 
     dataset_dir = work_dir / "dataset"
@@ -344,7 +344,7 @@ def predict(session: Any, input_images: dict[str, str], params: dict) -> dict:
     with tempfile.TemporaryDirectory() as tmpdir:
         work_dir = Path(tmpdir)
         mosaic_path = build_mosaic(
-            sorted(resolve_directory(input_images[IMAGE_INPUT], "*.tif").glob("*.tif")), work_dir
+            sorted(resolve_directory(input_images[IMAGE_INPUT], "*.tif*").glob("*.tif")), work_dir
         )
         with rasterio.open(mosaic_path) as mosaic:
             footprint = gpd.GeoSeries([box(*mosaic.bounds)], crs=mosaic.crs)

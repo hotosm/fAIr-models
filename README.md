@@ -45,7 +45,6 @@ Reference implementations demonstrate the full workflow:
 | -------------------- | --------------------- | ----------------------------------- | ------------------------------------------------ |
 | Building footprints  | Semantic segmentation | DINOv3 ViT-S/16 + UperNet (PyTorch) | `just example dinov3s_buildings`                 |
 | Solid waste grid     | Semantic segmentation | YOLO26x classifier (ultralytics)    | `just example yolo_swag_waste_grid_segmentation` |
-| RGB pixels (minimal) | Semantic segmentation | Logistic regression (scikit-learn)  | `just example sklearn_rgb_segmentation`          |
 
 ## Commands
 

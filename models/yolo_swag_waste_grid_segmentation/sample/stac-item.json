@@ -13,36 +13,69 @@
     "coordinates": [
       [
         [
-          [-0.22520599365234376, 5.543560000366383],
-          [-0.21699371337890624, 5.543560000366383],
-          [-0.21699371337890624, 5.551733686893103],
-          [-0.22520599365234376, 5.551733686893103],
-          [-0.22520599365234376, 5.543560000366383]
+          [
+            -0.22520599365234376,
+            5.543560000366383
+          ],
+          [
+            -0.21699371337890624,
+            5.543560000366383
+          ],
+          [
+            -0.21699371337890624,
+            5.551733686893103
+          ],
+          [
+            -0.22520599365234376,
+            5.551733686893103
+          ],
+          [
+            -0.22520599365234376,
+            5.543560000366383
+          ]
         ]
       ]
     ]
   },
-  "bbox": [-0.22520599365234376, 5.543560000366383, -0.21699371337890624, 5.551733686893103],
+  "bbox": [
+    -0.22520599365234376,
+    5.543560000366383,
+    -0.21699371337890624,
+    5.551733686893103
+  ],
   "properties": {
     "title": "yolo_swag_waste_grid_segmentation-sample",
     "description": "Solid Waste Assessment on Grids (SWAG) waste cells over OpenAerialMap imagery of Old Fadama, Accra, Ghana.",
     "label:type": "vector",
-    "label:tasks": ["semantic-segmentation"],
+    "label:tasks": [
+      "semantic-segmentation"
+    ],
     "label:classes": [
       {
         "name": "class",
-        "classes": ["background", "waste"]
+        "classes": [
+          "background",
+          "waste"
+        ]
       }
     ],
-    "label:properties": ["class"],
-    "keywords": ["solid-waste", "semantic-segmentation", "polygon"],
+    "label:properties": [
+      "class"
+    ],
+    "keywords": [
+      "solid-waste",
+      "semantic-segmentation",
+      "polygon"
+    ],
     "fair:user_id": "anonymous",
     "version": "1",
     "deprecated": false,
     "providers": [
       {
         "name": "anonymous",
-        "roles": ["producer"]
+        "roles": [
+          "producer"
+        ]
       }
     ],
     "fair:source_imagery": "https://api.imagery.hotosm.org/raster/collections/openaerialmap/items/66e40ff3cd0baa0001b6212f/tiles/WebMercatorQuad/{z}/{x}/{y}?assets=visual",
@@ -62,16 +95,20 @@
   ],
   "assets": {
     "chips-image": {
-      "href": "chips-image",
-      "type": "image/tiff; application=geotiff",
+      "href": "image.tif",
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized",
       "title": "Chips for input image",
-      "roles": ["data"]
+      "roles": [
+        "data"
+      ]
     },
     "labels": {
-      "href": "labels/labels.geojson",
-      "type": "application/geo+json",
+      "href": "labels.parquet",
+      "type": "application/vnd.apache.parquet",
       "title": "Training labels",
-      "roles": ["labels"]
+      "roles": [
+        "labels"
+      ]
     }
   }
 }

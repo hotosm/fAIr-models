@@ -13,36 +13,68 @@
     "coordinates": [
       [
         [
-          [-13.238521957397461, 8.474413167220053],
-          [-13.236468887329101, 8.474413167220053],
-          [-13.236468887329101, 8.476443741053437],
-          [-13.238521957397461, 8.476443741053437],
-          [-13.238521957397461, 8.474413167220053]
+          [
+            -13.238521957397461,
+            8.474413167220053
+          ],
+          [
+            -13.236468887329101,
+            8.474413167220053
+          ],
+          [
+            -13.236468887329101,
+            8.476443741053437
+          ],
+          [
+            -13.238521957397461,
+            8.476443741053437
+          ],
+          [
+            -13.238521957397461,
+            8.474413167220053
+          ]
         ]
       ]
     ]
   },
-  "bbox": [-13.238521957397461, 8.474413167220053, -13.236468887329101, 8.476443741053437],
+  "bbox": [
+    -13.238521957397461,
+    8.474413167220053,
+    -13.236468887329101,
+    8.476443741053437
+  ],
   "properties": {
     "title": "deepforest-tree-sample",
     "description": "Sample for the deepforest_tree pipeline: OSM tree points over OpenAerialMap imagery of Freetown, Sierra Leone.",
     "label:type": "vector",
-    "label:tasks": ["object-detection"],
+    "label:tasks": [
+      "object-detection"
+    ],
     "label:classes": [
       {
         "name": "natural",
-        "classes": ["tree"]
+        "classes": [
+          "tree"
+        ]
       }
     ],
-    "label:properties": ["natural"],
-    "keywords": ["tree", "object-detection", "point"],
+    "label:properties": [
+      "natural"
+    ],
+    "keywords": [
+      "tree",
+      "object-detection",
+      "point"
+    ],
     "fair:user_id": "anonymous",
     "version": "1",
     "deprecated": false,
     "providers": [
       {
         "name": "anonymous",
-        "roles": ["producer"]
+        "roles": [
+          "producer"
+        ]
       }
     ],
     "fair:source_imagery": "https://tiles.openaerialmap.org/690585b76415e43597ffd7ea/0/690585b76415e43597ffd7eb/{z}/{x}/{y}",
@@ -62,16 +94,20 @@
   ],
   "assets": {
     "chips-image": {
-      "href": "chips-image",
-      "type": "image/tiff; application=geotiff",
+      "href": "image.tif",
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized",
       "title": "Chips for input image",
-      "roles": ["data"]
+      "roles": [
+        "data"
+      ]
     },
     "labels": {
-      "href": "labels/labels.geojson",
-      "type": "application/geo+json",
+      "href": "labels.parquet",
+      "type": "application/vnd.apache.parquet",
       "title": "Training labels",
-      "roles": ["labels"]
+      "roles": [
+        "labels"
+      ]
     }
   }
 }

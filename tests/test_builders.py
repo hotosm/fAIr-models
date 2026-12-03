@@ -774,7 +774,7 @@ class TestDeriveLocationProps:
 
 
 def test_base_model_without_training_runtime_is_valid() -> None:
-    item = json.loads((Path(__file__).parents[1] / "models/sklearn_rgb_segmentation/stac-item.json").read_text())
+    item = json.loads((Path(__file__).parents[1] / "models/dinov3s_buildings/stac-item.json").read_text())
     del item["assets"]["mlm:training"]
     schema = json.loads(files("fair.schemas").joinpath("v1.0.0/base-model/schema.json").read_text())
 

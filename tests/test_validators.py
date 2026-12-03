@@ -1030,11 +1030,13 @@ def test_osm_tags_map_each_key_to_a_list_of_values(tags, valid):
     assert any("fair:osm_tags must map" in e for e in errors) is not valid
 
 
-_SKLEARN_STAC_ITEM = Path(__file__).parents[1] / "models" / "sklearn_rgb_segmentation" / "stac-item.json"
+_BASE_MODEL_ITEM = Path(__file__).parents[1] / "models" / "dinov3s_buildings" / "stac-item.json"
 
 
 def _model_declaring(resources: dict[str, str]) -> pystac.Item:
-    model = pystac.Item.from_file(str(_SKLEARN_STAC_ITEM))
+    model = pystac.Item.from_file(str(_BASE_MODEL_ITEM))
+    for key in ("fair:cpu_request", "fair:cpu_limit", "fair:memory_request", "fair:memory_limit"):
+        model.properties.pop(key, None)
     model.properties.update(resources)
     return model
 

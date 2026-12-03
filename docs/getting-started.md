@@ -41,7 +41,6 @@ finetune on sample data, promote the best version, and run inference.
 | ------------------------------------------------ | --------------------- | ----------------------------------- |
 | `just example dinov3s_buildings`                 | Semantic segmentation | DINOv3 ViT-S/16 + UperNet (PyTorch) |
 | `just example yolo_swag_waste_grid_segmentation` | Semantic segmentation | YOLO26x classifier (ultralytics)    |
-| `just example sklearn_rgb_segmentation`          | Semantic segmentation | Logistic regression (scikit-learn)  |
 
 ### Run All Pipelines
 

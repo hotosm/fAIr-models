@@ -54,7 +54,12 @@ def test_bundled_entrypoint_keeps_its_own_pipeline(monkeypatch, tmp_path) -> Non
 def test_generic_step_calls_the_entrypoint_with_local_chips(monkeypatch, tmp_path) -> None:
     calls = []
     author = ModuleType("author_models")
-    author.predict = lambda session, chips, params: calls.append((session, chips, params)) or {"features": []}
+    monkeypatch.setattr(
+        author,
+        "predict",
+        lambda session, chips, params: calls.append((session, chips, params)) or {"features": []},
+        raising=False,
+    )
     monkeypatch.setitem(sys.modules, "author_models", author)
     monkeypatch.setattr(serve_base, "load_session", lambda uri: f"session:{uri}")
     monkeypatch.setattr(data_utils, "resolve_directory", lambda href: tmp_path if href == "s3://b/chips" else None)

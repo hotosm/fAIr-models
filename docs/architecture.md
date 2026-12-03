@@ -20,7 +20,6 @@ Catalog: fair-models
 |     |
 |     +-- Item: dinov3s-buildings (v1)                    category: semantic-segmentation
 |     +-- Item: yolo_swag_waste_grid_segmentation (v1)    category: semantic-segmentation
-|     +-- Item: sklearn-rgb-segmentation (v1)             category: semantic-segmentation
 |
 +-- Collection: local-models
 |     Finetuned models produced by ZenML pipelines.
@@ -48,7 +47,7 @@ Catalog: fair-models
     ### Base model item
 
     See [`models/dinov3s_buildings/stac-item.json`](https://github.com/hotosm/fAIr-models/tree/develop/models/dinov3s_buildings/stac-item.json) for a complete example.
-    The base models (`dinov3s_buildings`, `yolo_swag_waste_grid_segmentation`, `sklearn_rgb_segmentation`) follow this structure.
+    Every base model under `models/` follows this structure.
 
     Key properties: `mlm:name`, `mlm:architecture`, `mlm:tasks`, `mlm:framework`,
     `mlm:input` (with `pre_processing_function`), `mlm:output` (with `post_processing_function`

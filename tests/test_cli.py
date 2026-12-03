@@ -1,9 +1,14 @@
 import json
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import click
+import mercantile
+import numpy as np
 import pytest
+import rasterio
+from rasterio.transform import from_bounds
 from typer.testing import CliRunner
 
 from fair.cli import _client, app
@@ -309,11 +314,35 @@ def _model_with_preview(tmp_path, inputs: list[str]):
     return model
 
 
+def _write_toy_dataset(out_dir: str, input_names: list[str]) -> None:
+    for name in input_names:
+        chips = Path(out_dir) / f"chips-{name}"
+        chips.mkdir(parents=True, exist_ok=True)
+        for x in (0, 1):
+            tile = mercantile.Tile(x=x, y=0, z=1)
+            bounds = mercantile.bounds(tile)
+            transform = from_bounds(bounds.west, bounds.south, bounds.east, bounds.north, 128, 128)
+            profile = {"driver": "GTiff", "width": 128, "height": 128, "count": 1, "dtype": "uint8"}
+            with rasterio.open(
+                chips / f"OAM-{x}-0-1.tif", "w", crs="EPSG:4326", transform=transform, **profile
+            ) as chip:
+                chip.write(np.zeros((1, 128, 128), dtype="uint8"))
+    labels = Path(out_dir) / "labels" / "labels.geojson"
+    labels.parent.mkdir(parents=True, exist_ok=True)
+    feature = {
+        "type": "Feature",
+        "properties": {"building": "yes"},
+        "geometry": {"type": "Polygon", "coordinates": _SQUARE},
+    }
+    labels.write_text(json.dumps({"type": "FeatureCollection", "features": [feature]}))
+
+
 def _capture_materialize(monkeypatch) -> dict:
     captured: dict = {}
 
     def fake(*, out_dir, tms_urls, **kwargs):
         captured.update(out_dir=out_dir, tms_urls=tms_urls, **kwargs)
+        _write_toy_dataset(out_dir, list(tms_urls))
         return MaterializedDataset(
             chips_dirs={name: f"{out_dir}/chips-{name}" for name in tms_urls},
             labels_file=f"{out_dir}/labels/labels.geojson",
@@ -343,7 +372,9 @@ def test_dataset_build_from_preview_writes_a_sample_item(tmp_path, monkeypatch) 
     assert captured["zoom"] == 18
     assert captured["osm_tags"] == {"building": ["*"]}
     item = json.loads((out / "stac-item.json").read_text())
-    assert item["assets"]["chips-pre"]["href"] == "chips-pre"
+    assert item["assets"]["chips-pre"]["href"] == "pre.tif"
+    assert item["assets"]["labels"]["href"] == "labels.parquet"
+    assert sorted(path.name for path in out.iterdir()) == ["labels.parquet", "post.tif", "pre.tif", "stac-item.json"]
     assert item["properties"]["fair:source_imagery"] == "https://post/{z}/{x}/{y}"
 
 

@@ -32,6 +32,8 @@
     "description": "A fine-tunable RGB U-Net for mapping roads under tree canopy. Outputs WGS84 road centerlines for mapper review.",
     "mlm:name": "chesapeake-rsc-v2",
     "mlm:architecture": "U-Net with ResNet-18 encoder",
+    "mlm:total_parameters": 14322562,
+    "fair:flops": 43343413248,
     "mlm:tasks": ["semantic-segmentation"],
     "mlm:framework": "PyTorch",
     "mlm:framework_version": "2.11.0",

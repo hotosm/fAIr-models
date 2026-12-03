@@ -32,6 +32,8 @@
     "description": "Frozen DINOv3-ViT-S/16 (LVD1689M) encoder with a UperNet decoder, multi-task auxiliary heads (boundary + signed distance), and watershed instance separation, for binary building segmentation from very high resolution RGB aerial imagery. Decoder pretrained on hotosm/vhr-building-segmentation (~37k chips, OAM + OSM, global). Approximately 6.6x smaller than the dinov3l-buildings ViT-L variant (53M total params vs 343M, 462 MB ckpt vs 1.73 GB) for edge / constrained-infra deployment at a measurable accuracy cost. Intended for direct inference or decoder fine-tuning on small downstream OAM + OSM labelled sets (~100-200 chips).",
     "mlm:name": "dinov3s-buildings",
     "mlm:architecture": "ViT-S/16 + UperNet",
+    "mlm:total_parameters": 51321332,
+    "fair:flops": 119522703888,
     "mlm:tasks": ["semantic-segmentation"],
     "mlm:framework": "PyTorch",
     "mlm:framework_version": "2.7.1",

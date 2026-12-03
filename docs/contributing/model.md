@@ -14,7 +14,6 @@ platform.
 | -------------------- | --------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | DINOv3 buildings     | Semantic segmentation | DINOv3 ViT-S/16 + UperNet (PyTorch) | [`models/dinov3s_buildings/`](https://github.com/hotosm/fAIr-models/tree/develop/models/dinov3s_buildings)                                 |
 | YOLO SWAG waste grid | Semantic segmentation | YOLO26x classifier (ultralytics)    | [`models/yolo_swag_waste_grid_segmentation/`](https://github.com/hotosm/fAIr-models/tree/develop/models/yolo_swag_waste_grid_segmentation) |
-| RGB segmentation     | Semantic segmentation | Logistic regression (scikit-learn)  | [`models/sklearn_rgb_segmentation/`](https://github.com/hotosm/fAIr-models/tree/develop/models/sklearn_rgb_segmentation)                   |
 
 ## Model Scope
 
@@ -132,21 +131,31 @@ declared variables on hover.
 
 Each trainable model ships a small sample in `models/<your_model>/sample/`
 that CI trains and predicts on. Build it from the model's
-[`fair:preview`](#fairpreview) after `uv sync --extra serve`:
+[`fair:preview`](#fairpreview):
 
 ```bash
-fair dataset build \
+uv run --extra serve --extra bundle fair dataset build \
   --from-preview models/your_model/stac-item.json \
   --out models/your_model/sample
 ```
 
 Labels come from OSM, filtered by your classes'
-[`fair:osm_tags`](#fairosm_tags). To use your own, add `--labels labels.geojson
---labels-license <SPDX>`; each feature names its class in a `class` property,
-such as `"class": "waste"`.
+[`fair:osm_tags`](#fairosm_tags). To use your own labels, add `--labels
+labels.geojson --labels-license <SPDX>`; each feature names its class in a
+`class` property, such as `"class": "waste"`. `fair dataset build --help` lists
+the other options.
 
-Commit the folder with the model. `just validate` checks it and keeps it under
-5 MiB.
+The folder holds `stac-item.json`, one Cloud Optimized GeoTIFF per input named
+after it (`image.tif`, or `pre.tif` and `post.tif`) and `labels.parquet`
+(GeoParquet). Fill in `description` and `label:description` in the item, then
+commit the folder with the model. `fair.sample.unpack_sample` writes it out as the
+layout pipelines read: `chips-<input>/` folders of `OAM-<x>-<y>-<z>.tif` chips and
+`labels/labels.geojson`.
+
+`just validate` checks the sample. It fails when the sample is missing, over
+5 MiB, holds fewer than 25 chips per input (the number CI times `predict` on, see
+[CI Checks](#ci-checks)), fails STAC validation, doesn't match the model's inputs
+or has labels outside the model's classes.
 
 ## Prerequisites
 
@@ -544,6 +553,27 @@ Set `FAIR_KNATIVE_TAG` (for example, to `staging`) to serve the model at
 `https://<tag>-<model>.predict.$FAIR_PREDICT_DOMAIN` without changing the live
 route.
 
+These item properties set the resources of one serving pod. Unset ones take the
+defaults below, from
+[`knative-service.yaml`](https://github.com/hotosm/fAIr-models/blob/develop/fair/infra/knative-service.yaml);
+a template set by `FAIR_KNATIVE_TEMPLATE` replaces them.
+Offline prediction pods on CPU read the same four `fair:cpu_*` and `fair:memory_*`
+properties. When they are unset, the pods request 1Gi of memory, limit it to 2Gi
+and don't set CPU. GPU pods ignore these properties.
+
+| Property              | Default | Sets                                                                                                   |
+| --------------------- | ------- | ------------------------------------------------------------------------------------------------------ |
+| `fair:cpu_request`    | `500m`  | CPU reserved for the pod; needs `fair:cpu_limit`                                                       |
+| `fair:cpu_limit`      | `2`     | CPU the pod may use, `100m` to `4`; below `500m`, also set `fair:cpu_request` no higher than it        |
+| `fair:memory_request` | `1Gi`   | Memory reserved for the pod, in `Gi`; needs `fair:memory_limit`                                        |
+| `fair:memory_limit`   | `3Gi`   | Memory the pod may use, `0.5Gi` to `16Gi`; needs `fair:memory_request`                                 |
+| `fair:min_scale`      | `0`     | Pods kept running when idle; `1` keeps one pod warm                                                    |
+| `fair:node_pool`      | unset   | Value of the node label named by `FAIR_KNATIVE_NODE_SELECTOR_KEY`; ignored when that variable is unset |
+
+A pod whose requests exceed every node's free CPU or memory
+[stays Pending](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/#my-pods-are-pending-with-event-message-failedscheduling),
+so keep requests small and raise a limit only when `predict` needs it.
+
 === "inference_pipeline"
 
     ```python
@@ -738,14 +768,18 @@ The shared `models/conftest.py` provides common fixtures (`toy_chips`,
     def test_export_onnx(...): ...
     ```
 
-See `models/sklearn_rgb_segmentation/tests/` for the minimal reference, or
-`models/dinov3s_buildings/tests/` and
+See `models/dinov3s_buildings/tests/` and
 `models/yolo_swag_waste_grid_segmentation/tests/` for complete working examples.
 
 Run the tests locally with `just example <your_model>`, which exercises the
 full register → finetune → promote → predict path against the local compose
 stack. CI re-runs `tests/test_steps.py` and `models/test_integration.py`
-inside the model's Docker image (see [CI Checks](#ci-checks)).
+inside the model's Docker image (see [CI Checks](#ci-checks)). To compare the base
+and fine-tuned models in a local fAIr try-now page, run `just try <model>`, or
+`just try <PR number>` after reading that PR's diff, since it runs the PR's code
+with access to the Docker socket. Add `--labels` and `--imagery` for a fine-tune
+worth comparing; on the sample alone it only shows the pipeline runs. `just try` is tested on Linux
+only.
 
 ## stac-item.json
 
@@ -958,6 +992,21 @@ field for the label geometry a model accepts.
 "fair:label_geometry_types": ["point", "polygon"]
 ```
 
+### mlm:total_parameters and fair:flops
+
+Every base model's item states the size and compute cost of its `model` asset:
+
+| Property               | Type    | Value                                                                                |
+| ---------------------- | ------- | ------------------------------------------------------------------------------------ |
+| `mlm:total_parameters` | integer | Number of floating-point weights in the ONNX model's initializers                    |
+| `fair:flops`           | integer | FLOPs (2 x MACs) of the first ONNX run `predict` makes on the sample, batch included |
+
+[MLM v1.5.1](https://github.com/stac-extensions/mlm/blob/v1.5.1/README.md#item-properties-and-collection-fields)
+defines `mlm:total_parameters` and has no compute-cost field, so FLOPs go in
+`fair:flops`. For a trainable model, CI measures both on the `model` asset and
+fails on a mismatch ([CI Checks](#ci-checks)); the job summary prints the
+measured values to copy in.
+
 ### fair:osm_tags
 
 Datasets keep their source labels: OSM tags, or a `class` property in your own
@@ -1158,7 +1207,7 @@ data_type), `classification:classes` (one entry per output class with
 | Asset key       | Purpose                                                     | Required fields                                              |
 | --------------- | ----------------------------------------------------------- | ------------------------------------------------------------ |
 | `checkpoint`    | Pretrained torch weights (HTTPS URL)                        | `mlm:artifact_type` (e.g. `torch.save`)                      |
-| `model`         | ONNX model _(optional for base models, required for local)_ | `mlm:artifact_type`: `onnx`                                  |
+| `model`         | ONNX model _(required for trainable and local models)_      | `mlm:artifact_type`: `onnx`                                  |
 | `source-code`   | Link to model source code (git URL)                         | `mlm:entrypoint` (e.g. `models.your_model.pipeline:predict`) |
 | `mlm:training`  | Training Docker image _(optional, omit for inference-only)_ | `href` = Docker image reference                              |
 | `mlm:inference` | Inference Docker image                                      | `href` = Docker image reference                              |
@@ -1335,17 +1384,18 @@ flowchart LR
     D --> D1[docker build --target test]
     D1 --> D2[pytest models/name/tests/]
     D2 --> D3[pytest models/test_integration.py -m slow]
-    D3 --> D4[docker build --target runtime → push pr-N tag]
+    D3 --> D4[docker build --target runtime → push dev tag]
     D4 --> D5[docker build --target inference]
     D5 --> D6[smoke-test inference image<br/>base + finetuned ONNX]
-    D6 --> D7[push inference pr-N tag]
+    D6 --> D8[benchmark predict on 25 sample chips (trainable)<br/>flags a median over 120 s]
+    D8 --> D7[push dev-inference tag]
 ```
 
 On PR submission, the workflows above run:
 
 1. **Style and core tests** ([style.yml](https://github.com/hotosm/fAIr-models/blob/develop/.github/workflows/style.yml)) : `ruff check`, `ruff format --diff`, `ty check`, and `pytest` with coverage reporting on the `fair/` package.
 2. **STAC + model validation** ([validate-stac.yml](https://github.com/hotosm/fAIr-models/blob/develop/.github/workflows/validate-stac.yml)) : runs `just validate`, which calls `scripts/validate_stac_items.py` (pystac + fAIr schema: `fair:metrics_spec`, `fair:split_spec`, MLM fields, assets, keywords including a geometry type, a supported license, and the sample dataset of a trainable model) and `scripts/validate_model.py` (AST checks for `training_pipeline`/`inference_pipeline` `@pipeline`, `split_dataset` `@step`, and the four required `tests/test_steps.py` functions).
-3. **Build + test in Docker** ([build-model-images.yml](https://github.com/hotosm/fAIr-models/blob/develop/.github/workflows/build-model-images.yml)) : builds `--target test`, runs `pytest models/<name>/tests/`, then runs `pytest models/test_integration.py -m slow`, builds `--target runtime`, pushes the runtime image as `pr-<num>` (production tags `:latest` and `:v<version>` are gated on default branch), builds `--target inference`, smoke-tests it against the Banepa OAM bbox with baseline + finetuned ONNX, and pushes the inference image as `pr-<num>-inference`.
+3. **Build + test in Docker** ([build-model-images.yml](https://github.com/hotosm/fAIr-models/blob/develop/.github/workflows/build-model-images.yml)) : builds `--target test`, runs `pytest models/<name>/tests/`, then runs `pytest models/test_integration.py -m slow`, builds `--target runtime`, pushes the runtime image as `dev` (`:latest` and `:v<version>` on the default branch; pull requests from forks don't push), builds `--target inference`, smoke-tests it against the Banepa OAM bbox with baseline + finetuned ONNX, and pushes the inference image as `dev-inference`. For a trainable model, before that push, it times the base model's `predict` on the 25 chips nearest the centre of `sample/`, in a container capped at `fair:cpu_limit` and `fair:memory_limit` (default 2 CPU, 3Gi). The job summary lists the median of 3 runs, forward passes, parameters and FLOPs per pass. A median over 120 s is flagged in the summary. The job fails on a failed run, a `sample/` with fewer than 25 chips, a model whose FLOPs onnx-opcounter can't count, or an item whose `mlm:total_parameters` or `fair:flops` is missing or differs from the measured value.
 4. **kind-cluster E2E** ([test-model.yml](https://github.com/hotosm/fAIr-models/blob/develop/.github/workflows/test-model.yml)) : spins up a kind cluster with the full helmfile stack (ZenML, MLflow, STAC, MinIO) and runs `just example <model>` + `scripts/test_serve.py` against the model. This is the per-PR parity check for `K8s Integration Test`, which only runs on `push: develop`.
 
 All checks must pass before the PR is reviewed.
@@ -1371,7 +1421,6 @@ When all of these commands return cleanly your model is ready to PR. CI re-runs 
 
 - [STAC MLM Extension v1.5.1](https://github.com/stac-extensions/mlm): MLM fields spec
 - [MLM Best Practices](https://github.com/stac-extensions/mlm/blob/main/best-practices.md)
-- [scikit-learn RGB segmentation model](https://github.com/hotosm/fAIr-models/tree/develop/models/sklearn_rgb_segmentation): minimal reference (no deep-learning stack)
 - [DINOv3 buildings model](https://github.com/hotosm/fAIr-models/tree/develop/models/dinov3s_buildings): building segmentation reference
 - [YOLO SWAG waste grid model](https://github.com/hotosm/fAIr-models/tree/develop/models/yolo_swag_waste_grid_segmentation): waste grid segmentation reference
 - [DINOv3 buildings STAC item](https://github.com/hotosm/fAIr-models/blob/develop/models/dinov3s_buildings/stac-item.json): STAC item template

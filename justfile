@@ -5,7 +5,7 @@ stac := "python3 scripts/stac_asset.py"
 
 [doc('Install deps, bring up the stack, register the ZenML stack')]
 setup:
-    uv sync --group dev --group docs --extra k8s
+    uv sync --group dev --group docs --extra k8s --extra bundle
     uv run pre-commit install --hook-type commit-msg --hook-type pre-commit
     {{ compose }} up -d --wait
     uv run zenml init >/dev/null
@@ -51,6 +51,12 @@ serve model:
 [doc('End-to-end test: trained ONNX + OAM TMS -> POST /predict (needs prior `just example`)')]
 test-serve model:
     uv run python scripts/test_serve.py {{ model }}
+
+[doc('Put a model, base and fine-tuned, in a local fAIr try-now: `just try <PR | model>`; see `just try --help`')]
+[positional-arguments]
+[no-cd]
+try *args:
+    uv run "{{ justfile_directory() }}/scripts/try.py" "$@"
 
 [doc('Stop the stack (containers stopped, state preserved)')]
 down:

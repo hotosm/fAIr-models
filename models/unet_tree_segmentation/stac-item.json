@@ -32,6 +32,8 @@
     "description": "A U-Net that segments tree crowns in RGB aerial imagery and returns them as polygons. It is a prediction-only model: it serves live and batch predictions and cannot be finetuned.",
     "mlm:name": "unet-tree-segmentation",
     "mlm:architecture": "U-Net",
+    "mlm:total_parameters": 32493698,
+    "fair:flops": 21336358912,
     "mlm:tasks": ["semantic-segmentation"],
     "mlm:framework": "PyTorch",
     "mlm:framework_version": "2.11.0",

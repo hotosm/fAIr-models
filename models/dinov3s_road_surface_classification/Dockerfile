@@ -7,7 +7,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 ARG ROAD_SURFACE_REF=f1d2547f812063a95dc72dcf2dd56236f7c29716
-ARG FAIR_PY_OPS_VERSION=0.3.6
+ARG FAIR_PY_OPS_VERSION=0.3.34
 # predict() fetches roads with download_osm_data(filters=..., use_st_within=...), added in geomltoolkits 2.1.1.
 ARG GEOMLTOOLKITS_VERSION=2.1.2
 RUN --mount=type=cache,target=/root/.cache/uv \
@@ -39,7 +39,7 @@ ENTRYPOINT ["/usr/local/bin/python"]
 # Test stage: pytest extras for CI.
 FROM runtime AS test
 COPY --from=ghcr.io/astral-sh/uv:0.11.8 /uv /usr/local/bin/uv
-ARG FAIR_PY_OPS_VERSION=0.3.6
+ARG FAIR_PY_OPS_VERSION=0.3.34
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv pip install --system "fair-py-ops[test]==${FAIR_PY_OPS_VERSION}"
 
@@ -51,7 +51,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends git ca-certific
 RUN uv python install 3.13
 WORKDIR /app
 ARG ROAD_SURFACE_REF=f1d2547f812063a95dc72dcf2dd56236f7c29716
-ARG FAIR_PY_OPS_VERSION=0.3.6
+ARG FAIR_PY_OPS_VERSION=0.3.34
 ARG GEOMLTOOLKITS_VERSION=2.1.2
 # road_surface_classifier without its deps: predict() only uses its patch cutting, not torch/lightning/timm.
 RUN --mount=type=cache,target=/python/.cache/uv \

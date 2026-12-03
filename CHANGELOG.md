@@ -12,6 +12,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - add ZenML integration for model promotion and STAC catalog synchronization
 - implement STAC catalog management and builders for datasets and models
 
+## v0.3.38 (2026-12-03)
+
+### Fix
+
+- **splits**: fixes issue train val split now makes it compulsory
+
+### Refactor
+
+- **dataset**: refactor how sample dataset gets bundled from chips to cog and parquet
+
 ## v0.3.37 (2026-11-30)
 
 ### Fix

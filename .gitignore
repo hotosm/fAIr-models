@@ -226,7 +226,6 @@ implementation.md
 .DS_Store
 
 # data
-data/sample/predict/predictions
 stac_catalog
 
 # hatch-vcs generated version file
@@ -242,11 +241,20 @@ infra/*.kubeconfig
 soul.md
 .fair-mode
 mlflow.db
+mlruns/
+
+# process
+onboard/
+research/
 
 # mkdocs build output
 site/
 docs/schemas/
 runs
-CLAUDE.md
 .vscode/*
 .claude/
+
+
+data/benchmark
+data/free_town
+ci-artifacts

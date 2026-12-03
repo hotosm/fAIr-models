@@ -20,7 +20,7 @@ def test_split_dataset(
     from models.yolo_swag_waste_grid_segmentation.pipeline import CLASS_NAMES, split_dataset
 
     info = split_dataset.entrypoint(
-        dataset_chips=str(toy_chips),
+        dataset_chips={"image": str(toy_chips)},
         dataset_labels=str(toy_labels),
         hyperparameters=base_hyperparameters,
     )
@@ -56,12 +56,12 @@ def test_train_model(
     )
 
     split_info = split_dataset.entrypoint(
-        dataset_chips=str(toy_chips),
+        dataset_chips={"image": str(toy_chips)},
         dataset_labels=str(toy_labels),
         hyperparameters=base_hyperparameters,
     )
     model_bytes = train_model.entrypoint(
-        dataset_chips=str(toy_chips),
+        dataset_chips={"image": str(toy_chips)},
         dataset_labels=str(toy_labels),
         base_model_weights=pretrained_weights,
         hyperparameters=base_hyperparameters,
@@ -85,13 +85,13 @@ def test_evaluate_model(
     from models.yolo_swag_waste_grid_segmentation.pipeline import evaluate_model, split_dataset
 
     split_info = split_dataset.entrypoint(
-        dataset_chips=str(toy_chips),
+        dataset_chips={"image": str(toy_chips)},
         dataset_labels=str(toy_labels),
         hyperparameters=base_hyperparameters,
     )
     metrics = evaluate_model.entrypoint(
         trained_model=Path(pretrained_weights).read_bytes(),
-        dataset_chips=str(toy_chips),
+        dataset_chips={"image": str(toy_chips)},
         dataset_labels=str(toy_labels),
         hyperparameters=base_hyperparameters,
         split_info=split_info,
@@ -125,3 +125,23 @@ def test_export_onnx(
     assert isinstance(output, np.ndarray)
     assert output.shape == (1, 2)
     assert np.isfinite(output).all()
+
+
+def test_load_labels_rejects_labels_without_a_label_column(tmp_path: Path) -> None:
+    import json
+
+    import pytest
+
+    from models.yolo_swag_waste_grid_segmentation.pipeline import load_labels
+
+    ring = [[0.0, 0.0], [0.001, 0.0], [0.001, 0.001], [0.0, 0.0]]
+    feature = {
+        "type": "Feature",
+        "properties": {"class": "waste"},
+        "geometry": {"type": "Polygon", "coordinates": [ring]},
+    }
+    labels = tmp_path / "labels.geojson"
+    labels.write_text(json.dumps({"type": "FeatureCollection", "features": [feature]}))
+
+    with pytest.raises(ValueError, match="no `label` column"):
+        load_labels(labels, "EPSG:3857")

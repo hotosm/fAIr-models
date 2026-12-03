@@ -8,6 +8,7 @@ from typing import Any, Literal
 
 import pystac
 
+from fair.bundle import LABELS_LAYER
 from fair.stac.constants import (
     BASE_MODEL_EXTENSIONS,
     CONTAINER_REGISTRIES,
@@ -15,7 +16,11 @@ from fair.stac.constants import (
     DATASET_EXTENSIONS,
     LOCAL_MODEL_EXTENSIONS,
     OCI_IMAGE_INDEX_TYPE,
+    PARQUET_MEDIA_TYPE,
+    PMTILES_MEDIA_TYPE,
+    WEB_MAP_LINKS_SCHEMA,
 )
+from fair.stac.inputs import input_chips_asset, input_imagery_title
 from fair.stac.location import coverage_from_bbox, place_from_center
 from fair.stac.versioning import add_version_links
 
@@ -26,7 +31,7 @@ class DatasetItemParams:
     label_tasks: list[str]
     label_classes: list[dict[str, Any]]
     keywords: list[str]
-    chips_href: str
+    chips_hrefs: dict[str, str]
     labels_href: str
     title: str
     description: str
@@ -45,10 +50,11 @@ class DatasetItemParams:
     label_properties: list[str] | None = None
     label_description: str | None = None
     label_methods: list[str] | None = None
-    source_imagery_href: str | None = None
+    imagery_hrefs: dict[str, str] | None = None
     self_href: str | None = None
     predecessor_version_href: str | None = None
     geometry_type: Literal["point", "line", "polygon"] | None = None
+    bundle_hrefs: dict[str, str] | None = None
 
 
 CheckpointArtifactType = Literal[
@@ -201,12 +207,34 @@ def _raster_bands_from_model_input(mlm_input: list[dict[str, Any]]) -> list[dict
     return bands or None
 
 
+_BUNDLE_ASSETS: dict[str, tuple[str, list[str], str]] = {
+    "labels_parquet": (PARQUET_MEDIA_TYPE, ["labels"], "Labels (GeoParquet)"),
+    "tiles_parquet": (PARQUET_MEDIA_TYPE, ["metadata"], "Tile index (GeoParquet)"),
+    "imagery_pmtiles": (PMTILES_MEDIA_TYPE, ["data"], "Imagery (PMTiles)"),
+    "labels_pmtiles": (PMTILES_MEDIA_TYPE, ["labels", "overview"], "Labels (PMTiles)"),
+}
+
+
+def add_bundle_links(item: pystac.Item) -> None:
+    """Link the bundle's PMTiles assets as Web Map Links, at their final hrefs."""
+    for key, asset in item.assets.items():
+        if asset.media_type != PMTILES_MEDIA_TYPE:
+            continue
+        # No link type: stac-pydantic 3.1 (stac-fastapi-pgstac 5.0.2) limits Link.type to its MimeTypes enum.
+        link = pystac.Link(rel="pmtiles", target=asset.href, title=asset.title)
+        if key == "labels_pmtiles":
+            link.extra_fields["pmtiles:layers"] = [LABELS_LAYER]
+        item.add_link(link)
+    if any(link.rel == "pmtiles" for link in item.links) and WEB_MAP_LINKS_SCHEMA not in item.stac_extensions:
+        item.stac_extensions = [*item.stac_extensions, WEB_MAP_LINKS_SCHEMA]
+
+
 def build_dataset_item(
     label_type: Literal["vector", "raster"],
     label_tasks: list[str],
     label_classes: list[dict[str, Any]],
     keywords: list[str],
-    chips_href: str,
+    chips_hrefs: dict[str, str],
     labels_href: str,
     title: str,
     description: str,
@@ -225,12 +253,15 @@ def build_dataset_item(
     label_properties: list[str] | None = None,
     label_description: str | None = None,
     label_methods: list[str] | None = None,
-    source_imagery_href: str | None = None,
+    imagery_hrefs: dict[str, str] | None = None,
     self_href: str | None = None,
     predecessor_version_href: str | None = None,
     geometry_type: Literal["point", "line", "polygon"] | None = None,
+    bundle_hrefs: dict[str, str] | None = None,
 ) -> pystac.Item:
     _validate_providers(providers)
+    if not chips_hrefs:
+        raise ValueError("chips_hrefs needs the chips of at least one input")
 
     if geometry is None or bbox is None:
         labels_path = Path(labels_href)
@@ -242,9 +273,11 @@ def build_dataset_item(
 
     resolved_id = item_id if item_id is not None else _slugify(title)
 
-    resolved_label_properties = (
-        label_properties if label_properties is not None else (None if label_type == "raster" else ["class"])
-    )
+    if label_type == "vector" and not label_properties:
+        # https://github.com/stac-extensions/label#class-object: each class `name` is a feature property.
+        label_properties = [cls["name"] for cls in label_classes]
+        if not label_properties:
+            raise ValueError("vector labels need label_classes naming the feature properties that hold the classes")
 
     properties: dict[str, Any] = {
         "title": title,
@@ -252,7 +285,7 @@ def build_dataset_item(
         "label:type": label_type,
         "label:tasks": label_tasks,
         "label:classes": label_classes,
-        "label:properties": resolved_label_properties,
+        "label:properties": label_properties,
         "keywords": keywords,
         "fair:user_id": user_id,
         "version": version,
@@ -285,25 +318,19 @@ def build_dataset_item(
         stac_extensions=DATASET_EXTENSIONS,
     )
 
-    if source_imagery_href:
-        item.add_link(
-            pystac.Link(
-                rel="source",
-                target=source_imagery_href,
-                media_type="image/tiff; application=geotiff",
-                title="Source imagery",
-            )
-        )
+    for input_name, href in (imagery_hrefs or {}).items():
+        item.add_link(pystac.Link(rel="source", target=href, title=input_imagery_title(input_name)))
 
-    item.add_asset(
-        "chips",
-        pystac.Asset(
-            href=chips_href,
-            media_type="image/tiff; application=geotiff",
-            roles=["data"],
-            title="Training chips",
-        ),
-    )
+    for input_name, href in chips_hrefs.items():
+        item.add_asset(
+            input_chips_asset(input_name),
+            pystac.Asset(
+                href=href,
+                media_type="image/tiff; application=geotiff",
+                roles=["data"],
+                title=f"Chips for input {input_name}",
+            ),
+        )
     item.add_asset(
         "labels",
         pystac.Asset(
@@ -313,7 +340,12 @@ def build_dataset_item(
             title="Training labels",
         ),
     )
-
+    for key, href in (bundle_hrefs or {}).items():
+        base = "imagery_pmtiles" if key.startswith("imagery_pmtiles") else key
+        media_type, roles, asset_title = _BUNDLE_ASSETS[base]
+        if key != base:
+            asset_title = f"{asset_title}, input {key.removeprefix('imagery_pmtiles_')}"
+        item.add_asset(key, pystac.Asset(href=href, media_type=media_type, roles=roles, title=asset_title))
     if download_href:
         item.add_asset(
             "download",
@@ -602,6 +634,7 @@ def build_local_model_item(
         "mlm:accelerator_count",
         "fair:metrics_spec",
         "fair:hyperparameters_spec",
+        "fair:category",
     ):
         if field in base_props:
             properties[field] = base_props[field]
@@ -665,6 +698,8 @@ def build_local_model_item(
         )
     )
     add_version_links(item, self_href, predecessor_version_href)
+    for license_link in base_model_item.get_links("license"):
+        item.add_link(pystac.Link.from_dict(license_link.to_dict(transform_href=False)))
 
     base_framework = base_model_item.properties.get("mlm:framework", "PyTorch")
     base_checkpoint = base_model_item.assets.get("checkpoint")
@@ -704,7 +739,7 @@ def build_local_model_item(
         ),
     )
 
-    for key in ("source-code", "mlm:training", "mlm:inference", "mlm:inference-endpoint"):
+    for key in ("source-code", "readme", "mlm:training", "mlm:inference", "mlm:inference-endpoint"):
         if key in base_model_item.assets:
             item.add_asset(key, base_model_item.assets[key].clone())
 

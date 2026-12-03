@@ -15,11 +15,12 @@ from fair.stac.builders import (
     build_local_model_item,
 )
 from fair.stac.constants import DATACUBE_SCHEMA
+from fair.stac.validators import validate_item
 
 _GEOM = {"type": "Polygon", "coordinates": [[[0, -90], [180, -90], [180, 90], [0, 90], [0, -90]]]}
 _MLM_INPUT = [
     {
-        "name": "RGB chips",
+        "name": "image",
         "bands": [{"name": "red"}, {"name": "green"}, {"name": "blue"}],
         "input": {
             "shape": [-1, 3, 512, 512],
@@ -69,6 +70,10 @@ _METRICS_SPEC = [
 ]
 
 _PROVIDERS = [{"name": "HOTOSM", "roles": ["producer"], "url": "https://www.hotosm.org"}]
+_OSM_LABEL_CLASSES = [
+    {"name": "building", "classes": ["house", "yes"]},
+    {"name": "highway", "classes": ["residential"]},
+]
 
 _BASE_DEFAULTS: dict[str, Any] = {
     "item_id": "example-unet",
@@ -102,6 +107,48 @@ def _base_model(**kw: Any) -> pystac.Item:
     return build_base_model_item(**{**_BASE_DEFAULTS, **kw})
 
 
+class TestDatasetLabelSemantics:
+    def _item(self, geojson_path, **kw: Any) -> pystac.Item:
+        kwargs: dict[str, Any] = {
+            "label_type": "vector",
+            "label_tasks": ["segmentation"],
+            "label_classes": _OSM_LABEL_CLASSES,
+            "label_properties": ["building", "highway"],
+            "keywords": ["building"],
+            "chips_hrefs": {"image": "chips/"},
+            "labels_href": geojson_path,
+            "title": "Labelled dataset",
+            "description": "Chips and labels.",
+            "user_id": "osm-user-42",
+            "providers": _PROVIDERS,
+        }
+        kwargs.update(kw)
+        return build_dataset_item(**kwargs)
+
+    def test_label_classes_and_properties_are_written_as_given(self, geojson_path):
+        properties = self._item(geojson_path).properties
+        assert properties["label:properties"] == ["building", "highway"]
+        assert properties["label:classes"] == _OSM_LABEL_CLASSES
+
+    def test_label_properties_default_to_the_class_names(self, geojson_path):
+        assert self._item(geojson_path, label_properties=None).properties["label:properties"] == [
+            "building",
+            "highway",
+        ]
+
+    def test_vector_labels_need_label_classes(self, geojson_path):
+        with pytest.raises(ValueError, match="label_classes"):
+            self._item(geojson_path, label_classes=[], label_properties=None)
+
+    def test_label_description_falls_back_to_the_description(self, geojson_path):
+        assert self._item(geojson_path).properties["label:description"] == "Chips and labels."
+        assert self._item(geojson_path, label_description="OSM").properties["label:description"] == "OSM"
+
+    def test_raster_labels_declare_no_properties(self, geojson_path):
+        properties = self._item(geojson_path, label_type="raster", label_properties=None).properties
+        assert properties["label:properties"] is None
+
+
 class TestBuildDatasetItem:
     def test_properties_assets_bbox(self, geojson_path):
         item = build_dataset_item(
@@ -109,7 +156,7 @@ class TestBuildDatasetItem:
             label_tasks=["segmentation"],
             label_classes=[{"name": "building", "classes": ["building"]}],
             keywords=["building"],
-            chips_href="chips/",
+            chips_hrefs={"image": "chips/"},
             labels_href=geojson_path,
             title="Test Dataset",
             description="Chips for testing.",
@@ -120,19 +167,49 @@ class TestBuildDatasetItem:
         assert item.properties["label:type"] == "vector"
         assert item.properties["title"] == "Test Dataset"
         assert item.properties["fair:user_id"] == "osm-user-42"
-        assert item.assets["chips"].href == "chips/"
+        assert item.assets["chips-image"].href == "chips/"
         assert item.assets["download"].media_type == "application/zip"
+        assert "chips" not in item.assets
         bbox = item.bbox
         assert bbox is not None
         assert pytest.approx(bbox[0], abs=0.01) == 85.51
+
+    def test_each_input_gets_its_chips_asset_and_imagery_link(self, geojson_path):
+        item = build_dataset_item(
+            label_type="vector",
+            label_tasks=["segmentation"],
+            label_classes=[{"name": "damage", "classes": ["destroyed"]}],
+            keywords=["building"],
+            chips_hrefs={"post": "chips-post/", "pre": "chips-pre/"},
+            labels_href=geojson_path,
+            title="Damage Dataset",
+            description="Pre and post chips.",
+            user_id="osm-user-42",
+            providers=_PROVIDERS,
+            imagery_hrefs={
+                "post": "https://tiles.example.com/post/{z}/{x}/{y}",
+                "pre": "https://tiles.example.com/pre/{z}/{x}/{y}",
+            },
+        )
+        assert {key: item.assets[key].href for key in ("chips-post", "chips-pre")} == {
+            "chips-post": "chips-post/",
+            "chips-pre": "chips-pre/",
+        }
+        assert item.assets["chips-pre"].title == "Chips for input pre"
+        sources = {link.title: link.get_href() for link in item.links if link.rel == "source"}
+        assert sources == {
+            "Imagery for input post": "https://tiles.example.com/post/{z}/{x}/{y}",
+            "Imagery for input pre": "https://tiles.example.com/pre/{z}/{x}/{y}",
+        }
+        assert validate_item(item) == []
 
     def test_slug_generated_when_item_id_none(self, geojson_path):
         item = build_dataset_item(
             label_type="vector",
             label_tasks=["segmentation"],
-            label_classes=[],
+            label_classes=[{"name": "building", "classes": ["yes"]}],
             keywords=["building"],
-            chips_href="c/",
+            chips_hrefs={"image": "c/"},
             labels_href=geojson_path,
             title="Buildings Banepa",
             description="D",
@@ -148,9 +225,9 @@ class TestBuildDatasetItem:
             build_dataset_item(
                 label_type="vector",
                 label_tasks=["segmentation"],
-                label_classes=[],
+                label_classes=[{"name": "building", "classes": ["yes"]}],
                 keywords=["building"],
-                chips_href="c/",
+                chips_hrefs={"image": "c/"},
                 labels_href=str(path),
                 title="T",
                 description="D",
@@ -163,9 +240,9 @@ class TestBuildDatasetItem:
         item = build_dataset_item(
             label_type="vector",
             label_tasks=["segmentation"],
-            label_classes=[],
+            label_classes=[{"name": "building", "classes": ["yes"]}],
             keywords=["building"],
-            chips_href="c/",
+            chips_hrefs={"image": "c/"},
             labels_href=geojson_path,
             title="T",
             description="D",
@@ -176,7 +253,7 @@ class TestBuildDatasetItem:
             providers=providers,
             label_description="Manually labeled buildings",
             label_methods=["manual"],
-            source_imagery_href="https://tiles.oam.org/{z}/{x}/{y}",
+            imagery_hrefs={"image": "https://tiles.oam.org/{z}/{x}/{y}"},
             self_href="https://api/collections/datasets/items/t",
             predecessor_version_href="https://api/collections/datasets/items/t-v1",
         )
@@ -200,7 +277,7 @@ class TestBuildDatasetItem:
             label_tasks=["object-detection"],
             label_classes=[{"name": "highway", "classes": ["primary"]}],
             keywords=["road"],
-            chips_href="c/",
+            chips_hrefs={"image": "c/"},
             labels_href=geojson_path,
             title="T",
             description="D",
@@ -214,9 +291,9 @@ class TestBuildDatasetItem:
         item = build_dataset_item(
             label_type="vector",
             label_tasks=["segmentation"],
-            label_classes=[],
+            label_classes=[{"name": "building", "classes": ["yes"]}],
             keywords=["building"],
-            chips_href="c/",
+            chips_hrefs={"image": "c/"},
             labels_href=geojson_path,
             title="T",
             description="D",
@@ -253,6 +330,25 @@ class TestBuildBaseModelItem:
 
 
 class TestBuildLocalModelItem:
+    def test_links_the_base_model_readme(self):
+        base = _base_model(readme_href="https://example.com/README.md")
+        local = build_local_model_item(
+            base_model_item=base,
+            item_id="local-v1",
+            checkpoint_href="https://example.com/finetuned.pt",
+            onnx_href="https://example.com/finetuned.onnx",
+            mlm_hyperparameters={"epochs": 1},
+            keywords=["building"],
+            base_model_href="../base-models/example-unet/example-unet.json",
+            dataset_href="../datasets/ds-1/ds-1.json",
+            version="1",
+            title="Local UNet v1",
+            description="Finetuned model.",
+            user_id="osm-42",
+            providers=_PROVIDERS,
+        )
+        assert local.assets["readme"].href == "https://example.com/README.md"
+
     def test_inherits_base_and_overrides(self):
         base = _base_model()
         local = build_local_model_item(
@@ -293,10 +389,37 @@ class TestBuildLocalModelItem:
         ]
         assert dataset_links[0].extra_fields.get("title") == "Buildings Banepa"
 
+    def test_local_model_copies_the_base_model_license_link(self):
+        base = _base_model()
+        license_link = pystac.Link(
+            rel="license",
+            target="https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode",
+            title="CC BY-NC-SA 4.0",
+            extra_fields={"hreflang": "en"},
+        )
+        base.add_link(license_link)
+        local = build_local_model_item(
+            base_model_item=base,
+            item_id="local-v1",
+            checkpoint_href="https://example.com/finetuned.pt",
+            onnx_href="https://example.com/finetuned.onnx",
+            mlm_hyperparameters={"epochs": 1},
+            keywords=["building"],
+            base_model_href="../base-models/example-unet/example-unet.json",
+            dataset_href="../datasets/ds-1/ds-1.json",
+            version="2",
+            title="Local UNet v2",
+            description="Finetuned model.",
+            user_id="osm-42",
+            providers=_PROVIDERS,
+        )
+        assert [link.to_dict(transform_href=False) for link in local.get_links("license")] == [
+            license_link.to_dict(transform_href=False)
+        ]
+
     def test_recommended_zoom_not_copied_to_local_top_level(self):
         base = _base_model()
         base.properties["fair:recommended_zoom"] = 19
-        base.properties["fair:source_imagery"] = "OpenAerialMap"
         local = build_local_model_item(
             base_model_item=base,
             item_id="local-v1",
@@ -314,7 +437,6 @@ class TestBuildLocalModelItem:
         )
         # Zoom is carried inside fair:preview, not as a top-level field.
         assert "fair:recommended_zoom" not in local.properties
-        assert "fair:source_imagery" not in local.properties
 
     def test_prediction_variables_inherited_with_local_extent(self):
         base = _base_model()

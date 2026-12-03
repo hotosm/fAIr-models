@@ -26,7 +26,7 @@ Catalog: fair-models
 |     Finetuned models produced by ZenML pipelines.
 |     Only promoted (production) versions appear here.
 |     |
-|     +-- Item: dinov3s-buildings-finetuned-banepa-v2   (production, latest-version)
+|     +-- Item: dinov3s-buildings-finetuned-banepa-v2   (production)
 |     +-- Item: dinov3s-buildings-finetuned-banepa-v1   (deprecated: true)
 |     +-- Item: yolo-swag-waste-grid-segmentation-finetuned-banepa-v1   (production)
 |
@@ -71,13 +71,17 @@ Catalog: fair-models
     - `derived_from` link pointing to the dataset item used for training
     - `checkpoint` asset (torch weights) + `model` asset (ONNX) pointing to S3 finetuned artifacts
     - Runtime assets reference the same Docker image as parent base model
-    - Version Extension: `version`, `deprecated`, `predecessor-version` / `successor-version` / `latest-version` links
+    - Version Extension: `version`, `deprecated`, `predecessor-version` / `successor-version` links
     - `mlm:hyperparameters` reflects the actual training params used
 
     ### Dataset item
 
     Label + file extensions. Properties: `label:type`, `label:tasks`, `label:classes`, `keywords`.
-    Assets: `chips` (image directory), `labels` (GeoJSON).
+    Assets: `chips-<input>` (image directory per input), `labels` (GeoJSON). With `bundle_hrefs`
+    from `fair.bundle.write_bundle` (needs `fair-py-ops[bundle]` and `tippecanoe`), it also has
+    `labels_parquet`, `tiles_parquet` (one row per chip), `labels_pmtiles` and, for web-mercator
+    tile chips, `imagery_pmtiles` (`imagery_pmtiles_<input>` per input). Each PMTiles asset is
+    also a `rel: pmtiles` [Web Map Link](https://github.com/stac-extensions/web-map-links).
 
 ## Tagging and Classification
 

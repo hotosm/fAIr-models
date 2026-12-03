@@ -49,7 +49,7 @@ def create_toy_data(root: Path) -> dict[str, Path]:
         features.append(
             {
                 "type": "Feature",
-                "properties": {"label": 1},
+                "properties": {"building": "yes", "label": 1},
                 "geometry": {
                     "type": "Polygon",
                     "coordinates": [
@@ -89,6 +89,7 @@ def _build_dataset_stac_item(chips_dir: Path, labels_dir: Path) -> dict[str, Any
             "description": "Toy DINOv3 buildings dataset",
             "label:type": "vector",
             "label:tasks": ["segmentation"],
+            "label:properties": ["building"],
             "label:classes": [{"name": "building", "classes": ["yes"]}],
             "label:description": "Segmentation labels",
             "keywords": ["building"],
@@ -99,7 +100,7 @@ def _build_dataset_stac_item(chips_dir: Path, labels_dir: Path) -> dict[str, Any
             "providers": [{"name": "HOTOSM", "roles": ["producer"], "url": "https://www.hotosm.org"}],
         },
         "assets": {
-            "chips": {"href": str(chips_dir), "type": "image/tiff", "roles": ["data"]},
+            "chips-image": {"href": str(chips_dir), "type": "image/tiff", "roles": ["data"]},
             "labels": {"href": str(labels_dir), "type": "application/geo+json", "roles": ["labels"]},
         },
         "links": [],

@@ -30,7 +30,26 @@ Extends the [Label Extension](https://stac-extensions.github.io/label/v1.0.1/sch
 
 **Required properties:** `title`, `description`, `label:type`, `label:tasks`, `label:classes`, `keywords`, `fair:user_id`, `version`, `deprecated`
 
-**Required assets:** `chips`, `labels`
+**Required assets:** `labels`, and the chips of each model input as `chips-<input name>`. The chips of one tile carry the same filename in every input, and the imagery of each input is linked with `rel` `source` and the title `Imagery for input <input name>`. A dataset whose chips are a single `chips` asset gives them to the `image` input of a model with one input.
+
+### How labels are encoded
+
+Labels keep their source form. The [Label Extension](https://github.com/stac-extensions/label)
+defines `label:properties` as "the names of the property field(s) in each `Feature` of the label
+asset's `FeatureCollection` that contains the classes", so the item names those properties and the
+values found:
+
+```json
+"label:type": "vector",
+"label:properties": ["building"],
+"label:classes": [{"name": "building", "classes": ["house", "yes"]}]
+```
+
+OSM labels keep their `tags`, with each matched tag key, such as `building`, copied beside them.
+Your own labels carry a `class` property. When a fine-tune starts, fAIr writes the matching model
+class `value` to `label` in the copy the pipeline reads; see
+[fair:osm_tags](contributing/model.md#fairosm_tags). `label:properties` is `null` for `label:type: "raster"`, per the
+extension.
 
 ## Local Model (Finetuned)
 
@@ -76,19 +95,22 @@ All items use links from the [Version Extension](https://stac-extensions.github.
 
 | Link relation         | Direction           | Present on                  |
 | --------------------- | ------------------- | --------------------------- |
-| `latest-version`      | self-referencing    | Active items only           |
 | `predecessor-version` | current -> previous | Items with version > 1      |
 | `successor-version`   | old -> new          | Archived (deprecated) items |
+
+In a STAC API catalog, links between its items are stored relative to the catalog root, for example
+`collections/datasets/items/<id>`. stac-fastapi-pgstac resolves them against the URL each request
+used, so the same item links correctly from inside the stack and from its public address.
 
 ### Example
 
 After registering a dataset three times:
 
-| Item ID                                     | Version | Deprecated | Links                                                 |
-| ------------------------------------------- | ------- | ---------- | ----------------------------------------------------- |
-| `buildings-banepa-semantic-segmentation-v1` | 1       | true       | `successor-version` -> v2                             |
-| `buildings-banepa-semantic-segmentation-v2` | 2       | true       | `successor-version` -> v3                             |
-| `buildings-banepa-semantic-segmentation`    | 3       | false      | `latest-version` -> self, `predecessor-version` -> v2 |
+| Item ID                                     | Version | Deprecated | Links                       |
+| ------------------------------------------- | ------- | ---------- | --------------------------- |
+| `buildings-banepa-semantic-segmentation-v1` | 1       | true       | `successor-version` -> v2   |
+| `buildings-banepa-semantic-segmentation-v2` | 2       | true       | `successor-version` -> v3   |
+| `buildings-banepa-semantic-segmentation`    | 3       | false      | `predecessor-version` -> v2 |
 
 ## Timestamps
 

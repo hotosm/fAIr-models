@@ -4,7 +4,7 @@
 
 Model registry and ML pipeline orchestration for [fAIr](https://github.com/hotosm/fAIr).
 
-**`fair-py-ops`** is the Python package for building [ZenML](https://zenml.io/) pipelines, validating [STAC](https://stacspec.org/) items, and testing locally. The `models/` directory is the single source of truth for base model contributions.
+**`fair-py-ops`** is the Python package for building [ZenML](https://zenml.io/) pipelines, validating [STAC](https://stacspec.org/) items, and testing locally. `models/` holds the base models, one directory each.
 
 ## Quick Start
 
@@ -18,7 +18,7 @@ just build
 just example
 ```
 
-`just setup` installs Python deps, brings up the full stack via Docker Compose (Postgres + MinIO + STAC + MLflow + ZenML), and registers the ZenML stack. `just build` builds the model Docker images that the local_docker orchestrator runs each pipeline step in. `just example` runs all example pipelines end-to-end.
+`just setup` installs Python deps, brings up the full stack via Docker Compose (Postgres, MinIO, STAC, MLflow and ZenML), and registers the ZenML stack. `just build` builds the model Docker images that the local_docker orchestrator runs each pipeline step in. `just example` runs all example pipelines end-to-end.
 
 | Service         | URL                     | Credentials                 |
 | --------------- | ----------------------- | --------------------------- |
@@ -31,37 +31,37 @@ See [Getting Started](docs/getting-started.md) for the full guide. For Kubernete
 
 ## Documentation
 
-- **[Getting Started](docs/getting-started.md)** : Installation and running the examples
-- **[Architecture](docs/architecture.md)** : STAC catalog structure, flows, identity model, infrastructure
-- **[Contributing a Model](docs/contributing/model.md)** : Guide for adding base models to fAIr
-- **[API Reference](docs/reference/index.md)** : Python package documentation
-- **[Changelog](docs/changelog.md)** : Release history
+- [Getting Started](docs/getting-started.md): installation and running the examples
+- [Architecture](docs/architecture.md): STAC catalog structure, flows, identity model, infrastructure
+- [Contributing a Model](docs/contributing/model.md): guide for adding base models to fAIr
+- [API Reference](docs/reference/index.md): Python package documentation
+- [Changelog](docs/changelog.md): release history
 
 ## Examples
 
 Reference implementations demonstrate the full workflow:
 
-| Example              | Task                  | Model                               | Run                                              |
-| -------------------- | --------------------- | ----------------------------------- | ------------------------------------------------ |
-| Building footprints  | Semantic segmentation | DINOv3 ViT-S/16 + UperNet (PyTorch) | `just example dinov3s_buildings`                 |
-| Solid waste grid     | Semantic segmentation | YOLO26x classifier (ultralytics)    | `just example yolo_swag_waste_grid_segmentation` |
+| Example             | Task                  | Model                               | Run                                              |
+| ------------------- | --------------------- | ----------------------------------- | ------------------------------------------------ |
+| Building footprints | Semantic segmentation | DINOv3 ViT-S/16 + UperNet (PyTorch) | `just example dinov3s_buildings`                 |
+| Solid waste grid    | Semantic segmentation | YOLO26x classifier (ultralytics)    | `just example yolo_swag_waste_grid_segmentation` |
 
 ## Commands
 
 Run `just` to see all recipes.
 
-```bash
-just setup     # install deps + bring up stack + register ZenML stack
-just example   # run all example pipelines
-just down      # stop the stack (state preserved, fast restart)
-just up        # restart after `just down`
-just tear      # destroy stack + volumes + local ZenML state
-just lint      # ruff + ty
-just test      # pytest
-just validate  # validate STAC items + model pipelines
-just docs      # serve documentation locally
-just commit    # run pre-commit hooks + commitizen
-```
+| Command         | Purpose                                                            |
+| --------------- | ------------------------------------------------------------------ |
+| `just setup`    | Install dependencies, start the stack and register the ZenML stack |
+| `just example`  | Run the example pipeline of every trainable model                  |
+| `just down`     | Stop the stack and keep its data                                   |
+| `just up`       | Restart the stack after `just down`                                |
+| `just tear`     | Remove the stack, its volumes and local ZenML state                |
+| `just lint`     | Run `ruff` check and format, then `ty`                             |
+| `just test`     | Run `pytest`                                                       |
+| `just validate` | Validate STAC items and model pipelines                            |
+| `just docs`     | Serve the documentation locally                                    |
+| `just commit`   | Run the pre-commit hooks and commitizen                            |
 
 ## Key Concepts
 

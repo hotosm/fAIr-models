@@ -194,7 +194,7 @@
       {
         "key": "epochs",
         "type": "int",
-        "default": 5,
+        "default": 20,
         "min": 1,
         "max": 500,
         "description": "Number of training epochs"

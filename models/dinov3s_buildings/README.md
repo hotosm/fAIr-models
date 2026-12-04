@@ -4,7 +4,7 @@ Binary building-footprint segmentation for very high resolution RGB aerial image
 
 ## Summary
 
-|           |                                                                                                                 |
+| Field     | Value                                                                                                           |
 | --------- | --------------------------------------------------------------------------------------------------------------- |
 | Task      | Building footprint extraction                                                                                   |
 | Input     | 3-band RGB GeoTIFF chips, VHR (~30 cm GSD)                                                                      |
@@ -16,8 +16,8 @@ Binary building-footprint segmentation for very high resolution RGB aerial image
 ## Operating envelope
 
 - Edge or CPU-only deployment: the ~210 MB ONNX runs where a 1.4 GB model is impractical.
-- Batch jobs over very large areas: ~3x faster per-tile inference materially shifts the wall clock.
-- Accuracy: Banepa instance F1 is ~10 pp below the ViT-L variant. Pixel quality on matched buildings is the same; this model matches fewer of them, so instance F1 is where the size reduction shows.
+- Batch jobs over very large areas: about 2.5x faster per-tile inference shortens the total run time.
+- Accuracy: Banepa instance F1 is ~10 pp below the ViT-L variant. Pixel quality on matched buildings (IoU > 0.5) is the same; this model matches fewer of them, so instance F1 is where the size reduction shows.
 
 ## Intended use
 
@@ -45,7 +45,7 @@ A typical workflow:
 
 ### Live inference
 
-A long-running container exposes `POST /predict` on port 8080. Request body:
+The inference container exposes `POST /predict` on port 8080. Request body:
 
 ```json
 {
@@ -61,11 +61,11 @@ The server fetches the tiles for the requested bbox, runs sliding-window inferen
 
 ### Fine-tuning on a local area
 
-Drop a directory of RGB OAM chips and a single `labels.geojson` of OSM building polygons into the platform, then trigger `training_pipeline`. Default budget is 15 epochs at batch size 8 with `lr=5e-5`. The pipeline produces a fine-tuned ONNX and a metrics report.
+Drop a directory of RGB OAM chips and a single `labels.geojson` of OSM building polygons into the platform, then trigger `training_pipeline`. The pipeline produces a fine-tuned ONNX and a metrics report.
 
 ### Inference parameters
 
-Catalog defaults come from a 30-trial Optuna TPE post-process HPO on a 1000-chip project-stratified sample of `hotosm/vhr-building-segmentation` (train+test, 70 projects, max 15 chips/project). Objective is the shape-aware composite scored via [polymetrics](https://github.com/kshitijrajsharma/polymetrics) (see below). They differ from `dinov3l-buildings`' defaults because the smaller backbone produces slightly different mask characteristics.
+Catalog defaults come from a 30-trial Optuna TPE post-process HPO on a 1000-chip project-stratified sample of `hotosm/vhr-building-segmentation` (train and test, 70 projects, max 15 chips/project). Objective is the shape-aware composite scored via [polymetrics](https://github.com/kshitijrajsharma/polymetrics) (see below). They differ from `dinov3l-buildings`' defaults because the smaller backbone produces slightly different mask characteristics.
 
 | Parameter                   | Default | Meaning                                                                            |
 | --------------------------- | ------: | ---------------------------------------------------------------------------------- |
@@ -76,13 +76,13 @@ Catalog defaults come from a 30-trial Optuna TPE post-process HPO on a 1000-chip
 | `min_area_m2`               |  2.6465 | Polygons smaller than this area are dropped                                        |
 | `seed_min_distance`         |       6 | Minimum pixel distance between watershed seeds in the predicted distance map       |
 
-Per-area fine-tune re-tunes these via the `tune_postprocess` step on the user's own val set.
+Fine-tuning re-tunes them on the user's val set (`tune_postprocess`).
 
 ## Inputs and outputs
 
-**Input contract.** A directory of georeferenced RGB GeoTIFFs (`.tif` / `.tiff` / `.png` with `.aux.xml` sidecars). The platform's tile downloader, `geomltoolkits.downloader.tms`, produces this layout automatically for any TMS URL plus a bounding box.
+The input is a directory of georeferenced RGB GeoTIFFs (`.tif` / `.tiff` / `.png` with `.aux.xml` sidecars). The platform's tile downloader, `geomltoolkits.downloader.tms`, produces this layout automatically for any TMS URL plus a bounding box.
 
-**Output contract.** A GeoJSON `FeatureCollection` in EPSG:4326. Each feature:
+The output is a GeoJSON `FeatureCollection` in EPSG:4326. Each feature has this form:
 
 ```json
 {
@@ -110,7 +110,7 @@ The `confidence` is the mean predicted mask probability across the pixels belong
 
 Standardised CPU-only baseline for capacity planning. Single-threaded ONNX runtime, cold session, synthetic RGB input. Measured on Intel Core i9-14900HX, 64 GB RAM.
 
-**Workload**: One 512x512 RGB tile, sliding window 256 stride 128 = 9 forward passes per tile. This baseline fixes stride at 128 as a reference load; the operational default is stride 256 (about 4 passes per 512 tile).
+The workload is one 512x512 RGB tile, sliding window 256 stride 128 = 9 forward passes per tile. This baseline fixes stride at 128 as a reference load; the operational default is stride 256 (about 4 passes per 512 tile).
 
 | Metric                            |  Small (this) |         Large |    Ratio |
 | --------------------------------- | ------------: | ------------: | -------: |
@@ -137,23 +137,25 @@ Examples on this baseline (single-thread):
 
 ## Architecture
 
-- **Encoder**: DINOv3-ViT-S/16 (LVD1689M, ~22 M params), frozen during training and inference. Intermediate features tap blocks `[2, 5, 8, 11]` (matched quartile depth for ViT-S's 12 blocks) via `get_intermediate_layers(norm=True, reshape=True, return_class_token=False)`.
-- **Neck**: terratorch `LearnedInterpolateToPyramidal`, ConvTranspose-based learned upsampling at scales [4x, 2x, 1x, 0.5x], producing a 4-level feature pyramid. Channels per level auto-adapt to the backbone's embed dim (384 for ViT-S).
-- **Decoder**: terratorch `UperNetDecoder` with `decoder_channels=512`, `pool_scales=(1, 2, 3, 6)`, BN+ReLU lateral and FPN convs (identical to the L variant).
-- **Heads**:
-  - **Main**: 1x1 Conv -> 3 channels (mask logit, boundary logit, signed distance via tanh).
-  - **Auxiliary**: FCN head on tap-2 (3x3 Conv -> BN -> ReLU -> Dropout(0.1) -> 1x1 Conv) -> 3 channels. Training only; dropped at ONNX export.
-
-Native input 256x256
+| Component      | Detail                                                                                                                                                                                                                                                            |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Encoder        | DINOv3-ViT-S/16 (LVD1689M, ~22 M params), frozen during training and inference. Intermediate features tap blocks `[2, 5, 8, 11]` (matched quartile depth for ViT-S's 12 blocks) via `get_intermediate_layers(norm=True, reshape=True, return_class_token=False)`. |
+| Neck           | terratorch `LearnedInterpolateToPyramidal`, ConvTranspose-based learned upsampling at scales [4x, 2x, 1x, 0.5x], producing a 4-level feature pyramid. Channels per level auto-adapt to the backbone's embed dim (384 for ViT-S).                                  |
+| Decoder        | terratorch `UperNetDecoder` with `decoder_channels=512`, `pool_scales=(1, 2, 3, 6)`, BN+ReLU lateral and FPN convs (identical to the L variant).                                                                                                                  |
+| Main head      | 1x1 Conv -> 3 channels (mask logit, boundary logit, signed distance via tanh).                                                                                                                                                                                    |
+| Auxiliary head | FCN head on tap-2 (3x3 Conv -> BN -> ReLU -> Dropout(0.1) -> 1x1 Conv) -> 3 channels. Training only; dropped at ONNX export.                                                                                                                                      |
+| Native input   | 256x256                                                                                                                                                                                                                                                           |
 
 ## Training data and recipe
 
-- **Source**: [hotosm/vhr-building-segmentation](https://huggingface.co/datasets/hotosm/vhr-building-segmentation) (~37k train after drop-null, plus val + test).
-- **Normalisation**: mean `[0.4297, 0.4002, 0.3433]`, std `[0.2056, 0.1674, 0.1599]` (matches the L variant; same dataset).
-- **Loss**: BCE+Dice on the mask logit, BCE on a 2-pixel boundary band, Huber on a signed distance map clipped to ±15 px. Auxiliary head receives the same multi-task loss at weight 0.218. Boundary weight 0.268, distance weight 0.472, TV 0.049. Loss weights chosen by Optuna TPE over 12 trials on 10% data x 8 epochs; TPE rediscovered the L variant's loss-weight regime with LR linearly scaled for the doubled batch.
-- **Optimiser**: AdamW, `lr=2.377e-3`, `weight_decay=6.978e-3`, OneCycleLR cosine schedule, max_epochs=50, early-stop patience=15 on val/loss. Best ckpt at epoch 16.
-- **Regularisation**: photometric augmentation (`ColorJitter`, `GaussianBlur`, `RandomAdjustSharpness`, `RandomAutocontrast`, `JPEG` quality jitter) plus BCE label smoothing (eps=0.05). Targets robustness to OAM lighting / sensor / compression variance.
-- **Batch size**: 64 (doubled from the L variant's 32 thanks to the smaller backbone footprint).
+| Setting        | Value                                                                                                                                                                                                                                                                                                            |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Source         | [hotosm/vhr-building-segmentation](https://huggingface.co/datasets/hotosm/vhr-building-segmentation) (~37k train after drop-null, plus val and test).                                                                                                                                                            |
+| Normalisation  | mean `[0.4297, 0.4002, 0.3433]`, std `[0.2056, 0.1674, 0.1599]` (matches the L variant; same dataset).                                                                                                                                                                                                           |
+| Loss           | BCE+Dice on the mask logit, BCE on a 2-pixel boundary band, Huber on a signed distance map clipped to ±15 px. Auxiliary head receives the same multi-task loss at weight 0.218. Boundary weight 0.268, distance weight 0.472, TV 0.049. Loss weights chosen by Optuna TPE over 12 trials on 10% data x 8 epochs. |
+| Optimiser      | AdamW, `lr=2.377e-3`, `weight_decay=6.978e-3`, OneCycleLR cosine schedule, max_epochs=50, early-stop patience=15 on val/loss. Best ckpt at epoch 16.                                                                                                                                                             |
+| Regularisation | photometric augmentation (`ColorJitter`, `GaussianBlur`, `RandomAdjustSharpness`, `RandomAutocontrast`, `JPEG` quality jitter) plus BCE label smoothing (eps=0.05). Targets robustness to OAM lighting / sensor / compression variance.                                                                          |
+| Batch size     | 64 (doubled from the L variant's 32 thanks to the smaller backbone footprint).                                                                                                                                                                                                                                   |
 
 ## Evaluation
 
@@ -206,7 +208,7 @@ After training, a small Optuna study (30 trials by default, TPE sampler seeded b
 + 0.10 * (1 - compactness_delta)
 ```
 
-where `sq(r) = exp(-|log(r)|)` peaks at `r=1.0` and penalises ratios symmetrically. The ratio + delta terms keep watershed `seed_min_distance` and Douglas-Peucker `simplify_m` from drifting into block-merging or zigzag-vertex regions that F1 alone wouldn't penalise.
+where `sq(r) = exp(-|log(r)|)` peaks at `r=1.0` and penalises ratios symmetrically. The ratio and delta terms keep watershed `seed_min_distance` and Douglas-Peucker `simplify_m` from drifting into block-merging or zigzag-vertex regions that F1 alone wouldn't penalise.
 
 ## License
 
@@ -215,5 +217,5 @@ The published ONNX model contains the DINOv3-ViT-S/16 encoder weights from Meta'
 ## Citation
 
 - Encoder: [DINOv3](https://arxiv.org/abs/2508.10104) (Siméoni et al., 2025).
-- Decoder + training + post-processing recipe: [`dinov3-hot-ablation`](https://github.com/kshitijrajsharma/dinov3-hot-ablation) by Kshitij Raj Sharma.
+- Decoder, training and post-processing recipe: [`dinov3-hot-ablation`](https://github.com/kshitijrajsharma/dinov3-hot-ablation) by Kshitij Raj Sharma.
 - Independent metric reproduction: [polymetrics](https://github.com/kshitijrajsharma/polymetrics).

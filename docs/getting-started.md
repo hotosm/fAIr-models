@@ -87,18 +87,18 @@ orchestrator.
 
 ## Development Commands
 
-```bash title="Available recipes"
-just setup     # install deps + bring up stack + register ZenML stack
-just example   # run all example pipelines
-just down      # stop the stack (state preserved, fast restart)
-just up        # restart after `just down`
-just tear      # destroy stack + volumes + local ZenML state
-just lint      # ruff check + format + ty check
-just test      # pytest
-just validate  # validate STAC items + model pipelines
-just docs      # serve documentation locally
-just commit    # run pre-commit hooks + commitizen
-```
+| Command         | Purpose                                                            |
+| --------------- | ------------------------------------------------------------------ |
+| `just setup`    | Install dependencies, start the stack and register the ZenML stack |
+| `just example`  | Run the example pipeline of every trainable model                  |
+| `just down`     | Stop the stack and keep its data                                   |
+| `just up`       | Restart the stack after `just down`                                |
+| `just tear`     | Remove the stack, its volumes and local ZenML state                |
+| `just lint`     | Run `ruff` check and format, then `ty`                             |
+| `just test`     | Run `pytest`                                                       |
+| `just validate` | Validate STAC items and model pipelines                            |
+| `just docs`     | Serve the documentation locally                                    |
+| `just commit`   | Run the pre-commit hooks and commitizen                            |
 
 ## Next Steps
 

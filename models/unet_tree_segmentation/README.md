@@ -2,8 +2,8 @@
 
 A U-Net that labels each pixel of an RGB aerial chip as tree or background, then
 traces the tree pixels into crown polygons. It is a prediction-only model: the
-repository holds its ONNX export and the prediction code, with no training
-pipeline, so it serves live and batch predictions and cannot be finetuned.
+repository holds its ONNX export and prediction code without a training pipeline,
+so it serves live and batch predictions and cannot be finetuned.
 
 ## Task
 

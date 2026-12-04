@@ -92,8 +92,11 @@ jobs:
           kind load docker-image "$ref" --name fair
 
       - name: Deploy stack + register
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           (cd infra && just up)
+          kubectl create secret generic github-token -n fair --from-literal=token="$GITHUB_TOKEN" --dry-run=client -o yaml | kubectl apply -f -
           echo "127.0.0.1 minio.fair.svc zenml.fair.svc mlflow.fair.svc stac.fair.svc" | sudo tee -a /etc/hosts
           uv run zenml init
           infra/scripts/register-k8s-stack.sh

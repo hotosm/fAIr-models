@@ -15,8 +15,7 @@ labels. The model never predicts a crown outline, only an axis-aligned box, whic
   a multiple of 32, the network, anchors, top-1000 per level, box decoding and clipping are all inside the graph.
 - Everything else lives in the pinned [`td-hot`](https://github.com/AbdelrahmanKatkat/td-hot) helper library: the scale applied to each chip
   before the network, the confidence filter, NMS (0.05) and the per-chip cap, georeferencing to EPSG:4326, the label boxes, training and scoring.
-  There is no sliding window: a 256 px chip is one pass. Its parity with torchvision and the DeepForest package is documented in the library's
-  `docs/Theory.md`.
+  A 256 px chip is one pass, without a sliding window. The library's `docs/Theory.md` documents its parity with torchvision and the DeepForest package.
 - The scale is `chip ground resolution / 0.05 m`, where the ground resolution comes from the zoom and row in the chip name
   `OAM-<x>-<y>-<z>.<ext>` (Web Mercator, `cos(latitude)`); a scale above 16 is rejected. A zoom 20 chip at Freetown (14.8 cm per pixel) is
   upscaled about 3x. Chips must therefore keep their OAM names.
@@ -54,8 +53,8 @@ and only the FPN and detection heads are trained, which keeps memory low, limits
 test on Freetown, `layer4` matched the fully unfrozen model and kept more of the NEON skill. BatchNorm statistics are never updated. The weights
 of the best epoch by validation loss are kept, and training stops early after `early_stop_patience` epochs without improvement.
 
-Label polygons are converted to their bounding boxes in chip pixels. A tree point becomes a square crown with a side of its `diameter_crown` in metres, or 5 m without a numeric one; lines are ignored. Chips with
-no label are skipped for training but kept in the validation split, where they count against precision.
+Label polygons are converted to their bounding boxes in chip pixels. A tree point becomes a square crown with a side of its `diameter_crown` in metres, or 5 m without a numeric one; lines are ignored. Unlabelled chips
+are skipped for training but kept in the validation split, where they count against precision.
 
 The train and validation chips are split in spatial blocks on OAM tile coordinates, because neighbouring chips share canopy and trees cut at
 chip borders. A chip whose name is not `OAM-<x>-<y>-<z>` is rejected. Reported metrics are box precision, recall and F1 at IoU 0.5 on the
@@ -63,7 +62,7 @@ validation split, measured through the exported ONNX and the same decoding that 
 
 ## Limitations
 
-- Trained on Freetown imagery at zoom 20. Zoom 19 imagery is upscaled about 6x; zoom 18 needs about 11x (accepted, but far outside what was measured, and a 256 px chip then costs about 3.8 GiB of memory on CPU, so it does not fit the 2 Gi inference pod limit) and zoom 17 or lower is rejected; other cities, sensors and
+- Trained on Freetown imagery at zoom 20. Zoom 19 imagery is upscaled about 6x; zoom 18 needs about 11x (accepted, but far outside what was measured, and a 256 px chip then costs about 3.8 GiB of memory on CPU, so it exceeds the 2Gi default memory limit of an offline-prediction pod) and zoom 17 or lower is rejected; other cities, sensors and
   seasons are unmeasured.
 - Forgetting: on a NEON image the model scores 0.41 F1 against 0.69 for the original checkpoint, so it trades NEON-style performance for
   OAM-style performance.

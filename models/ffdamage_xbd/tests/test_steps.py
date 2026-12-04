@@ -1,0 +1,292 @@
+"""Step tests for ffdamage-xbd on toy OAM-like chips + GeoJSON labels, with a tiny random model as base weights
+(nothing is downloaded). Telemetry sinks (zenml/mlflow) are no-ops via models/conftest.py."""
+
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+TINY_HP = {"epochs": 1, "batch_size": 2, "chip_size": 64}
+
+
+@pytest.fixture(scope="session")
+def tiny_weights(tmp_path_factory: pytest.TempPathFactory) -> str:
+    from ffdamage.checkpoint import save_full
+    from ffdamage.model import build_model, tiny_backbone_dir
+
+    root = tmp_path_factory.mktemp("tiny_base")
+    (root / "backbone").mkdir()
+    backbone = tiny_backbone_dir(root / "backbone")
+    model = build_model({"out": 32, "lora_rank": 4, "topk": 30}, backbone)
+    path = root / "base.pt"
+    save_full(model, str(path), {"gsd_m": 0.5, "score_threshold": 0.3, "source_run": "tiny-random"})
+    return str(path)
+
+
+def _split(toy_chips: Path, toy_labels: Path, hp: dict[str, Any]) -> dict[str, Any]:
+    from models.ffdamage_xbd.pipeline import split_dataset
+
+    return split_dataset.entrypoint(
+        dataset_chips={"image": str(toy_chips)},
+        dataset_labels=str(toy_labels),
+        hyperparameters=hp,
+    )
+
+
+def _train(toy_chips: Path, toy_labels: Path, hp: dict[str, Any], weights: str, info: dict[str, Any]) -> Any:
+    from models.ffdamage_xbd.pipeline import train_model
+
+    return train_model.entrypoint(
+        dataset_chips={"image": str(toy_chips)},
+        dataset_labels=str(toy_labels),
+        base_model_weights=weights,
+        hyperparameters=hp,
+        split_info=info,
+        num_classes=2,
+    )
+
+
+def test_split_dataset(toy_chips: Path, toy_labels: Path, base_hyperparameters: dict[str, Any]) -> None:
+    info = _split(toy_chips, toy_labels, base_hyperparameters)
+    assert info["strategy"] == "random"
+    assert info["val_ratio"] > 0
+    assert info["train_count"] > 0
+    assert info["val_count"] > 0
+    assert info["train_count"] + info["val_count"] == len(list(toy_chips.glob("*.tif")))
+    assert set(info["train_chip_names"]).isdisjoint(info["val_chip_names"])
+    assert info == _split(toy_chips, toy_labels, base_hyperparameters)
+
+
+def test_train_model(
+    toy_chips: Path, toy_labels: Path, base_hyperparameters: dict[str, Any], tiny_weights: str
+) -> None:
+    hp = {**base_hyperparameters, **TINY_HP}
+    info = _split(toy_chips, toy_labels, hp)
+    model = _train(toy_chips, toy_labels, hp, tiny_weights, info)
+    assert model is not None
+    assert hasattr(model, "parameters")
+    assert next(model.parameters()).device.type == "cpu"
+    assert model.ffdamage_meta["gsd_m"] == 0.5  # base model GSD when gsd_m is not set
+
+
+def test_train_model_gsd(
+    toy_chips: Path, toy_labels: Path, base_hyperparameters: dict[str, Any], tiny_weights: str
+) -> None:
+    """A local model fine-tuned at another resolution (drone) keeps it, and export writes it into the ONNX metadata."""
+    import onnx
+
+    from models.ffdamage_xbd.pipeline import GSD_METADATA_KEY, export_onnx
+
+    hp = {**base_hyperparameters, **TINY_HP, "gsd_m": 0.25}
+    info = _split(toy_chips, toy_labels, hp)
+    model = _train(toy_chips, toy_labels, hp, tiny_weights, info)
+    assert model.ffdamage_meta["gsd_m"] == 0.25
+    loaded = onnx.load_from_string(export_onnx.entrypoint(trained_model=model, hyperparameters=hp))
+    assert {p.key: p.value for p in loaded.metadata_props}[GSD_METADATA_KEY] == "0.25"
+
+
+def test_evaluate_model(
+    toy_chips: Path, toy_labels: Path, base_hyperparameters: dict[str, Any], tiny_weights: str
+) -> None:
+    from models.ffdamage_xbd.pipeline import evaluate_model
+
+    hp = {**base_hyperparameters, **TINY_HP}
+    info = _split(toy_chips, toy_labels, hp)
+    model = _train(toy_chips, toy_labels, hp, tiny_weights, info)
+    metrics = evaluate_model.entrypoint(
+        trained_model=model,
+        dataset_chips={"image": str(toy_chips)},
+        dataset_labels=str(toy_labels),
+        hyperparameters=hp,
+        split_info=info,
+    )
+    assert set(metrics) >= {
+        "building_recall",
+        "damaged_recall",
+        "precision",
+        "duplicates_per_building",
+        "inspections_per_damaged",
+        "score_threshold",
+    }
+    for key in ("building_recall", "damaged_recall", "precision", "score_threshold"):
+        assert 0.0 <= metrics[key] <= 1.0
+    assert metrics["duplicates_per_building"] >= 0.0
+    assert metrics["inspections_per_damaged"] >= 0.0
+
+
+def test_export_onnx(
+    toy_chips: Path, toy_labels: Path, base_hyperparameters: dict[str, Any], tiny_weights: str
+) -> None:
+    import onnx
+    from ffdamage.checkpoint import load_full
+
+    from models.ffdamage_xbd.pipeline import export_onnx
+
+    model, _ = load_full(tiny_weights)
+    onnx_bytes = export_onnx.entrypoint(trained_model=model, hyperparameters={**base_hyperparameters, **TINY_HP})
+    assert isinstance(onnx_bytes, bytes)
+    loaded = onnx.load_from_string(onnx_bytes)
+    assert [i.name for i in loaded.graph.input] == ["image"]
+    assert [o.name for o in loaded.graph.output] == ["heat", "offset", "damage"]
+
+
+@pytest.fixture(scope="session")
+def tiny_merged_weights(tmp_path_factory: pytest.TempPathFactory, tiny_weights: str) -> str:
+    """Like the shipped checkpoint: LoRA merged into the encoder (rank 0)."""
+    from ffdamage.checkpoint import load_full, save_full
+    from ffdamage.lora import merge_lora
+
+    model, meta = load_full(tiny_weights)
+    path = tmp_path_factory.mktemp("tiny_merged") / "base.pt"
+    save_full(merge_lora(model), str(path), meta)
+    return str(path)
+
+
+def test_train_model_lora(
+    toy_chips: Path, toy_labels: Path, base_hyperparameters: dict[str, Any], tiny_merged_weights: str
+) -> None:
+    """lora_rank > 0 adds adapters to the merged encoder, trains them, and the export merges them back."""
+    import onnx
+    import torch
+    from ffdamage.checkpoint import load_full
+    from ffdamage.model.backbone import LoRALinear
+
+    from models.ffdamage_xbd.pipeline import export_onnx
+
+    hp = {**base_hyperparameters, **TINY_HP, "lora_rank": 2}
+    info = _split(toy_chips, toy_labels, hp)
+    model = _train(toy_chips, toy_labels, hp, tiny_merged_weights, info)
+    lora = [m for m in model.modules() if isinstance(m, LoRALinear)]
+    assert lora and any(float(m.lora_B.abs().sum()) > 0 for m in lora)
+    base, _ = load_full(tiny_merged_weights)
+    b = dict(base.named_parameters())
+    for n, p in model.named_parameters():  # encoder base weights untouched
+        if n.startswith("backbone.vit.") and "lora_" not in n:
+            assert torch.equal(p.detach().cpu(), b[n.replace(".base.", ".")].detach().cpu()), n
+    loaded = onnx.load_from_string(export_onnx.entrypoint(trained_model=model, hyperparameters=hp))
+    assert [o.name for o in loaded.graph.output] == ["heat", "offset", "damage"]
+
+
+@pytest.fixture(scope="session")
+def toy_frames(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, Path]:
+    """Raw (non-georeferenced) frames + images.json (native GSD, split, corners for one) + pixel-space labels."""
+    import json
+
+    import numpy as np
+    from PIL import Image
+
+    root = tmp_path_factory.mktemp("toy_frames")
+    images, feats, meta = root / "images", [], {}
+    images.mkdir()
+    rng = np.random.default_rng(0)
+    for k in range(4):
+        name = f"DJI_{k:04d}.JPG"
+        arr = rng.integers(0, 80, (96, 128, 3), dtype=np.uint8)
+        x0, y0 = 20 + 10 * k, 30
+        arr[y0 : y0 + 24, x0 : x0 + 24] = 230
+        Image.fromarray(arr).save(images / name, quality=95)
+        ring = [[x0, y0], [x0 + 24, y0], [x0 + 24, y0 + 24], [x0, y0 + 24], [x0, y0]]
+        feats.append(
+            {
+                "type": "Feature",
+                "properties": {"image": name, "damaged": k % 2 == 0},
+                "geometry": {"type": "Polygon", "coordinates": [ring]},
+            }
+        )
+        meta[name] = {"gsd_m": 0.25, "split": "val" if k == 3 else "train"}
+    meta["DJI_0000.JPG"]["corners"] = [[85.0, 28.0], [85.0003, 28.0], [85.0003, 27.9998], [85.0, 27.9998]]
+    (images / "images.json").write_text(json.dumps(meta))
+    labels = root / "labels.geojson"
+    labels.write_text(json.dumps({"type": "FeatureCollection", "features": feats}))
+    return images, labels
+
+
+def test_frames_pipeline(
+    toy_frames: tuple[Path, Path], base_hyperparameters: dict[str, Any], tiny_merged_weights: str
+) -> None:
+    """Raw-frame dataset: predefined split from images.json, LoRA training, evaluation and frame prediction."""
+    import onnxruntime as ort
+
+    from models.ffdamage_xbd.pipeline import evaluate_model, export_onnx, predict
+
+    images, labels = toy_frames
+    hp = {**base_hyperparameters, **TINY_HP, "gsd_m": 0.5, "lora_rank": 2}
+    info = _split(images, labels, hp)
+    assert info["strategy"] == "predefined"
+    assert info["val_chip_names"] == ["DJI_0003.JPG"] and len(info["train_chip_names"]) == 3
+    model = _train(images, labels, hp, tiny_merged_weights, info)
+    assert model.ffdamage_meta["gsd_m"] == 0.5
+    metrics = evaluate_model.entrypoint(
+        trained_model=model,
+        dataset_chips={"image": str(images)},
+        dataset_labels=str(labels),
+        hyperparameters=hp,
+        split_info=info,
+    )
+    assert 0.0 <= metrics["building_recall"] <= 1.0
+    session = ort.InferenceSession(export_onnx.entrypoint(trained_model=model, hyperparameters=hp))
+    fc = predict(session, {"image": str(images)}, {"confidence_threshold": 0.0, "window": 64, "overlap": 0})
+    assert fc["type"] == "FeatureCollection" and fc["features"]
+    props = fc["features"][0]["properties"]
+    assert {"class", "confidence", "p_damaged", "image", "px", "py"} <= set(props)
+    by_image = {f["properties"]["image"] for f in fc["features"]}
+    assert by_image <= {f"DJI_{k:04d}.JPG" for k in range(4)}
+    for f in fc["features"]:
+        p = f["properties"]
+        assert 0 <= p["px"] <= 128 and 0 <= p["py"] <= 96
+        if p["image"] == "DJI_0000.JPG":
+            x, y = f["geometry"]["coordinates"]
+            assert 84.99 < x < 85.01 and 27.99 < y < 28.01
+        else:
+            assert f["geometry"] is None
+    from fair.stac.validators import validate_predictions_geojson
+
+    assert validate_predictions_geojson(fc) == []
+
+
+def test_training_labels(tmp_path: Path) -> None:
+    """fAIr's class value in `label` becomes `damaged`; point labels become 10 m squares (degrees; pixels on frames)."""
+    import json
+
+    from models.ffdamage_xbd.pipeline import _training_labels
+
+    feats = [
+        {
+            "type": "Feature",
+            "properties": {"class": "damaged", "label": 2},
+            "geometry": {"type": "Point", "coordinates": [85.0, 28.0]},
+        },
+        {
+            "type": "Feature",
+            "properties": {"class": "undamaged", "label": 1},
+            "geometry": {"type": "Polygon", "coordinates": [[[85, 28], [85.0001, 28], [85.0001, 28.0001], [85, 28]]]},
+        },
+        {
+            "type": "Feature",
+            "properties": {"damaged": None},
+            "geometry": {"type": "Polygon", "coordinates": [[[85, 28], [85.0001, 28], [85.0001, 28.0001], [85, 28]]]},
+        },
+    ]
+    src = tmp_path / "labels.geojson"
+    src.write_text(json.dumps({"type": "FeatureCollection", "features": feats}))
+    out = json.loads(_training_labels(src, None).read_text())["features"]
+    assert [f["properties"].get("damaged") for f in out] == [True, False, None]
+    (ring,) = out[0]["geometry"]["coordinates"][0]
+    xs, ys = [p[0] for p in ring], [p[1] for p in ring]
+    assert (max(ys) - min(ys)) * 110_574 == pytest.approx(10.0, rel=1e-6)
+    assert (max(xs) - min(xs)) * 111_320 * 0.8829475928589269 == pytest.approx(10.0, rel=1e-6)  # cos 28 deg
+
+    frame = [
+        {
+            "type": "Feature",
+            "properties": {"image": "a.jpg", "label": 1},
+            "geometry": {"type": "Point", "coordinates": [100.0, 50.0]},
+        }
+    ]
+    src.write_text(json.dumps({"type": "FeatureCollection", "features": frame}))
+    (ring,) = json.loads(_training_labels(src, {"a.jpg": {"gsd_m": 0.05}}).read_text())["features"][0]["geometry"][
+        "coordinates"
+    ][0]
+    assert max(p[0] for p in ring) - min(p[0] for p in ring) == pytest.approx(200.0)  # 10 m / 0.05 m per px
+    with pytest.raises(ValueError, match="gsd_m"):
+        _training_labels(src, {})

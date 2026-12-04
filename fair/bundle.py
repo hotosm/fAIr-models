@@ -7,7 +7,7 @@ from collections import Counter
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any
+from typing import IO, Any
 
 from upath import UPath
 
@@ -95,20 +95,65 @@ def pmtiles_tile_id(tile: Any) -> int:
     return zxy_to_tileid(tile.z, tile.x, tile.y)
 
 
-def _webp(chip: Path | UPath, quality: int | None) -> bytes:
+def _chip_image(chip: Path | UPath) -> Any:
     import numpy as np
     import rasterio
     from PIL import Image
 
     with rasterio.MemoryFile(chip.read_bytes()) as memfile, memfile.open() as src:
         rgb = np.moveaxis(src.read([1, 2, 3]), 0, -1)
+    return Image.fromarray(rgb)
+
+
+def _encode_webp(image: Any, quality: int | None) -> bytes:
     out = io.BytesIO()
     options: dict[str, Any] = {"lossless": True} if quality is None else {"quality": quality}
-    Image.fromarray(rgb).save(out, format="WEBP", **options)
+    image.save(out, format="WEBP", **options)
     return out.getvalue()
 
 
-def write_imagery_pmtiles(tiles: dict[Any, Path | UPath], target: Path, quality: str = DEFAULT_IMAGERY_QUALITY) -> None:
+def _overviews(
+    tiles: dict[Any, Path | UPath], min_zoom: int, quality: int | None, spool: IO[bytes]
+) -> dict[Any, tuple[int, int]]:
+    import mercantile
+    from PIL import Image
+
+    zoom = next(iter(tiles)).z
+    covered = {mercantile.parent(tile, zoom=level) for tile in tiles for level in range(min_zoom, zoom)}
+    overviews: dict[Any, tuple[int, int]] = {}
+
+    def render(tile: Any) -> Any:
+        if tile.z == zoom:
+            return _chip_image(tiles[tile]).convert("RGBA") if tile in tiles else None
+        if tile not in covered:
+            return None
+        children = [(child, render(child)) for child in mercantile.children(tile)]
+        size = next(image.width for _, image in children if image is not None)
+        if any(image is not None and image.size != (size, size) for _, image in children):
+            raise ValueError(f"Chips under {tile} differ in size; overviews need square chips of one size")
+        canvas = Image.new("RGBA", (2 * size, 2 * size))
+        for child, image in children:
+            if image is not None:
+                canvas.paste(image, ((child.x - 2 * tile.x) * size, (child.y - 2 * tile.y) * size))
+        # Premultiplied alpha keeps the transparent quarters of a parent from darkening its edges.
+        image = canvas.convert("RGBa").reduce(2).convert("RGBA")
+        data = _encode_webp(image, quality)
+        overviews[tile] = (spool.tell(), len(data))
+        spool.write(data)
+        return image
+
+    for root in {mercantile.parent(tile, zoom=min_zoom) for tile in tiles}:
+        render(root)
+    return overviews
+
+
+def write_imagery_pmtiles(
+    tiles: dict[Any, Path | UPath],
+    target: Path,
+    quality: str = DEFAULT_IMAGERY_QUALITY,
+    min_zoom: int | None = None,
+) -> None:
+    """Write the chips as WebP PMTiles, with overviews down to `min_zoom` when it is below the chips' zoom."""
     if quality not in IMAGERY_QUALITIES:
         raise ValueError(f"imagery quality must be one of {sorted(IMAGERY_QUALITIES)}, got {quality!r}")
     import mercantile
@@ -119,10 +164,18 @@ def write_imagery_pmtiles(tiles: dict[Any, Path | UPath], target: Path, quality:
     zoom = ordered[0].z
     west, north = mercantile.ul(min(tile.x for tile in ordered), min(tile.y for tile in ordered), zoom)
     east, south = mercantile.ul(max(tile.x for tile in ordered) + 1, max(tile.y for tile in ordered) + 1, zoom)
-    with target.open("wb") as handle:
+    webp_quality = IMAGERY_QUALITIES[quality]
+    with target.open("wb") as handle, tempfile.TemporaryFile() as spool:
+        overviews = _overviews(tiles, min_zoom, webp_quality, spool) if min_zoom is not None and min_zoom < zoom else {}
         writer = Writer(handle)
-        for tile in ordered:
-            writer.write_tile(pmtiles_tile_id(tile), _webp(tiles[tile], IMAGERY_QUALITIES[quality]))
+        for tile in sorted([*overviews, *ordered], key=pmtiles_tile_id):
+            if tile in overviews:
+                offset, length = overviews[tile]
+                spool.seek(offset)
+                data = spool.read(length)
+            else:
+                data = _encode_webp(_chip_image(tiles[tile]), webp_quality)
+            writer.write_tile(pmtiles_tile_id(tile), data)
         header = {"tile_type": TileType.WEBP, "tile_compression": Compression.NONE, "center_zoom": zoom}
         corners = {"min_lon_e7": west, "min_lat_e7": south, "max_lon_e7": east, "max_lat_e7": north}
         writer.finalize(
@@ -210,15 +263,15 @@ def _class_counts(values: Any) -> str:
     return json.dumps(dict(sorted(Counter(str(value) for value in values.dropna()).items())))
 
 
-def write_labels_pmtiles(labels: Iterable[Path], zoom: int | None, target: Path) -> None:
-    """Merge EPSG:4326 GeoParquet or GeoJSON label files into one `labels` layer at `zoom` (None: tippecanoe picks)."""
+def write_labels_pmtiles(labels: Iterable[Path], zoom: int | None, target: Path, min_zoom: int | None = None) -> None:
+    """Merge EPSG:4326 label files into one `labels` layer from `min_zoom` to `zoom` (None: tippecanoe picks)."""
     import geopandas as gpd
     import pandas as pd
 
     frames = [gpd.read_parquet(path) if Path(path).suffix == ".parquet" else gpd.read_file(path) for path in labels]
     merged = gpd.GeoDataFrame(pd.concat(frames, ignore_index=True), crs="EPSG:4326")
     merged = merged[merged.geometry.notna() & ~merged.geometry.is_empty]
-    zooms = ["-zg"] if zoom is None else ["-z", str(zoom), "-Z", str(zoom)]
+    zooms = ["-zg"] if zoom is None else ["-z", str(zoom), "-Z", str(zoom if min_zoom is None else min(min_zoom, zoom))]
     with tempfile.TemporaryDirectory(prefix="fair-labels-") as tmp:
         source = Path(tmp) / "labels.fgb"
         merged.to_file(source, driver="FlatGeobuf")
@@ -235,6 +288,7 @@ def write_bundle(
     properties: list[str],
     out_dir: Path,
     imagery_quality: str = DEFAULT_IMAGERY_QUALITY,
+    min_zoom: int | None = None,
 ) -> dict[str, Path]:
     """Write `labels.parquet`, `tiles.parquet`, `labels.pmtiles`, and imagery PMTiles for each tile-grid input."""
     paths = {
@@ -258,6 +312,8 @@ def write_bundle(
         single = len(chips_by_input) == 1
         key = "imagery_pmtiles" if single else f"imagery_pmtiles_{name}"
         paths[key] = out_dir / (IMAGERY_PMTILES if single else f"imagery-{name}.pmtiles")
-        write_imagery_pmtiles({tile: chips[chip_id] for tile, chip_id in tiles.items()}, paths[key], imagery_quality)
-    write_labels_pmtiles([paths["labels_parquet"]], zoom, paths["labels_pmtiles"])
+        write_imagery_pmtiles(
+            {tile: chips[chip_id] for tile, chip_id in tiles.items()}, paths[key], imagery_quality, min_zoom
+        )
+    write_labels_pmtiles([paths["labels_parquet"]], zoom, paths["labels_pmtiles"], min_zoom)
     return paths

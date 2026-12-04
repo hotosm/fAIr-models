@@ -80,7 +80,9 @@ Catalog: fair-models
     from `fair.bundle.write_bundle` (needs `fair-py-ops[bundle]` and `tippecanoe`), it also has
     `labels_parquet`, `tiles_parquet` (one row per chip), `labels_pmtiles` and, for web-mercator
     tile chips, `imagery_pmtiles` (`imagery_pmtiles_<input>` per input). Each PMTiles asset is
-    also a `rel: pmtiles` [Web Map Link](https://github.com/stac-extensions/web-map-links).
+    also a `rel: pmtiles` [Web Map Link](https://github.com/stac-extensions/web-map-links). With
+    `write_bundle(..., min_zoom=...)`, the PMTiles also cover the zooms from it up to the chips' zoom, so maps show the
+    dataset when zoomed out.
 
 ## Tagging and Classification
 

@@ -48,9 +48,12 @@ property, or map the dataset's own classes with `class_map` (for example `{"dama
 tags say nothing about damage, so no class declares `fair:osm_tags`; a plain OSM building dataset needs a `class_map`
 and then trains every building as that class. No pre-event imagery and no damage severity levels are used.
 
-The CI sample in `sample/` covers the Dhunche preview area: OSM building footprints whose class comes from this
-model's own prediction on the preview imagery (or an OSM damage tag). It exercises training and prediction; it is
-not ground truth.
+The CI sample in `sample/` covers the preview area, Bidur (Trishuli) in Nuwakot, Nepal, on the Vantor post-flood
+composite of the 2026 Nepal floods. Its labels come from HOT's HDX dataset `hot_flood_npl_buildings_damage`: damaged
+buildings are the ones OSM mappers tagged as destroyed or damaged and HOT manually validated; undamaged ones are
+footprints HOT's AI layer scored as showing no visible damage, which nobody has checked by hand. Many destroyed
+buildings were swept away, so their footprints now cover mud or riverbed: the model then has to flag a location
+rather than a visible building.
 
 ## Fine-tuning
 

@@ -52,6 +52,8 @@
     "description": "Footprint-free building damage detection from a single post-event satellite RGB image (about 0.5 m ground sampling distance). A DINOv3 ConvNeXt-L encoder with LoRA adapters feeds a CenterNet-style point head: it predicts one point per building together with a detection score and the probability that the building is damaged (binary damage: undamaged or damaged). No building footprints and no pre-event image are needed. Trained on the xBD disaster events. Intended for direct inference on post-event imagery or for fine-tuning on small labelled sets: pyramid projections and heads on CPU, or LoRA adapters on the encoder (lora_rank) on a GPU. Fine-tuning labels are building polygons or points (a point trains as a 10 m square), each in class undamaged or damaged: name the class in a `class` property or map the dataset's classes with class_map. OSM building tags carry no damage, so no class declares fair:osm_tags. Inputs are georeferenced GeoTIFF chips or raw, non-georeferenced images such as drone frames: an images.json file next to the images gives each image's native ground sampling distance (gsd_m) and, optionally, a train/val split and the lon/lat of its four corners. Raw-image labels are polygons in pixel coordinates with an 'image' property; raw-image predictions carry 'image', 'px' and 'py', and their geometry is lon/lat when corners are given and null otherwise.",
     "mlm:name": "ffdamage-xbd",
     "mlm:architecture": "DINOv3 ConvNeXt-L + LoRA (rank 16) + CenterNet point head (stride 8) + damage head",
+    "mlm:total_parameters": 14050701,
+    "fair:flops": 1586810397056,
     "mlm:tasks": [
       "object-detection"
     ],
@@ -69,6 +71,7 @@
     "fair:memory_request": "4Gi",
     "fair:memory_limit": "8Gi",
     "fair:recommended_zoom": 18,
+    "gsd": 0.5,
     "keywords": [
       "building",
       "point",
@@ -527,19 +530,20 @@
     ],
     "fair:preview": {
       "center": [
-        85.2985,
-        28.1135
+        85.1475,
+        27.9225
       ],
       "zoom": {
         "recommended": 18
       },
       "imagery": {
-        "url": "https://titiler.hotosm.org/cog/tiles/WebMercatorQuad/{z}/{x}/{y}@1x?url=https%3A%2F%2Fproduction-raw-data-api.s3.amazonaws.com%2FISO3%2FNPL%2Fdisasters%2Fnepal-flood%2F2026-08-28%2Fvantor_post_composite_2026-09-01.tif",
+        "url": "https://titiler.hotosm.org/cog/tiles/WebMercatorQuad/{z}/{x}/{y}@1x?url=https%3A%2F%2Fproduction-raw-data-api.s3.amazonaws.com%2FISO3%2FNPL%2Fbuildings%2Fhot_flood_npl_buildings_damage_post.tif",
         "type": "tms",
-        "name": "Vantor post-flood"
+        "name": "Vantor post-flood composite, 27 Aug - 8 Sep 2026",
+        "attribution": "Vantor open data, via HOT (HDX hot_flood_npl_buildings_damage)"
       },
       "place": {
-        "name": "Dhunche, Rasuwa",
+        "name": "Bidur (Trishuli), Nuwakot",
         "country": "Nepal",
         "country_code": "NP"
       }

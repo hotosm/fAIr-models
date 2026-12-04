@@ -10,6 +10,7 @@ PARQUET_MEDIA_TYPE = "application/vnd.apache.parquet"
 PMTILES_MEDIA_TYPE = "application/vnd.pmtiles"
 RASTER_SCHEMA = "https://stac-extensions.github.io/raster/v1.1.0/schema.json"
 DATACUBE_SCHEMA = "https://stac-extensions.github.io/datacube/v2.3.0/schema.json"
+TILED_ASSETS_SCHEMA = "https://stac-extensions.github.io/tiled-assets/v1.0.0/schema.json"
 
 FAIR_BASE_MODEL_SCHEMA = "https://hotosm.github.io/fAIr-models/schemas/v1.0.0/base-model/schema.json"
 FAIR_LOCAL_MODEL_SCHEMA = "https://hotosm.github.io/fAIr-models/schemas/v1.1.0/local-model/schema.json"

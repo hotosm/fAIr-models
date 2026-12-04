@@ -34,7 +34,6 @@ REGISTRY_CONTAINER = "fair-try-registry"
 REGISTRY_IMAGE = "registry:2.8.3"
 NETWORK = "fair-net"
 WORKER_LOGS = "see `docker compose -p fair logs worker`"
-TOKEN_KEY = "___hot_fAIr_access_token"
 
 
 class StepError(Exception):
@@ -99,6 +98,11 @@ class FairStack:
         services: dict[str, dict] = {name: {"volumes": volumes} for name in ("api", "worker")}
         # The published frontend image disables sign-in on try-now; runtime config overrides it.
         services["frontend-assets"] = {"environment": {"VITE_DISABLE_AUTH_ON_TRY_FAIR": "false"}}
+        # Browsers resolve *.localhost to the host (RFC 6761), so presigned MinIO links load there.
+        if read_env(FAIR_DIR / ".env").get("AWS_ENDPOINT_URL") == "http://minio:9000":
+            services["minio"] = {"networks": {"default": {"aliases": ["minio.localhost"]}}}
+            for name in ("api", "worker"):
+                services[name]["environment"] = {"AWS_ENDPOINT_URL": "http://minio.localhost:9000"}
         override = FAIR_DIR / "compose.models.json"
         override.write_text(json.dumps({"services": services}))
         run(
@@ -559,9 +563,7 @@ def main() -> int:
     print(f"""
 Open {args.api}/try-fair, switch to Advanced mode and pick
   base model  {trial.base_model_id}
-  fine-tuned  {trial.local_model_title}
-Once per browser, sign in as the dev user from the devtools console on that page:
-  localStorage.setItem("{TOKEN_KEY}", "{trial.token}"); location.reload()""")
+  fine-tuned  {trial.local_model_title}""")
     return 0
 
 

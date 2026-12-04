@@ -14,11 +14,13 @@ from unittest.mock import MagicMock, patch
 
 import aiohttp
 import fsspec
+import mercantile
 import pystac
 import pytest
 
 from fair.utils.data import (
     chips_gsd,
+    chips_tile_grid,
     create_dataset_archive,
     is_remote,
     list_files,
@@ -235,6 +237,19 @@ class TestUploadItemAssets:
             == "https://bucket.s3.us-east-1.amazonaws.com/data/datasets/test-dataset/v1/download/archive.zip"
         )
 
+    @patch("fair.utils.data.UPath")
+    def test_rewrites_the_chips_href_template_with_its_asset(self, mock_upath_cls: MagicMock, tmp_path: Path) -> None:
+        item = self._make_item(tmp_path)
+        chips_template = f"{tmp_path / 'chips'}/OAM-{{TileCol}}-{{TileRow}}-{{TileMatrix}}.tif"
+        item.extra_fields["asset_templates"] = {"chips": {"href": chips_template}}
+
+        upload_item_assets(item, "s3://bucket/data", "datasets")
+
+        assert item.extra_fields["asset_templates"]["chips"]["href"] == (
+            f"{item.assets['chips'].href}/OAM-{{TileCol}}-{{TileRow}}-{{TileMatrix}}.tif"
+        )
+        assert item.assets["chips"].href.startswith("https://")
+
     def test_skips_remote_hrefs(self) -> None:
         item = pystac.Item(
             id="remote-item",
@@ -443,20 +458,32 @@ def test_dataset_archive_rejects_an_input_name_that_is_not_a_slug(tmp_path: Path
 
 
 @pytest.mark.parametrize(
-    ("chip", "gsd"),
-    [
-        (f"OAM-233651-{2**18}-19.tif", 0.299),
-        (f"OAM-233651-{2**18 - 112000}-19.tif", 0.146),
-        ("drone-frame-0042.jpg", None),
-        ("frame-5-5-1.tif", None),
-    ],
+    ("y", "chip_size", "gsd"),
+    [(2**18, 256, 0.299), (2**18, 1024, 0.075), (2**18 - 112000, 256, 0.146)],
 )
-def test_chips_gsd_reads_ground_resolution_from_the_first_chip_tile_name(tmp_path, chip, gsd) -> None:
+def test_chips_gsd_is_the_ground_resolution_at_the_tile_centre(y, chip_size, gsd) -> None:
+    assert chips_gsd(mercantile.Tile(233651, y, 19), chip_size) == gsd
+
+
+@pytest.mark.parametrize("chip", ["drone-frame-0042.jpg", "frame-5-5-1.tif"])
+def test_chips_tile_grid_is_unknown_when_the_first_chip_is_not_a_tile(tmp_path, chip) -> None:
     (tmp_path / chip).write_bytes(b"x")
     (tmp_path / "zz-later-chip.tif").write_bytes(b"x")
-    assert chips_gsd(str(tmp_path)) == gsd
+    assert chips_tile_grid(str(tmp_path)) is None
 
 
-def test_chips_gsd_refuses_a_folder_without_chips(tmp_path) -> None:
+def test_chips_tile_grid_refuses_a_folder_without_chips(tmp_path) -> None:
     with pytest.raises(ValueError, match="No chips found"):
-        chips_gsd(str(tmp_path))
+        chips_tile_grid(str(tmp_path))
+
+
+def test_chips_tile_grid_gives_the_first_tile_and_a_name_template(tmp_path) -> None:
+    (tmp_path / "OAM-5-6-20.tif").write_bytes(b"x")
+    (tmp_path / "OAM-7-8-20.tif").write_bytes(b"x")
+
+    grid = chips_tile_grid(str(tmp_path))
+
+    assert grid is not None
+    tile, template = grid
+    assert (tile.x, tile.y, tile.z) == (5, 6, 20)
+    assert template.format(TileCol=7, TileRow=8, TileMatrix=20) == "OAM-7-8-20.tif"

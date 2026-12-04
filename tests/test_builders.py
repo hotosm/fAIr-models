@@ -14,7 +14,7 @@ from fair.stac.builders import (
     build_dataset_item,
     build_local_model_item,
 )
-from fair.stac.constants import DATACUBE_SCHEMA
+from fair.stac.constants import DATACUBE_SCHEMA, TILED_ASSETS_SCHEMA
 from fair.stac.validators import validate_item
 
 _GEOM = {"type": "Polygon", "coordinates": [[[0, -90], [180, -90], [180, 90], [0, 90], [0, -90]]]}
@@ -202,6 +202,51 @@ class TestBuildDatasetItem:
             "Imagery for input pre": "https://tiles.example.com/pre/{z}/{x}/{y}",
         }
         assert validate_item(item) == []
+
+    def test_chips_grid_is_described_with_tiled_assets(self, geojson_path):
+        item = build_dataset_item(
+            label_type="vector",
+            label_tasks=["segmentation"],
+            label_classes=[{"name": "building", "classes": ["building"]}],
+            keywords=["building"],
+            chips_hrefs={"image": "s3://bucket/chips/"},
+            labels_href=geojson_path,
+            title="Tiled Dataset",
+            description="Chips on a web mercator grid.",
+            user_id="osm-user-42",
+            providers=_PROVIDERS,
+            chip_size=1024,
+            chips_zoom=20,
+            chip_name_template="OAM-{TileCol}-{TileRow}-{TileMatrix}.tif",
+        )
+
+        assert TILED_ASSETS_SCHEMA in item.stac_extensions
+        (matrix,) = item.properties["tiles:tile_matrix_set"]["tileMatrix"]
+        assert (matrix["identifier"], matrix["tileWidth"], matrix["matrixWidth"]) == ("20", 1024, 2**20)
+        assert matrix["scaleDenominator"] * 0.00028 == pytest.approx(0.0373, abs=1e-4)
+        href = item.extra_fields["asset_templates"]["chips-image"]["href"]
+        assert href.format(TileCol=5, TileRow=6, TileMatrix=20) == "s3://bucket/chips/OAM-5-6-20.tif"
+        assert validate_item(item) == []
+
+    def test_without_a_chip_size_the_grid_is_left_out(self, geojson_path):
+        item = build_dataset_item(
+            label_type="vector",
+            label_tasks=["segmentation"],
+            label_classes=[{"name": "building", "classes": ["building"]}],
+            keywords=["building"],
+            chips_hrefs={"image": "chips/"},
+            labels_href=geojson_path,
+            title="Untiled Dataset",
+            description="Chips of unknown size.",
+            user_id="osm-user-42",
+            providers=_PROVIDERS,
+            chips_zoom=20,
+            chip_name_template="OAM-{TileCol}-{TileRow}-{TileMatrix}.tif",
+        )
+
+        assert TILED_ASSETS_SCHEMA not in item.stac_extensions
+        assert "tiles:tile_matrix_set" not in item.properties
+        assert "asset_templates" not in item.extra_fields
 
     def test_slug_generated_when_item_id_none(self, geojson_path):
         item = build_dataset_item(

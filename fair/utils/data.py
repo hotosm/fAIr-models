@@ -18,7 +18,7 @@ import tempfile
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import IO, TYPE_CHECKING
+from typing import IO, TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
 import aiohttp
@@ -108,22 +108,32 @@ def count_chips(chips_href: str) -> int:
     return total
 
 
-def chips_gsd(chips_href: str) -> float | None:
-    """Ground metres per pixel from the first chip's x-y-z tile name, as a 256 px tile; None for other names."""
-    import mercantile
+def chips_tile_grid(chips_href: str) -> tuple[Any, str] | None:
+    """The first chip's x-y-z tile, and its file name with the tile as {TileCol}-{TileRow}-{TileMatrix}.
 
-    from fair.stac.splits import chip_tile
+    Chips are ordered by file name. Returns None when that name doesn't end in a tile, and raises
+    ValueError when `chips_href` holds no chips.
+    """
+    from fair.stac.splits import TILE_SUFFIX, chip_tile
 
     names = sorted(Path(chip).name for pattern in CHIP_PATTERNS for chip in list_files(chips_href, pattern))
     if not names:
         raise ValueError(f"No chips found under {chips_href}")
     try:
         tile = chip_tile(names[0])
-    except ValueError:  # the chip isn't named after a web tile, so its resolution is unknown
+    except ValueError:  # the chip isn't named after a web tile, so its grid is unknown
         return None
+    name = Path(names[0])
+    return tile, TILE_SUFFIX.sub("{TileCol}-{TileRow}-{TileMatrix}", name.stem) + name.suffix
+
+
+def chips_gsd(tile: Any, chip_size: int) -> float:
+    """Ground metres per pixel at the centre of `tile` for `chip_size`-pixel chips."""
+    import mercantile
+
     west, _, east, _ = mercantile.xy_bounds(tile)
     bounds = mercantile.bounds(tile)
-    return round((east - west) / 256 * math.cos(math.radians((bounds.north + bounds.south) / 2)), 3)
+    return round((east - west) / chip_size * math.cos(math.radians((bounds.north + bounds.south) / 2)), 3)
 
 
 def resolve_path(href: str, local_dir: Path | None = None) -> Path:
@@ -290,6 +300,8 @@ def upload_item_assets(
         if local.is_dir():
             mirror(local, remote_base)
             asset.href = s3_uri_to_http_url(remote_base)
+            if template := item.extra_fields.get("asset_templates", {}).get(key):
+                template["href"] = f"{asset.href}/{Path(template['href']).name}"
         elif local.is_file():
             remote_path = f"{remote_base}/{local.name}"
             mirror(local, remote_path)

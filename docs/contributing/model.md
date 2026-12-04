@@ -785,12 +785,29 @@ See `models/dinov3s_buildings/tests/` and
 Run the tests locally with `just example <your_model>`, which exercises the
 full register, finetune, promote and predict path against the local compose
 stack. CI re-runs `tests/test_steps.py` and `models/test_integration.py`
-inside the model's Docker image (see [CI Checks](#ci-checks)). To compare the base
-and fine-tuned models in a local fAIr try-now page, run `just try <model>`, or
-`just try <PR number>` after reading that PR's diff, since it runs the PR's code
-with access to the Docker socket. Add `--labels` and `--imagery` for a fine-tune
-worth comparing; on the sample alone it only shows the pipeline runs. `just try` is tested on Linux
-only.
+inside the model's Docker image (see [CI Checks](#ci-checks)).
+
+### Trying a model in fAIr
+
+`just try` puts the base and fine-tuned models in a local fAIr try-now page. It needs Docker, `git`,
+`uv` and `just`. It is tested on Linux only.
+
+| Command                | Purpose                                                                                        |
+| ---------------------- | ---------------------------------------------------------------------------------------------- |
+| `just try <model>`     | Try a model folder under `models/`                                                             |
+| `just try <PR number>` | Try the model a pull request changes. Its code gets the Docker socket, so read the diff first. |
+
+It starts fAIr with Docker Compose, builds and serves the model images, registers the base model,
+fine-tunes it on the sample and publishes the result. A run ends by printing the try-now URL and both model names.
+
+1. Open `http://localhost:8000/try-fair`. fAIr signs in automatically with its development token.
+2. Switch to Advanced mode and pick the base model.
+3. Move the map to an area and click Map, then repeat with the fine-tuned model.
+
+![fAIr try-now in Advanced mode with a model selected](images/try-advanced.jpg)
+
+A fine-tune on the sample only shows that the pipeline runs. To compare the two models, pass your own
+labels and imagery with the `--labels` and `--imagery` options. `just try --help` lists the other options.
 
 ## stac-item.json
 
@@ -838,8 +855,9 @@ paper/dataset/checkpoint, or a descriptive string when a canonical URL doesn't e
 Optionally, set [`gsd`](https://github.com/radiantearth/stac-spec/blob/master/commons/common-metadata.md#gsd)
 to the ground resolution, in metres per pixel, of the imagery the model trained on. If it varies, use
 the most common value. fAIr shows it as the model's resolution. A local model takes `gsd` from its
-training dataset, which fair-py-ops sets at registration from the `x-y-z` tile name of the dataset's
-first chip, assuming 256 px chips. If that name isn't a tile, the local model doesn't get a `gsd`.
+training dataset. fair-py-ops sets the dataset's `gsd` at registration from its chip size and the
+first chip's file name, which must end in an `x-y-z` web tile, such as `OAM-1234-5678-19.tif`.
+Without both, the dataset and its local models don't get a `gsd`.
 
 ### fair:metrics_spec
 

@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+from shapely.geometry import shape
 
 
 def test_split_dataset(
@@ -39,6 +40,12 @@ def test_split_dataset(
     assert train_cells.isdisjoint(val_cells)
     assert train_cells.isdisjoint(test_cells)
     assert val_cells.isdisjoint(test_cells)
+    areas = {split: shape(geometry) for split, geometry in info["split_areas"].items()}
+    assert sorted(areas) == ["test", "train", "val"]
+    assert all(area.bounds[0] >= -180 and area.bounds[2] <= 180 for area in areas.values())
+    assert areas["train"].intersection(areas["val"]).area == 0
+    assert areas["train"].intersection(areas["test"]).area == 0
+    assert areas["val"].intersection(areas["test"]).area == 0
 
 
 def test_train_model(

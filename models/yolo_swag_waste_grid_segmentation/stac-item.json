@@ -32,6 +32,8 @@
     "description": "A grid-based semantic-segmentation model that classifies square UAV-imagery grid cells as background or waste. The classifier is pretrained on 60 globally distributed OpenAerialMap scenes.",
     "mlm:name": "yolo-swag-waste-grid-segmentation",
     "mlm:architecture": "yolo26xcls",
+    "mlm:total_parameters": 28334979,
+    "fair:flops": 4427340804,
     "mlm:tasks": ["semantic-segmentation"],
     "mlm:framework": "PyTorch",
     "mlm:framework_version": "2.10.0",
@@ -40,6 +42,7 @@
     "mlm:accelerator": "amd64",
     "mlm:accelerator_count": 1,
     "fair:recommended_zoom": 22,
+    "gsd": 0.037,
     "fair:min_zoom": 20,
     "fair:max_zoom": 22,
     "fair:pinned": true,
@@ -191,7 +194,7 @@
       {
         "key": "epochs",
         "type": "int",
-        "default": 5,
+        "default": 20,
         "min": 1,
         "max": 500,
         "description": "Number of training epochs"

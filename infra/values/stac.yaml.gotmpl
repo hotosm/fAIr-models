@@ -43,10 +43,6 @@ stac:
       STAC_FASTAPI_TITLE: "fAIr STAC Catalog"
       STAC_FASTAPI_DESCRIPTION: "fAIr model metadata catalog."
       ENABLE_TRANSACTIONS_EXTENSIONS: "true"
-{{- with .Values.infraNodeSelector }}
-  nodeSelector:
-{{ toYaml . | indent 4 }}
-{{- end }}
 
 browser: { enabled: false }
 docServer: { enabled: false }

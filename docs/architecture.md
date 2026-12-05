@@ -4,7 +4,7 @@ icon: lucide/blocks
 
 # Architecture
 
-<img width="4488" height="2904" alt="IMG_0027" src="https://github.com/user-attachments/assets/d4d60045-df45-41f2-ac87-edf7dfa1461f" />
+<img width="4488" height="2904" alt="fAIr-models architecture diagram" src="https://github.com/user-attachments/assets/d4d60045-df45-41f2-ac87-edf7dfa1461f" />
 
 ## STAC Catalog Structure
 
@@ -20,7 +20,6 @@ Catalog: fair-models
 |     |
 |     +-- Item: dinov3s-buildings (v1)                    category: semantic-segmentation
 |     +-- Item: yolo_swag_waste_grid_segmentation (v1)    category: semantic-segmentation
-|     +-- Item: sklearn-rgb-segmentation (v1)             category: semantic-segmentation
 |
 +-- Collection: local-models
 |     Finetuned models produced by ZenML pipelines.
@@ -40,7 +39,7 @@ Catalog: fair-models
 ??? note "What STAC Items Contain"
 
     Standard STAC/MLM fields are used wherever possible. A small set of
-    `fair:*` fields fills gaps where MLM has no equivalent:
+    `fair:*` fields fills gaps where MLM doesn't define an equivalent:
     `fair:metrics_spec` (evaluation metrics vocabulary),
     `fair:split_spec` (train/val split strategy), and
     `fair:hyperparameters_spec` (hyperparameter types, ranges, descriptions).
@@ -48,7 +47,7 @@ Catalog: fair-models
     ### Base model item
 
     See [`models/dinov3s_buildings/stac-item.json`](https://github.com/hotosm/fAIr-models/tree/develop/models/dinov3s_buildings/stac-item.json) for a complete example.
-    The base models (`dinov3s_buildings`, `yolo_swag_waste_grid_segmentation`, `sklearn_rgb_segmentation`) follow this structure.
+    Every base model under `models/` follows this structure.
 
     Key properties: `mlm:name`, `mlm:architecture`, `mlm:tasks`, `mlm:framework`,
     `mlm:input` (with `pre_processing_function`), `mlm:output` (with `post_processing_function`
@@ -69,14 +68,14 @@ Catalog: fair-models
 
     - `derived_from` link pointing to the base model item
     - `derived_from` link pointing to the dataset item used for training
-    - `checkpoint` asset (torch weights) + `model` asset (ONNX) pointing to S3 finetuned artifacts
+    - `checkpoint` asset (torch weights) and `model` asset (ONNX) pointing to S3 finetuned artifacts
     - Runtime assets reference the same Docker image as parent base model
     - Version Extension: `version`, `deprecated`, `predecessor-version` / `successor-version` links
     - `mlm:hyperparameters` reflects the actual training params used
 
     ### Dataset item
 
-    Label + file extensions. Properties: `label:type`, `label:tasks`, `label:classes`, `keywords`.
+    Label and file extensions. Properties: `label:type`, `label:tasks`, `label:classes`, `keywords`.
     Assets: `chips-<input>` (image directory per input), `labels` (GeoJSON). With `bundle_hrefs`
     from `fair.bundle.write_bundle` (needs `fair-py-ops[bundle]` and `tippecanoe`), it also has
     `labels_parquet`, `tiles_parquet` (one row per chip), `labels_pmtiles` and, for web-mercator
@@ -155,7 +154,7 @@ flowchart TD
 | Promote to production | Create item, deprecate previous |
 | Archive version       | Set `deprecated: true` on item  |
 | Delete version        | Remove item from collection     |
-| Delete model          | Remove all items + clean up     |
+| Delete model          | Remove all items and clean up   |
 
 ### 4. Inference
 
@@ -166,31 +165,31 @@ information to run inference: model weights, inference runtime, input/output spe
 
 | Concept          | Example                                  | ZenML                       | STAC                                         |
 | ---------------- | ---------------------------------------- | --------------------------- | -------------------------------------------- |
-| Base model       | `dinov3s-buildings`                      | Not in ZenML MCP            | Item in `base-models`                        |
+| Base model       | `dinov3s-buildings`                      | Not registered in ZenML     | Item in `base-models`                        |
 | Finetuned model  | `dinov3s-buildings-finetuned-banepa`     | ZenML Model (many versions) | Item(s) in `local-models`                    |
 | Specific version | `dinov3s-buildings-finetuned-banepa` v2  | ZenML Model Version 2       | Item `dinov3s-buildings-finetuned-banepa-v2` |
-| Dataset          | `buildings-banepa-semantic-segmentation` | Not in ZenML MCP            | Item in `datasets`                           |
+| Dataset          | `buildings-banepa-semantic-segmentation` | Not registered in ZenML     | Item in `datasets`                           |
 
 ## Infrastructure
 
-| Component              | Local               | Production                |
-| ---------------------- | ------------------- | ------------------------- |
-| **STAC Catalog**       | pystac JSON catalog | stac-fastapi + pgstac     |
-| **ZenML**              | SQLite              | ZenML Server (PostgreSQL) |
-| **Orchestrator**       | `local_docker`      | Kubernetes                |
-| **Artifact Store**     | local filesystem    | S3                        |
-| **Experiment Tracker** | MLflow              | MLflow                    |
-| **Container Registry** | local Docker        | ghcr.io                   |
+| Component              | Compose stack             |
+| ---------------------- | ------------------------- |
+| **STAC Catalog**       | stac-fastapi and pgstac   |
+| **ZenML**              | ZenML Server (PostgreSQL) |
+| **Orchestrator**       | `local_docker`            |
+| **Artifact Store**     | MinIO (S3)                |
+| **Experiment Tracker** | MLflow                    |
+| **Container Registry** | local Docker images       |
 
 ??? abstract "Architecture Decisions"
 
-    1. **STAC replaces ZenML Model Registry** : STAC is a downstream publish target via `StacCatalogManager`, not a ZenML stack component.
-    2. **STAC item = self-sufficient source of truth** : contains everything needed to run training or inference.
-    3. **Finetuned models share parent pipeline code** : only weights differ between base and local models.
-    4. **Standards first, `fair:*` only when needed** : prefer `mlm:tasks`, `keywords`, `classification:classes` and other MLM/STAC fields; use `fair:*` only where MLM has no equivalent (metrics vocabulary, split strategy, hyperparameter spec).
-    5. **YAML-based training & inference** : every run is driven by a generated config logged as a ZenML artifact.
-    6. **MLM Processing Expression for dispatch** : `pre_processing_function` / `post_processing_function` use Python entrypoints.
-    7. **Pipeline contract** : every model must export `training_pipeline` and `inference_pipeline` as `@pipeline`-decorated functions.
+    1. STAC is the model registry. `FairClient` publishes items to it through a `StacBackend`, outside the ZenML stack.
+    2. A STAC item is a self-sufficient source of truth. It contains everything needed to run training or inference.
+    3. Finetuned models share their parent's pipeline code. Only the weights differ between base and local models.
+    4. Standard fields come first. Items use `mlm:tasks`, `keywords`, `classification:classes` and other MLM/STAC fields, and use `fair:*` only where MLM doesn't define an equivalent (metrics vocabulary, split strategy, hyperparameter spec).
+    5. Training and inference are configured in YAML. Every run is driven by a generated config logged as a ZenML artifact.
+    6. Dispatch uses MLM Processing Expressions. `pre_processing_function` / `post_processing_function` point to Python entrypoints.
+    7. Every model must export `training_pipeline` and `inference_pipeline` as `@pipeline`-decorated functions.
 
 ## References
 

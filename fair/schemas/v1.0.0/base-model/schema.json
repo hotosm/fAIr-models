@@ -435,7 +435,12 @@
         "fair:cpu_request": { "$ref": "#/definitions/cpu_quantity" },
         "fair:cpu_limit": { "$ref": "#/definitions/cpu_quantity" },
         "fair:memory_request": { "$ref": "#/definitions/memory_quantity" },
-        "fair:memory_limit": { "$ref": "#/definitions/memory_quantity" }
+        "fair:memory_limit": { "$ref": "#/definitions/memory_quantity" },
+        "fair:flops": {
+          "description": "FLOPs (2 x MACs) of the first ONNX run predict makes on the model's sample, batch included. MLM v1.5.1 has no compute-cost field.",
+          "type": "integer",
+          "minimum": 1
+        }
       },
       "dependencies": {
         "fair:cpu_request": ["fair:cpu_limit"],

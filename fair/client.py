@@ -49,6 +49,8 @@ from fair.stac.validators import (
 )
 from fair.stac.versioning import archive_previous_version, delete_item_with_archives, find_previous_active_item
 from fair.utils.data import (
+    chips_gsd,
+    chips_tile_grid,
     count_chips,
     create_dataset_archive,
     http_url_to_s3_uri,
@@ -87,6 +89,11 @@ def _labels_dir_from_href(labels_href: str) -> str:
     if labels_href.lower().endswith(_LABEL_FILE_SUFFIXES):
         return str(UPath(labels_href).parent)
     return labels_href
+
+
+def _chip_size_of(properties: dict[str, Any]) -> int | None:
+    grid = properties.get("tiles:tile_matrix_set")
+    return grid["tileMatrix"][0]["tileWidth"] if grid else None
 
 
 class FairClientError(Exception):
@@ -374,6 +381,8 @@ class FairClient:
                 imagery_hrefs[name] = href
 
         chip_count = count_chips(next(iter(chips_hrefs.values())))
+        chip_size = _chip_size_of(props)
+        grid = chips_tile_grid(next(iter(chips_hrefs.values()))) if chip_count > 0 else None
         prev = find_previous_active_item(cat, DATASETS_COLLECTION, "title", title)
         version = str(int(prev.properties["version"]) + 1) if prev else "1"
         predecessor_href = cat.item_href(DATASETS_COLLECTION, prev.id) if prev else None
@@ -395,6 +404,10 @@ class FairClient:
             user_id=user_id,
             item_id=item.id,
             chip_count=chip_count if chip_count > 0 else None,
+            gsd=chips_gsd(grid[0], chip_size) if grid and chip_size else None,
+            chip_size=chip_size,
+            chips_zoom=grid[0].z if grid else None,
+            chip_name_template=grid[1] if grid else None,
             geometry=item.geometry,
             bbox=item.bbox,
             version=version,
@@ -430,6 +443,7 @@ class FairClient:
         labels_href = params.labels_href
 
         chip_count = count_chips(next(iter(params.chips_hrefs.values())))
+        grid = chips_tile_grid(next(iter(params.chips_hrefs.values()))) if chip_count > 0 else None
         prev = find_previous_active_item(cat, DATASETS_COLLECTION, "title", title)
         version = str(int(prev.properties["version"]) + 1) if prev else "1"
         predecessor_href = cat.item_href(DATASETS_COLLECTION, prev.id) if prev else None
@@ -443,6 +457,9 @@ class FairClient:
         fields.update(
             user_id=user_id,
             chip_count=chip_count if chip_count > 0 else None,
+            gsd=chips_gsd(grid[0], params.chip_size) if grid and params.chip_size else None,
+            chips_zoom=grid[0].z if grid else None,
+            chip_name_template=grid[1] if grid else None,
             version=version,
             predecessor_version_href=predecessor_href,
             download_href=str(archive_path),
@@ -794,6 +811,7 @@ class FairClient:
             )
 
         pipeline_module = self._pipeline_module_from_item(model_item)
+        external = not pipeline_module.startswith("models.")
         require_imagery_for_inputs(model_item, input_images)
         if params:
             validate_inference_params(params, model_item)
@@ -809,12 +827,14 @@ class FairClient:
             input_images = {**input_images, **uploaded}
 
         cfg_data = generate_inference_config(model_item, input_images, params, resources_item=resources_item)
+        if external:
+            cfg_data["parameters"]["entrypoint"] = model_item.assets["source-code"].extra_fields["mlm:entrypoint"]
         cfg_dir = Path(config_dir) if config_dir else self._config_dir
         cfg_dir.mkdir(parents=True, exist_ok=True)
         inf_cfg = cfg_dir / f"inference_{local_model_id[:8]}.yaml"
         inf_cfg.write_text(yaml.dump(cfg_data, sort_keys=False))
 
-        return importlib.import_module(pipeline_module), inf_cfg
+        return importlib.import_module("fair.zenml.steps" if external else pipeline_module), inf_cfg
 
     def submit_predict(
         self,

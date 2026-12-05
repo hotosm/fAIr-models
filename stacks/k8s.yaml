@@ -12,6 +12,12 @@ _pod_defaults: &pod_defaults
       value: minioadmin
     - name: AWS_SECRET_ACCESS_KEY
       value: minioadmin
+    - name: GITHUB_TOKEN
+      valueFrom:
+        secretKeyRef:
+          name: github-token
+          key: token
+          optional: true
 
 components:
   orchestrator:

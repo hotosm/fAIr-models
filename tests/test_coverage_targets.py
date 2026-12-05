@@ -366,6 +366,7 @@ def test_dataset_and_prediction_error_paths(monkeypatch: pytest.MonkeyPatch, tmp
     schema_error_item.save_object(dest_href=str(schema_error_path))
 
     monkeypatch.setattr(client_module, "count_chips", lambda href: 1)
+    monkeypatch.setattr(client_module, "chips_tile_grid", lambda href: None)
     monkeypatch.setattr(client_module, "find_previous_active_item", lambda *args, **kwargs: None)
     monkeypatch.setattr(client_module, "create_dataset_archive", lambda **kwargs: None)
     monkeypatch.setattr(client_module, "build_dataset_item", lambda **kwargs: _make_item("built-dataset"))
@@ -412,6 +413,7 @@ def test_dataset_param_and_finetune_validation_error_paths(
 
     monkeypatch.setattr(client, "_get_backend", lambda: SimpleNamespace())
     monkeypatch.setattr(client_module, "count_chips", lambda href: 0)
+    monkeypatch.setattr(client_module, "chips_tile_grid", lambda href: None)
     monkeypatch.setattr(client_module, "find_previous_active_item", lambda *args, **kwargs: None)
     monkeypatch.setattr(client_module, "create_dataset_archive", lambda **kwargs: None)
     monkeypatch.setattr(client_module, "validate_item", lambda item: ["broken-dataset"])

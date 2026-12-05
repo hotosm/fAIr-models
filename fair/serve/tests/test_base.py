@@ -82,6 +82,35 @@ def test_load_session_is_cached(monkeypatch: pytest.MonkeyPatch, tmp_path: Path)
     serve_base.load_session.cache_clear()
 
 
+@pytest.mark.parametrize(("env_threads", "expected"), [(None, 2), ("0", 2), ("3", 3)])
+def test_load_session_caps_threads_at_the_cgroup_quota_unless_the_env_sets_them(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, env_threads: str | None, expected: int
+) -> None:
+    from fair.serve import base as serve_base
+
+    serve_base.load_session.cache_clear()
+    threads: list[int] = []
+    if env_threads is None:
+        monkeypatch.delenv("FAIR_KNATIVE_ONNX_THREADS", raising=False)
+    else:
+        monkeypatch.setenv("FAIR_KNATIVE_ONNX_THREADS", env_threads)
+    monkeypatch.setattr(serve_base, "_cgroup_cpu_count", lambda: 2)
+    fake_model = tmp_path / "model.onnx"
+    fake_model.write_bytes(b"onnx")
+
+    import onnxruntime
+
+    monkeypatch.setattr(
+        onnxruntime,
+        "InferenceSession",
+        lambda path, sess_options, providers: threads.append(sess_options.intra_op_num_threads),
+    )
+
+    serve_base.load_session(str(fake_model))
+    serve_base.load_session.cache_clear()
+    assert threads == [expected]
+
+
 def test_health_and_predict_routes(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     from starlette.testclient import TestClient
 
@@ -597,3 +626,19 @@ def test_concurrent_requests_run_predictions_one_at_a_time(monkeypatch: pytest.M
 
     first, second = sorted(pipeline.intervals)
     assert first[1] <= second[0]
+
+
+@pytest.mark.parametrize(
+    ("cpu_max", "expected"),
+    [("200000 100000\n", 2), ("150000 100000\n", 1), ("50000 100000\n", 1), ("max 100000\n", None), (None, None)],
+    ids=["two-cpus", "fraction-rounds-down", "under-one-cpu", "no-quota", "no-cgroup-v2"],
+)
+def test_cgroup_cpu_count_reads_whole_cpus_from_the_cgroup_quota(
+    tmp_path: Path, cpu_max: str | None, expected: int | None
+):
+    from fair.serve.base import _cgroup_cpu_count
+
+    path = tmp_path / "cpu.max"
+    if cpu_max is not None:
+        path.write_text(cpu_max)
+    assert _cgroup_cpu_count(path) == expected

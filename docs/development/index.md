@@ -6,10 +6,10 @@ icon: lucide/wrench
 
 The default dev stack is Docker Compose. See [Getting Started](../getting-started.md):
 
-```bash
-just setup    # uv sync + docker compose up + zenml stack register
-just build    # build model images for the local_docker orchestrator
-just example  # run all pipelines
-```
+| Command        | Purpose                                                              |
+| -------------- | -------------------------------------------------------------------- |
+| `just setup`   | Sync dependencies, start Docker Compose and register the ZenML stack |
+| `just build`   | Build model images for the `local_docker` orchestrator               |
+| `just example` | Run the example pipeline of every trainable model                    |
 
-For production parity (kind cluster + helmfile, mirrors the EKS deployment), see [Kubernetes Dev Stack](k8s.md).
+To run pipelines on Kubernetes (kind cluster and helmfile), see [Kubernetes Dev Stack](k8s.md).

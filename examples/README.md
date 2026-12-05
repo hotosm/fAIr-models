@@ -15,14 +15,9 @@ just example                        # run all examples end-to-end
 Or one model at a time:
 
 ```bash
-just example sklearn_rgb_segmentation
 just example dinov3s_buildings
 just example yolo_swag_waste_grid_segmentation
 ```
-
-`sklearn_rgb_segmentation` is the fastest end-to-end run: it has no
-deep-learning stack and trains in seconds, so it is the quickest way to
-watch the whole flow locally.
 
 ## Overriding hyperparameters
 

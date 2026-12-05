@@ -32,6 +32,9 @@
     "description": "UNet with EfficientNet-B4 encoder for building instance segmentation from very high resolution RGB aerial imagery. Trained on 19 199 chips from hotosm/vhr-building-segmentation plus the Open Cities AI Challenge (tier 1). Outputs four channels: binary mask logit, normalised Euclidean distance transform (EDT), boundary logit, and centreness logit. Instance segmentation is performed via marker-controlled watershed seeded by h-maxima of the centreness channel at inference.",
     "mlm:name": "unet-effb4-buildings",
     "mlm:architecture": "UNet",
+    "mlm:total_parameters": 19357924,
+    "fair:flops": 9399420624,
+    "gsd": 0.3,
     "mlm:tasks": [
       "instance-segmentation"
     ],
@@ -211,7 +214,7 @@
       "default_ratio": 0.2,
       "seed": 42,
       "block_size": 4,
-      "description": "Spatial block split (block_size=4 on OAM tile coords): RandomGeoSampler for train, GridGeoSampler for val (non-overlapping tiles)"
+      "description": "Spatial block split on OAM x-y-z tile coords: chips grouped into (x // block_size, y // block_size) blocks, whole blocks assigned to val in seeded order until it holds about default_ratio of the chips. RandomGeoSampler draws training windows from train chips only, GridGeoSampler covers each val chip once."
     },
     "fair:hyperparameters_spec": [
       {

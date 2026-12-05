@@ -160,8 +160,25 @@ def test_split_dataset(generate_toy_dataset: dict[str, Path]) -> None:
     )
     assert info["strategy"] == "spatial_block"
     assert 0.0 < info["val_ratio"] < 1.0
-    assert info["train_count"] > 0
-    assert info["val_count"] > 0
+    train, val = set(info["train_chip_names"]), set(info["val_chip_names"])
+    assert train and val and not train & val
+    assert train | val == {p.name for p in generate_toy_dataset["chips"].glob("*.tif")}
+    assert (info["train_count"], info["val_count"]) == (len(train), len(val))
+
+
+def test_spatial_block_split_keeps_blocks_whole() -> None:
+    from models.unet_effb4_buildings.pipeline import _spatial_block_split
+
+    names = [f"OAM-{x}-{y}-19.tif" for x in range(386688, 386694) for y in range(220236, 220242)]
+    train, val = _spatial_block_split(names, val_ratio=0.2, seed=42, block_size=4)
+    assert sorted(train + val) == sorted(names) and not set(train) & set(val)
+
+    def block(name: str) -> tuple[int, int]:
+        x, y = name.split("-")[1:3]
+        return int(x) // 4, int(y) // 4
+
+    assert not {block(n) for n in train} & {block(n) for n in val}
+    assert 0 < len(val) <= len(names) * 0.2 * 1.5
 
 
 def _train_one_epoch(toy: dict[str, Path]):

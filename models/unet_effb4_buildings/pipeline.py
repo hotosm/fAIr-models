@@ -21,6 +21,7 @@ Fine-tuning: encoder frozen, decoder only; BCE+Dice on mask channel; spatial
 block split (block_size=4 on OAM tile coords).
 """
 
+import re
 import tempfile
 from pathlib import Path
 from typing import Annotated, Any
@@ -53,17 +54,61 @@ D4_TRANSFORMS = tuple((k, flip) for k in range(4) for flip in (False, True))
 # ---------------------------------------------------------------------------
 
 
-def _subset_chips_dir(chips_path: str, fraction: float) -> str:
-    if fraction >= 1.0:
-        return chips_path
+_TILE_NAME = re.compile(r"(\d+)-(\d+)-(\d+)\.tif$")
+
+
+def _chip_names(chips_path: str) -> list[str]:
     from fair.utils.data import resolve_directory
 
-    chips = sorted(resolve_directory(chips_path).rglob("OAM-*.tif"))
-    step = max(1, round(1 / fraction))
-    subset = Path(tempfile.mkdtemp(prefix="unet_effb4_chips_subset_"))
-    for chip in chips[::step]:
-        (subset / chip.name).symlink_to(chip)
-        sidecar = chip.with_name(chip.name + ".aux.xml")
+    return sorted(p.name for p in resolve_directory(chips_path, "OAM-*").rglob("OAM-*.tif"))
+
+
+def _spatial_block_split(
+    chip_names: list[str], val_ratio: float, seed: int, block_size: int
+) -> tuple[list[str], list[str]]:
+    """Assign whole (x // block_size, y // block_size) tile blocks to val until it holds about val_ratio of chips.
+
+    Blocks are taken in seeded random order and skipped when they would overshoot the target by more
+    than half. Chips whose names don't end in a tile x-y-z form one block each (a random chip split).
+    """
+    import random
+
+    blocks: dict[Any, list[str]] = {}
+    for name in sorted(chip_names):
+        match = _TILE_NAME.search(name)
+        key = (int(match[1]) // block_size, int(match[2]) // block_size) if match else name
+        blocks.setdefault(key, []).append(name)
+    if len(blocks) < 2:
+        raise ValueError(f"need chips in at least two {block_size}x{block_size} tile blocks to split, got one")
+
+    keys = sorted(blocks, key=str)
+    random.Random(seed).shuffle(keys)
+    target = max(1, round(len(chip_names) * val_ratio))
+    val: list[str] = []
+    for key in keys:
+        if len(val) >= target:
+            break
+        if len(val) + len(blocks[key]) <= target * 1.5:
+            val.extend(blocks[key])
+    if not val or len(val) == len(chip_names):
+        val = list(blocks[min(blocks, key=lambda k: len(blocks[k]))])
+    val_set = set(val)
+    return [n for n in sorted(chip_names) if n not in val_set], sorted(val)
+
+
+def _chips_subset_dir(chips_path: str, names: list[str]) -> str:
+    """Directory of symlinks to the named chips (and their .aux.xml sidecars) of `chips_path`."""
+    from fair.utils.data import resolve_directory
+
+    source = resolve_directory(chips_path, "OAM-*")
+    by_name = {p.name: p for p in source.rglob("OAM-*.tif")}
+    if missing := sorted(set(names) - by_name.keys()):
+        raise FileNotFoundError(f"{len(missing)} split chips not in {chips_path}, e.g. {missing[:3]}")
+    subset = Path(tempfile.mkdtemp(prefix="unet_effb4_chips_"))
+    for name in names:
+        chip = by_name[name]
+        (subset / name).symlink_to(chip)
+        sidecar = chip.with_name(name + ".aux.xml")
         if sidecar.exists():
             (subset / sidecar.name).symlink_to(sidecar)
     return str(subset)
@@ -334,15 +379,18 @@ def predict(session: Any, input_images: dict[str, str], params: dict[str, Any]) 
 
 def _build_dataset(
     chips_path: str,
+    chip_names: list[str],
     labels_path: str,
     chip_size: int,
     length: int,
     batch_size: int = 8,
     split: str = "train",
     seed: int = 42,
-    sample_fraction: float = 1.0,
 ) -> Any:
-    """Intersect OAM raster + GeoJSON vector GeoDatasets via torchgeo."""
+    """Intersect the split's OAM chips with the GeoJSON labels via torchgeo.
+
+    Only `chip_names` enter the raster index, so train windows never read val chips and vice versa.
+    """
     from pyproj import CRS
     from torch.utils.data import DataLoader
     from torchgeo.datasets import RasterDataset, VectorDataset, stack_samples
@@ -350,7 +398,7 @@ def _build_dataset(
 
     from fair.utils.data import resolve_directory
 
-    local_chips = _subset_chips_dir(str(resolve_directory(chips_path, "OAM-*")), sample_fraction)
+    local_chips = _chips_subset_dir(chips_path, chip_names)
     local_labels_dir = str(resolve_directory(labels_path, "*.geojson"))
 
     class _OAMDataset(RasterDataset):
@@ -430,23 +478,29 @@ def split_dataset(
     dataset_chips: dict[str, str],
     dataset_labels: str,
     hyperparameters: dict[str, Any],
-) -> Annotated[dict[str, Any], "split_info_artifact"]:
+) -> Annotated[dict[str, Any], "split_info"]:
     val_ratio = hyperparameters.get("val_ratio", 0.2)
     seed = hyperparameters.get("split_seed", 42)
     block_size = hyperparameters.get("block_size", 4)
-    samples_per_epoch = hyperparameters.get("samples_per_epoch", 500)
-    val_samples = max(int(samples_per_epoch * val_ratio), 10)
+    sample_fraction = hyperparameters.get("sample_fraction", 1.0)
+
+    chip_names = _chip_names(dataset_chips[IMAGE_INPUT])
+    if sample_fraction < 1.0:
+        chip_names = chip_names[:: max(1, round(1 / sample_fraction))]
+    train_chip_names, val_chip_names = _spatial_block_split(chip_names, val_ratio, seed, block_size)
 
     split_info = {
         "strategy": "spatial_block",
         "val_ratio": val_ratio,
         "seed": seed,
         "block_size": block_size,
-        "train_count": samples_per_epoch,
-        "val_count": val_samples,
+        "train_count": len(train_chip_names),
+        "val_count": len(val_chip_names),
+        "train_chip_names": train_chip_names,
+        "val_chip_names": val_chip_names,
         "description": (
-            f"Spatial block split (block_size={block_size} on OAM tile coords): "
-            "RandomGeoSampler for train, GridGeoSampler for val (non-overlapping tiles)"
+            f"Spatial block split: chips grouped into {block_size}x{block_size} OAM tile blocks, whole blocks "
+            "assigned to train or val. RandomGeoSampler over train chips, GridGeoSampler over val chips."
         ),
     }
     log_metadata(metadata={"fair/split": split_info})
@@ -471,7 +525,6 @@ def train_model(
     weight_decay = hyperparameters.get("weight_decay", 0.0001)
     chip_size = hyperparameters.get("chip_size", MODEL_INPUT_SIZE)
     samples_per_epoch = hyperparameters.get("samples_per_epoch", 500)
-    sample_fraction = hyperparameters.get("sample_fraction", 1.0)
     optimizer_name = hyperparameters.get("optimizer", "AdamW")
     max_grad_norm = hyperparameters.get("max_grad_norm", 1.0)
     scheduler_name = hyperparameters.get("scheduler", "cosine")
@@ -482,7 +535,9 @@ def train_model(
         import torch
 
         device = _get_device()
-        model = _build_model(num_output_channels=num_classes)
+        # num_classes counts the semantic classes (background, building); the head always
+        # has NUM_OUTPUT_CHANNELS channels (mask, distance, boundary, centreness).
+        model = _build_model()
 
         # Load pretrained weights from HF or a supplied URL
         if base_model_weights and base_model_weights.startswith("hf://"):
@@ -502,23 +557,23 @@ def train_model(
 
         train_loader = _build_dataset(
             dataset_chips[IMAGE_INPUT],
+            split_info["train_chip_names"],
             dataset_labels,
             chip_size,
             length=samples_per_epoch,
             batch_size=batch_size,
             split="train",
             seed=seed,
-            sample_fraction=sample_fraction,
         )
         val_loader = _build_dataset(
             dataset_chips[IMAGE_INPUT],
+            split_info["val_chip_names"],
             dataset_labels,
             chip_size,
             length=samples_per_epoch,
             batch_size=batch_size,
             split="val",
             seed=seed,
-            sample_fraction=sample_fraction,
         )
 
         optimizers = _get_optimizers()
@@ -585,7 +640,6 @@ def evaluate_model(
     import torch
 
     chip_size = hyperparameters.get("chip_size", MODEL_INPUT_SIZE)
-    sample_fraction = hyperparameters.get("sample_fraction", 1.0)
 
     device = _get_device()
     model = trained_model.to(device)
@@ -593,12 +647,12 @@ def evaluate_model(
 
     loader = _build_dataset(
         dataset_chips[IMAGE_INPUT],
+        split_info["val_chip_names"],
         dataset_labels,
         chip_size,
         length=0,
         split="val",
         seed=split_info["seed"],
-        sample_fraction=sample_fraction,
     )
 
     # Evaluate the binary mask channel (background vs building)

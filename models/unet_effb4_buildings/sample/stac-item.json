@@ -96,16 +96,16 @@
   ],
   "assets": {
     "chips-image": {
-      "href": "chips-image",
-      "type": "image/tiff; application=geotiff",
+      "href": "image.tif",
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized",
       "title": "Chips for input image",
       "roles": [
         "data"
       ]
     },
     "labels": {
-      "href": "labels/labels.geojson",
-      "type": "application/geo+json",
+      "href": "labels.parquet",
+      "type": "application/vnd.apache.parquet",
       "title": "Training labels",
       "roles": [
         "labels"

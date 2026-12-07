@@ -20,7 +20,7 @@ likely class, and the roof pixels of each class are vectorised into GeoJSON poly
 | ---------- | ------------------------------ | -------------------------------------------------- |
 | Input      | `[batch, 3, 256, 256]` float32 | RGB values divided by 255                          |
 | Output     | `[batch, 4, 256, 256]` float32 | One logit per class per pixel                      |
-| Prediction | GeoJSON                        | Roof polygons in EPSG:4326 with `class` and `label` |
+| Prediction | GeoJSON                        | Roof polygons in EPSG:4326 with `class` and `confidence` |
 
 The ImageNet mean and standard deviation are applied inside the ONNX graph.
 `confidence_threshold` (default 0) is the minimum probability of a pixel's most likely
@@ -128,8 +128,9 @@ the Ribáuè neighbourhood of Nacala.
 ## Usage
 
 Pick Roof Material in fAIr, draw an area over true-colour imagery at zoom 20 (or 19)
-and run a prediction: roofs come back as polygons with `class` 1, 2 or 3 and `label`
-`metal_sheet`, `thatch` or `other_roof`. Raise `confidence_threshold` to keep only the
+and run a prediction: roofs come back as polygons with `class` 1 (metal sheet), 2
+(thatch) or 3 (other roof) and `confidence`, the mean probability of that class over
+the polygon. Raise `confidence_threshold` to keep only the
 roofs the model is surest about. Batch predictions run the same code through
 `inference_pipeline`. To adapt the model to a new city, label some roofs there and
 finetune it.

@@ -181,11 +181,13 @@ def test_run_inference(roof_chips: Path, toy_model: Path) -> None:
     )
 
     stripe_deg = STEP_DEG / len(STRIPES)
-    for value, label in enumerate(["metal_sheet", "thatch", "other_roof"], start=1):
-        found = unary_union([shape(f["geometry"]) for f in result["features"] if f["properties"]["label"] == label])
+    for value in (1, 2, 3):
+        found = unary_union([shape(f["geometry"]) for f in result["features"] if f["properties"]["class"] == value])
         stripe = box(WEST + (value - 1) * stripe_deg, SOUTH, WEST + value * stripe_deg, NORTH)
-        assert {f["properties"]["class"] for f in result["features"] if f["properties"]["label"] == label} == {value}
         assert found.symmetric_difference(stripe).area < 0.01 * stripe.area
+    # Every toy roof pixel's winning class scores about 0.758 (see below), and so does each polygon's mean.
+    assert {sorted(f["properties"]) == ["class", "confidence"] for f in result["features"]} == {True}
+    assert {f["properties"]["confidence"] for f in result["features"]} == {0.758}
 
 
 # A toy roof pixel's class scores softmax(0, 1.51, -1.50, -1.50), so its winning probability is about 0.76.

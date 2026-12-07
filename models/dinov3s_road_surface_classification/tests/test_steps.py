@@ -8,9 +8,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from shapely.geometry import shape
 
 from fair.stac.inputs import IMAGE_INPUT
-from fair.stac.splits import split_areas
 from models.dinov3s_road_surface_classification.tests.conftest import ROAD_LABELS
 
 
@@ -33,9 +33,12 @@ def test_split_dataset(toy_chips: Path, toy_labels: Path, base_hyperparameters: 
     assert train.isdisjoint(val) and train.isdisjoint(test) and val.isdisjoint(test)
     assert split(n_clusters=4)["test_ids"] == info["test_ids"]
     # Promotion publishes the split areas and refuses overlapping ones.
-    areas = split_areas(info)
-    assert [f["properties"]["ml-aoi:split"] for f in areas["features"]] == ["train", "validate", "test"]
-    assert {f["geometry"]["type"] for f in areas["features"]} <= {"Polygon", "MultiPolygon"}
+    areas = {split: shape(geometry) for split, geometry in info["split_areas"].items()}
+    assert sorted(areas) == ["test", "train", "val"]
+    assert {area.geom_type for area in areas.values()} <= {"Polygon", "MultiPolygon"}
+    assert areas["train"].intersection(areas["val"]).area == 0
+    assert areas["train"].intersection(areas["test"]).area == 0
+    assert areas["val"].intersection(areas["test"]).area == 0
 
     # More clusters than ids: every id is a cluster of its own, test and val get 20% of them.
     single = split(n_clusters=100)

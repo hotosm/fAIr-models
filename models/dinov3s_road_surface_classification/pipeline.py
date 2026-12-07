@@ -549,7 +549,7 @@ def evaluate_model(
     hyperparameters: dict,
     split_info: dict,
     class_names: list | None = None,
-) -> dict:
+) -> Annotated[dict, "metrics"]:
 
     device = _device()
     model = trained_model.to(device)

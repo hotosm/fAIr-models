@@ -22,7 +22,7 @@ are out of scope.
 | ---------- | ------------------------------ | --------------------------------------------------------- |
 | Input      | `[batch, 3, 256, 256]` float32 | RGB values divided by 255                                 |
 | Output     | `[batch, 1, 256, 256]` float32 | One drain logit per pixel                                 |
-| Prediction | GeoJSON                        | Lines in EPSG:4326 with `class`, `label` and `score`      |
+| Prediction | GeoJSON                        | Lines in EPSG:4326 with `class` and `confidence`          |
 
 The ImageNet mean and standard deviation are applied inside the ONNX graph. A pixel is
 drain when the sigmoid of its logit is above `confidence_threshold` (default 0.3). The
@@ -30,7 +30,7 @@ mask then loses its pieces smaller than 1 m2 and its pixels within 2 m of the no
 edge of the image, is thinned to lines one pixel wide, and the lines are joined
 between ends and junctions and simplified to within 0.3 m. A line with a loose end
 that is shorter than `min_length_m` (default 2) is dropped. Each line carries `class`
-1, `label` `drain` and `score`, the mean drain probability along it.
+1 and `confidence`, the mean drain probability along it.
 
 ## Model
 
@@ -117,8 +117,8 @@ with the ground. In the first two rows of the picture below, the model's lines f
 the channels in the image while the mapped lines run beside them, 1 to 3 m away. A
 predicted line on the channel then fails the 1 m and often the 2 m test although a
 mapper would accept it. That is why the scores rise steadily with the tolerance, and
-why 4 m is reported as well. The model has no test set traced on the imagery yet, so
-how much of the gap is label offset and how much is model error is not measured.
+why 4 m is reported as well. Neither city has a test set traced on the imagery, so how
+much of the gap is label offset and how much is model error is not measured there.
 
 The scores also vary by place. Over the five drone images of Accra, F1 within 2 m
 runs from 0.14 to 0.61, and over the 17 images that reach the Dar es Salaam validation
@@ -126,6 +126,27 @@ blocks from 0.17 to 0.48. Dar es Salaam is scored against the lines as mapped; w
 the three shifted images' lines moved as in training, its F1 within 2 m is 0.423.
 Pixel IoU of the drain mask is 0.107 in Dar es Salaam and 0.127 in Accra, low because
 a thin feature half a metre off scores nothing per pixel.
+
+Kaduna, Nigeria, is the one test traced by hand on the imagery: every drain in a drone
+image of a planned estate (shamaki, May 2025, 1.2 cm, about 3.3 ha), traced by the
+model's author, who had seen the model's lines for this image beforehand. Of the 990 m
+traced, 762 m runs under slabs or paving beside the roads and 228 m, in eight lines,
+is open. Covered drains count as neither drain nor background, as in training.
+
+| Kaduna, traced on the image | Tolerance | Completeness | Correctness | F1    |
+| --------------------------- | --------- | ------------ | ----------- | ----- |
+| Open drains                 | 1 m       | 0.155        | 0.075       | 0.101 |
+| Open drains                 | 2 m       | 0.190        | 0.095       | 0.127 |
+| Open drains                 | 4 m       | 0.325        | 0.143       | 0.198 |
+
+The model does much worse here than in Accra. Its main error is the edge between the
+asphalt and the shoulder, which it draws on both sides of the roads, 3 to 4 m from the
+drains; it also draws the central reservation of the dual carriageway. Even with the
+covered drains counted as drains, 60% of its line length is more than 2 m from any
+drain (F1 within 2 m 0.310). The test is small, and an estate of mostly covered
+roadside drains is unlike the Dar es Salaam neighbourhoods the model learned from, but
+it shows that the model needs local labels before it is used on a new kind of street,
+which is what fine-tuning in fAIr is for.
 
 What each training step added was measured in the pilot on Accra, with an earlier
 score on the predicted mask (F1 of mapped length found within 1 m of the mask and of
@@ -141,14 +162,15 @@ the table above:
 Each row is one training run, so differences of about 0.02 are within what a rerun
 could change. An earlier run with the slide step scored 0.376.
 
-![Imagery, and the same with OpenStreetMap drains in yellow and predicted lines in cyan, for Dar es Salaam, Accra and Kaduna](https://huggingface.co/dexsholex/unet-drainage-channels/resolve/main/unet_drainage_channels_examples.jpg)
+![Imagery, and the same with drains in yellow and orange and predicted lines in cyan, for Dar es Salaam, Accra and Kaduna](https://huggingface.co/dexsholex/unet-drainage-channels/resolve/main/unet_drainage_channels_examples.jpg)
 
-Imagery (left) and the same with OpenStreetMap's open drains in yellow and the model's
-lines in cyan (right). Top: held-out blocks in Dar es Salaam; the black square is a
-tile that is not in the validation set. Middle: Accra, where the model finds the
-drains along the road and misses most of those between houses. Bottom: Kaduna,
-Nigeria, where there are no labels to score against and the lines were checked by eye
-only. Imagery: OMDTZ & HeiGIT gGmbH (top, CC BY 4.0), GFDRR
+Imagery (left) and the same with the model's lines in cyan (right). Top: held-out
+blocks in Dar es Salaam, with OpenStreetMap's open drains in yellow; the black square
+is a tile that is not in the validation set. Middle: Accra, with OpenStreetMap's open
+drains in yellow, where the model finds the drains along the road and misses most of
+those between houses. Bottom: Kaduna, Nigeria, with the drains traced on the image,
+open in yellow and covered in orange; many of the model's lines there follow the edge
+of the asphalt. Imagery: OMDTZ & HeiGIT gGmbH (top, CC BY 4.0), GFDRR
 Open Cities Africa (middle, CC BY-SA 4.0) and shamaki (bottom, CC BY 4.0), via
 OpenAerialMap. Drains: © OpenStreetMap contributors, ODbL.
 
@@ -171,8 +193,8 @@ Msimbazi River Delta image in Dar es Salaam.
 ## Usage
 
 Pick Drainage Channels in fAIr, draw an area over true-colour drone imagery at zoom 20
-and run a prediction: drains come back as lines with `class` 1, `label` `drain` and a
-`score` from 0 to 1. Raise `confidence_threshold` for fewer, surer lines, or
+and run a prediction: drains come back as lines with `class` 1 and a `confidence` from
+0 to 1. Raise `confidence_threshold` for fewer, surer lines, or
 `min_length_m` to drop short ones. Treat every line as a draft: check it against the
 imagery, join the pieces of one drain, and tag it `waterway=drain` or
 `waterway=ditch` before it goes to OpenStreetMap. Batch predictions run the same code
@@ -208,16 +230,19 @@ the base model.
 
 ## Limitations
 
-- The scores measure agreement with OpenStreetMap lines that are themselves 1 to 3 m
-  off the channels. There is no test set traced on the imagery yet.
+- The Dar es Salaam and Accra scores measure agreement with OpenStreetMap lines that
+  are themselves 1 to 3 m off the channels. The one test traced on the imagery is
+  small: a single estate in Kaduna, where the model does much worse (F1 within 2 m
+  0.127).
 - Within 2 m, the model finds about 40% of the mapped drain length, and 38% to 46% of
   what it draws is on a mapped drain. In the example images it misses narrow
   drains between houses, often hidden under roof edges, and wide channels covered
-  with slabs. It draws false lines along kerbs, central reservations, walls and the
-  edges of car parks. Some of its lines off the map may be real drains that are not
-  mapped; that was not checked.
-- Trained on one city and scored on one other. Results in Accra differ a lot between
-  neighbourhoods; finetune on local labels before relying on it elsewhere.
+  with slabs. It draws false lines along the edge of the asphalt, where the road meets
+  the shoulder or kerb, and along central reservations. Some of its lines off the map
+  may be real drains that are not mapped; that was not checked.
+- Trained on one city. Results differ a lot between neighbourhoods of Accra and are
+  poor in the Kaduna estate, where most drains are covered; finetune on local labels
+  before relying on it elsewhere.
 - Zoom 20 only. Chips must be 256 x 256 pixels.
 - Lines are traced chip by chip, so a drain that crosses several chips comes back as
   one line per chip, with small gaps or steps at the chip edges. A wide channel comes

@@ -60,6 +60,8 @@
     "mlm:pretrained": true,
     "mlm:pretrained_source": "ImageNet",
     "mlm:accelerator": "amd64",
+    "mlm:total_parameters": 24426871,
+    "fair:flops": 15654518784,
     "fair:recommended_zoom": 20,
     "fair:preview": {
       "center": [
@@ -398,7 +400,13 @@
             "title": "Open drain",
             "value": 1,
             "color_hint": "00b8d4",
-            "description": "Open drainage channels: drains and ditches"
+            "description": "Open drainage channels: drains and ditches",
+            "fair:osm_tags": {
+              "waterway": [
+                "drain",
+                "ditch"
+              ]
+            }
           }
         ],
         "post_processing_function": {
@@ -415,18 +423,17 @@
         "result": {
           "shape": [
             -1,
-            3
+            2
           ],
           "dim_order": [
             "batch",
             "variables"
           ],
-          "data_type": "other"
+          "data_type": "float32"
         },
         "variables": [
           "class",
-          "label",
-          "score"
+          "confidence"
         ],
         "classification:classes": [
           {
@@ -434,7 +441,13 @@
             "title": "Open drain",
             "value": 1,
             "color_hint": "00b8d4",
-            "description": "Open drainage channels: drains and ditches"
+            "description": "Open drainage channels: drains and ditches",
+            "fair:osm_tags": {
+              "waterway": [
+                "drain",
+                "ditch"
+              ]
+            }
           }
         ],
         "post_processing_function": {
@@ -470,17 +483,7 @@
         ],
         "data_type": "uint8"
       },
-      "label": {
-        "dimensions": [
-          "features"
-        ],
-        "type": "data",
-        "description": "Name of the predicted class.",
-        "values": [
-          "drain"
-        ]
-      },
-      "score": {
+      "confidence": {
         "dimensions": [
           "features"
         ],

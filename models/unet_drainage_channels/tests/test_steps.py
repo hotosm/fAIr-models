@@ -308,7 +308,7 @@ def test_run_inference_traces_the_drain_as_one_line(drain_chips: Path, toy_model
     assert len(result["features"]) == 1
     feature = result["features"][0]
     # The toy drain's logit is 8 * 224 / 255 - 4, a probability of about 0.954.
-    assert feature["properties"] == {"class": 1, "label": "drain", "score": 0.954}
+    assert feature["properties"] == {"class": 1, "confidence": 0.954}
     assert feature["geometry"]["type"] == "LineString"
     middle = drain_longitude()
     drain = LineString([(middle, SOUTH), (middle, NORTH)])

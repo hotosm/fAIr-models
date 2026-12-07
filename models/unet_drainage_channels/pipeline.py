@@ -208,8 +208,7 @@ def predict(session: Any, input_images: dict[str, str], params: dict[str, Any]) 
                     "type": "Feature",
                     "properties": {
                         "class": 1,
-                        "label": CLASS_NAMES[1],
-                        "score": round(float(probability[rows, cols].mean()), 3),
+                        "confidence": round(float(probability[rows, cols].mean()), 3),
                     },
                     "geometry": {
                         "type": "LineString",

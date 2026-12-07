@@ -191,22 +191,20 @@ def split_roads(roads: Any, id_column: str, val_ratio: float, test_ratio: float,
 
 
 def split_hulls(roads: Any, id_column: str, ids_by_split: dict, margin_m: float) -> dict:
-    import geopandas as gpd
     import shapely
     from shapely.geometry import mapping
 
-    metric = roads.to_crs(roads.estimate_utm_crs())
-    midpoints = metric.dissolve(by=id_column).geometry.interpolate(0.5, normalized=True)
-    hull = metric.union_all().convex_hull.buffer(margin_m)
-    cells = shapely.voronoi_polygons(shapely.MultiPoint(midpoints.values), extend_to=hull, ordered=True).geoms
-    cell_of = dict(zip(midpoints.index, cells, strict=True))
+    roads = roads.to_crs(roads.estimate_utm_crs())
+    midpoints = roads.dissolve(by=id_column).geometry.interpolate(0.5, normalized=True)
+    # The hull around all roads, cut into the part nearest to each midpoint.
+    hull = roads.union_all().convex_hull.buffer(margin_m)
+    cells = midpoints.voronoi_polygons(extend_to=hull).intersection(hull)
 
     taken, result = shapely.Polygon(), {}
     for split, ids in ids_by_split.items():
         if not ids:
             continue
-        area = shapely.union_all([cell_of[i] for i in ids]).intersection(hull)
-        area = gpd.GeoSeries([area], crs=metric.crs).to_crs("EPSG:4326").iloc[0]
+        area = cells[cells.intersects(midpoints[ids].union_all())].to_crs("EPSG:4326").union_all()
         # Reprojection can leave slivers along shared edges; earlier splits keep them.
         result[split] = mapping(area.difference(taken))
         taken = taken.union(area)

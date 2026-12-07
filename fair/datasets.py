@@ -262,6 +262,7 @@ def materialize_dataset(
                 api_url=osm_api_url,
                 filters=osm_filters(osm_tags, geometry_type),
                 geometry_types=[geometry_type],
+                use_st_within=False,
             )
         )
         features = osm_label_features(osm.get("features", []), osm_tags)

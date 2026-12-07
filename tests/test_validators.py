@@ -10,7 +10,7 @@ import pystac
 import pytest
 
 from fair.stac.builders import build_base_model_item, build_dataset_item
-from fair.stac.constants import FAIR_LOCAL_MODEL_SCHEMA
+from fair.stac.constants import FAIR_LOCAL_MODEL_SCHEMAS
 from fair.stac.validators import (
     batch_runtime,
     required_model_asset_keys,
@@ -181,10 +181,11 @@ def test_a_slug_input_name_is_accepted():
     assert not any("input name" in error for error in validate_item(model))
 
 
-def test_a_local_model_keeps_a_free_text_input_name():
+@pytest.mark.parametrize("schema", FAIR_LOCAL_MODEL_SCHEMAS, ids=["v1.0.0", "v1.1.0"])
+def test_a_local_model_keeps_a_free_text_input_name(schema: str):
     model = _model()
     model.properties["mlm:input"] = [{"name": "RGB chips"}]
-    model.stac_extensions = [*model.stac_extensions, FAIR_LOCAL_MODEL_SCHEMA]
+    model.stac_extensions = [*model.stac_extensions, schema]
     assert not any("input name" in error for error in validate_item(model))
 
 
@@ -1030,11 +1031,13 @@ def test_osm_tags_map_each_key_to_a_list_of_values(tags, valid):
     assert any("fair:osm_tags must map" in e for e in errors) is not valid
 
 
-_SKLEARN_STAC_ITEM = Path(__file__).parents[1] / "models" / "sklearn_rgb_segmentation" / "stac-item.json"
+_BASE_MODEL_ITEM = Path(__file__).parents[1] / "models" / "dinov3s_buildings" / "stac-item.json"
 
 
 def _model_declaring(resources: dict[str, str]) -> pystac.Item:
-    model = pystac.Item.from_file(str(_SKLEARN_STAC_ITEM))
+    model = pystac.Item.from_file(str(_BASE_MODEL_ITEM))
+    for key in ("fair:cpu_request", "fair:cpu_limit", "fair:memory_request", "fair:memory_limit"):
+        model.properties.pop(key, None)
     model.properties.update(resources)
     return model
 
@@ -1088,3 +1091,14 @@ def test_a_paired_resource_needs_its_pair(resources, missing):
 )
 def test_a_limit_below_its_request_is_rejected(resources):
     assert any("below" in error for error in validate_item(_model_declaring(resources)))
+
+
+def test_both_local_model_schema_versions_are_bundled_under_their_own_url():
+    from fair.schemas import load_fair_schemas
+
+    schemas = load_fair_schemas()
+    assert [schemas[url]["$id"] for url in FAIR_LOCAL_MODEL_SCHEMAS] == list(FAIR_LOCAL_MODEL_SCHEMAS)
+    assert (
+        "splits" not in schemas[FAIR_LOCAL_MODEL_SCHEMAS[0]]["oneOf"][0]["allOf"][1]["properties"]["assets"]["required"]
+    )
+    assert "splits" in schemas[FAIR_LOCAL_MODEL_SCHEMAS[1]]["oneOf"][0]["allOf"][1]["properties"]["assets"]["required"]

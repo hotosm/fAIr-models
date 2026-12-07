@@ -32,6 +32,8 @@
     "description": "DeepForest RetinaNet (ResNet-50 + FPN) detector for individual tree crowns in RGB aerial imagery, one box polygon per crown. The weights are the Weecology NEON checkpoint (airborne RGB at about 10 cm per pixel) fine-tuned on 34,005 OpenAerialMap chips of Freetown (zoom 20, about 15 cm per pixel) with OSM tree points turned into boxes (NEON_OAM). On the held-out Freetown test split it reaches box F1 0.46 at IoU 0.4 (precision 0.40, recall 0.55, confidence 0.10); the NEON domain is partly forgotten (F1 0.41 on a NEON image against 0.69 for the original checkpoint), so the model is tuned for imagery like Freetown's. Inference scales each chip to the model's resolution from the zoom and row in its OAM file name, then runs one ONNX pass (normalisation, anchors and box decoding are inside the graph); confidence filtering, NMS and georeferencing run in the pinned td-hot library.",
     "mlm:name": "deepforest-tree",
     "mlm:architecture": "RetinaNet ResNet-50 FPN",
+    "mlm:total_parameters": 32174509,
+    "fair:flops": 233656732964,
     "mlm:tasks": ["object-detection"],
     "mlm:framework": "PyTorch",
     "mlm:framework_version": "2.14.1",
@@ -40,6 +42,7 @@
     "mlm:accelerator": "amd64",
     "mlm:accelerator_count": 1,
     "fair:recommended_zoom": 20,
+    "gsd": 0.15,
     "fair:preview": {
       "center": [-13.24755, 8.44965],
       "zoom": { "recommended": 20, "min": 19, "max": 22 },

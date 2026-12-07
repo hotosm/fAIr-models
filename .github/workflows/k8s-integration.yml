@@ -49,7 +49,7 @@ jobs:
           docker tag ghcr.io/hotosm/fair-models/fair-dev-cli:latest fair-dev-cli:latest
 
       - name: Install dependencies
-        run: uv sync --extra k8s --extra serve
+        run: uv sync --extra k8s --extra serve --extra bundle
 
       - name: Deploy stack
         working-directory: infra

@@ -218,6 +218,10 @@ def dataset_build(
     out.mkdir(parents=True, exist_ok=True)
     draft = out / ("stac-item.json" if from_preview is not None else f"dataset-{item.id}.json")
     draft.write_text(_dump_item(item))
+    if from_preview is not None:
+        from fair.sample import pack_sample
+
+        pack_sample(draft)
     typer.echo(f"wrote draft {draft}")
     typer.echo(f"edit title/description/keywords, then: fair dataset register {draft}")
 

@@ -12,7 +12,7 @@ import pystac
 
 from fair.params import inference_params
 from fair.schemas import register_fair_schemas
-from fair.stac.constants import BATCH_INFERENCE_ASSET, FAIR_LOCAL_MODEL_SCHEMA, TRAINING_ASSET
+from fair.stac.constants import BATCH_INFERENCE_ASSET, FAIR_LOCAL_MODEL_SCHEMAS, TRAINING_ASSET
 from fair.stac.inputs import (
     INPUT_CHIPS_ASSET_PREFIX,
     INPUT_NAME_PATTERN,
@@ -89,7 +89,7 @@ def _validate_osm_tags(item: pystac.Item) -> list[str]:
 def _validate_input_names(item: pystac.Item) -> list[str]:
     """Names of `mlm:input` entries and `chips-<name>` assets become asset keys and paths. A local model
     carries its base model's input names unchecked."""
-    if FAIR_LOCAL_MODEL_SCHEMA in item.stac_extensions:
+    if set(FAIR_LOCAL_MODEL_SCHEMAS) & set(item.stac_extensions):
         return []
     asset_names = [
         key.removeprefix(INPUT_CHIPS_ASSET_PREFIX) for key in item.assets if key.startswith(INPUT_CHIPS_ASSET_PREFIX)
@@ -117,7 +117,7 @@ def _variable_names(output: dict) -> list[str]:
 def _validate_prediction_confidence(item: pystac.Item) -> list[str]:
     output = prediction_output(item.properties)
     # A local model carries its base model's outputs, which may predate this rule.
-    if output is None or FAIR_LOCAL_MODEL_SCHEMA in item.stac_extensions:
+    if output is None or set(FAIR_LOCAL_MODEL_SCHEMAS) & set(item.stac_extensions):
         return []
     if "confidence" not in _variable_names(output):
         return [f"mlm:output '{output['name']}' must declare a 'confidence' variable"]

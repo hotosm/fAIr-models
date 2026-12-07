@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from typing import Any, ClassVar
 
 import httpx
+import mercantile
 import pystac
 import pytest
 from kubernetes.client.exceptions import ApiException
@@ -370,6 +371,7 @@ def test_setup_register_base_model_and_register_dataset_paths(monkeypatch, tmp_p
 
     monkeypatch.setattr(client_module.pystac.Item, "from_file", lambda _: source_item)
     monkeypatch.setattr(client_module, "count_chips", lambda _: 4)
+    monkeypatch.setattr(client_module, "chips_tile_grid", lambda href: None)
     monkeypatch.setattr(client_module, "create_dataset_archive", lambda **kwargs: None)
     monkeypatch.setattr(client_module, "find_previous_active_item", lambda *args, **kwargs: previous_dataset)
     monkeypatch.setattr(client_module, "build_dataset_item", lambda **kwargs: published_dataset)
@@ -966,6 +968,9 @@ def test_ensure_knative_service_verifies_when_timeout_set(monkeypatch: pytest.Mo
     assert patches == [{"spec": {"traffic": [{"revisionName": "dinov3s-buildings-00002", "percent": 100}]}}]
 
 
+_CHIPS_GRID = (mercantile.Tile(233651, 2**18, 19), "OAM-{TileCol}-{TileRow}-{TileMatrix}.tif")
+
+
 def _register_from_item(monkeypatch, tmp_path, source_item: pystac.Item) -> tuple[pystac.Item, dict[str, Any]]:
     monkeypatch.chdir(tmp_path)
     source_item.properties["providers"] = [{"name": "provider", "roles": ["producer"]}]
@@ -977,6 +982,7 @@ def _register_from_item(monkeypatch, tmp_path, source_item: pystac.Item) -> tupl
     monkeypatch.setattr(client, "_upload_assets_if_remote", lambda *args, **kwargs: None)
     monkeypatch.setattr(client_module.pystac.Item, "from_file", lambda _: source_item)
     monkeypatch.setattr(client_module, "count_chips", lambda _: 4)
+    monkeypatch.setattr(client_module, "chips_tile_grid", lambda href: _CHIPS_GRID if "chips-post" in href else None)
     monkeypatch.setattr(client_module, "find_previous_active_item", lambda *args, **kwargs: None)
     monkeypatch.setattr(client_module, "validate_item", lambda _: [])
     monkeypatch.setattr(client_module, "create_dataset_archive", lambda **kwargs: archived.append(kwargs))
@@ -1008,8 +1014,12 @@ def test_register_dataset_from_item_keeps_the_chips_and_imagery_of_each_input(mo
             )
         )
 
+    source_item.properties["tiles:tile_matrix_set"] = {"tileMatrix": [{"tileWidth": 256}]}
+
     published, archived = _register_from_item(monkeypatch, tmp_path, source_item)
 
+    assert published.properties["gsd"] == 0.299
+    assert published.properties["tiles:tile_matrix_set"]["tileMatrix"][0]["tileWidth"] == 256
     assert {key: published.assets[key].href for key in ("chips-post", "chips-pre")} == {
         "chips-post": str(tmp_path / "chips-post"),
         "chips-pre": str(tmp_path / "chips-pre"),
@@ -1056,6 +1066,7 @@ def test_register_dataset_from_params_archives_and_publishes_pre_event_chips(mon
     monkeypatch.setattr(client, "_get_backend", lambda: backend)
     monkeypatch.setattr(client, "_upload_assets_if_remote", lambda *args, **kwargs: None)
     monkeypatch.setattr(client_module, "count_chips", lambda _: 4)
+    monkeypatch.setattr(client_module, "chips_tile_grid", lambda href: None)
     monkeypatch.setattr(client_module, "find_previous_active_item", lambda *args, **kwargs: None)
     monkeypatch.setattr(client_module, "validate_item", lambda _: [])
     monkeypatch.setattr(client_module, "create_dataset_archive", lambda **kwargs: archived.append(kwargs))
@@ -1076,6 +1087,45 @@ def test_register_dataset_from_params_archives_and_publishes_pre_event_chips(mon
 
     assert archived[0]["chips_dirs"] == {"post": str(tmp_path / "chips-post"), "pre": str(tmp_path / "chips-pre")}
     assert backend.published[0][1].assets["chips-pre"].href.endswith("chips-pre")
+
+
+def test_register_dataset_from_params_describes_the_chip_grid_at_the_given_chip_size(monkeypatch, tmp_path) -> None:
+    monkeypatch.chdir(tmp_path)
+    chips = tmp_path / "chips"
+    chips.mkdir()
+    for x in (233651, 233652):
+        (chips / f"OAM-{x}-{2**18}-19.tif").write_bytes(b"x")
+    point = {"type": "Feature", "geometry": {"type": "Point", "coordinates": [85.5, 27.6]}, "properties": {}}
+    (tmp_path / "labels.geojson").write_text(json.dumps({"type": "FeatureCollection", "features": [point]}))
+    backend = DummyBackend()
+    client = FairClient(catalog_path="catalog.json")
+    monkeypatch.setattr(client, "_get_backend", lambda: backend)
+    monkeypatch.setattr(client, "_upload_assets_if_remote", lambda *args, **kwargs: None)
+    monkeypatch.setattr(client_module, "find_previous_active_item", lambda *args, **kwargs: None)
+    monkeypatch.setattr(client_module, "validate_item", lambda _: [])
+    monkeypatch.setattr(client_module, "create_dataset_archive", lambda **kwargs: None)
+
+    params = client_module.DatasetItemParams(
+        label_type="vector",
+        label_tasks=["segmentation"],
+        label_classes=[{"name": "building", "classes": ["building"]}],
+        keywords=["building"],
+        chips_hrefs={"image": str(chips)},
+        labels_href=str(tmp_path / "labels.geojson"),
+        title="Buildings",
+        description="demo",
+        user_id="tester",
+        providers=[{"name": "provider", "roles": ["producer"]}],
+        chip_size=512,
+    )
+    client._register_dataset_from_params(params, user_id="tester")
+
+    item = backend.published[0][1]
+    matrix = item.properties["tiles:tile_matrix_set"]["tileMatrix"][0]
+    assert (matrix["identifier"], matrix["tileWidth"], item.properties["gsd"]) == ("19", 512, 0.149)
+    assert item.extra_fields["asset_templates"]["chips-image"]["href"] == (
+        f"{chips}/OAM-{{TileCol}}-{{TileRow}}-{{TileMatrix}}.tif"
+    )
 
 
 def _client_with_catalog(monkeypatch, tmp_path, backend: DummyBackend) -> FairClient:

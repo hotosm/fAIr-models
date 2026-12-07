@@ -10,9 +10,11 @@ import argparse
 import json
 import os
 import sys
+import tempfile
 from pathlib import Path
 
 from fair.client import FairClient
+from fair.sample import unpack_sample
 from fair.stac.inputs import chips_hrefs_by_input
 from fair.stac.validators import is_trainable
 from fair.utils import install_s3_cleanup_handler
@@ -32,6 +34,7 @@ def run(model: str, overrides: dict[str, object]) -> None:
     sample_path = Path(f"models/{model}/sample/stac-item.json")
     if not sample_path.is_file():
         sys.exit(f"{model} has no sample dataset at {sample_path}; see docs/contributing/model.md")
+    sample_path = unpack_sample(sample_path, Path(tempfile.mkdtemp(prefix=f"{model}-sample-")))
     sample = json.loads(sample_path.read_text())
     sample_chips = {
         name: str(sample_path.parent / href)

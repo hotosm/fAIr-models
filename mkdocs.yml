@@ -53,6 +53,9 @@ theme:
     tag:
       default: lucide/hash
 
+extra_css:
+  - stylesheets/extra.css
+
 nav:
   - Home: index.md
   - Getting Started: getting-started.md

@@ -4,12 +4,13 @@ import importlib.resources
 import json
 from typing import Any
 
-from fair.stac.constants import FAIR_BASE_MODEL_SCHEMA, FAIR_DATASET_SCHEMA, FAIR_LOCAL_MODEL_SCHEMA
+from fair.stac.constants import FAIR_BASE_MODEL_SCHEMA, FAIR_DATASET_SCHEMA, FAIR_LOCAL_MODEL_SCHEMAS
 
 _SCHEMA_FILES: dict[str, str] = {
     FAIR_BASE_MODEL_SCHEMA: "v1.0.0/base-model/schema.json",
     FAIR_DATASET_SCHEMA: "v1.0.0/dataset/schema.json",
-    FAIR_LOCAL_MODEL_SCHEMA: "v1.0.0/local-model/schema.json",
+    FAIR_LOCAL_MODEL_SCHEMAS[0]: "v1.0.0/local-model/schema.json",
+    FAIR_LOCAL_MODEL_SCHEMAS[1]: "v1.1.0/local-model/schema.json",
 }
 
 _loaded: dict[str, dict[str, Any]] = {}

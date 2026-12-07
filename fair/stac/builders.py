@@ -18,6 +18,7 @@ from fair.stac.constants import (
     OCI_IMAGE_INDEX_TYPE,
     PARQUET_MEDIA_TYPE,
     PMTILES_MEDIA_TYPE,
+    TILED_ASSETS_SCHEMA,
     WEB_MAP_LINKS_SCHEMA,
 )
 from fair.stac.inputs import input_chips_asset, input_imagery_title
@@ -55,6 +56,7 @@ class DatasetItemParams:
     predecessor_version_href: str | None = None
     geometry_type: Literal["point", "line", "polygon"] | None = None
     bundle_hrefs: dict[str, str] | None = None
+    chip_size: int | None = None
 
 
 CheckpointArtifactType = Literal[
@@ -229,6 +231,43 @@ def add_bundle_links(item: pystac.Item) -> None:
         item.stac_extensions = [*item.stac_extensions, WEB_MAP_LINKS_SCHEMA]
 
 
+_WEB_MERCATOR_HALF_WIDTH_M = 20037508.342789244
+_OGC_STANDARD_PIXEL_M = 0.00028
+_CHIPS_TILE_MATRIX_SET = "fAIrChips"
+
+
+def _add_chips_tile_grid(
+    item: pystac.Item, chips_hrefs: dict[str, str], chip_size: int, zoom: int, name_template: str
+) -> None:
+    pixel_m = 2 * _WEB_MERCATOR_HALF_WIDTH_M / (2**zoom * chip_size)
+    item.properties["tiles:tile_matrix_set"] = {
+        "type": "TileMatrixSetType",
+        "identifier": _CHIPS_TILE_MATRIX_SET,
+        "supportedCRS": "http://www.opengis.net/def/crs/EPSG/0/3857",
+        "tileMatrix": [
+            {
+                "type": "TileMatrixType",
+                "identifier": str(zoom),
+                "scaleDenominator": pixel_m / _OGC_STANDARD_PIXEL_M,
+                "topLeftCorner": [-_WEB_MERCATOR_HALF_WIDTH_M, _WEB_MERCATOR_HALF_WIDTH_M],
+                "tileWidth": chip_size,
+                "tileHeight": chip_size,
+                "matrixWidth": 2**zoom,
+                "matrixHeight": 2**zoom,
+            }
+        ],
+    }
+    item.extra_fields["asset_templates"] = {
+        input_chips_asset(name): {
+            "href": f"{href.rstrip('/')}/{name_template}",
+            "roles": ["data"],
+            "title": f"Chip for input {name}",
+        }
+        for name, href in chips_hrefs.items()
+    }
+    item.stac_extensions.append(TILED_ASSETS_SCHEMA)
+
+
 def build_dataset_item(
     label_type: Literal["vector", "raster"],
     label_tasks: list[str],
@@ -258,6 +297,10 @@ def build_dataset_item(
     predecessor_version_href: str | None = None,
     geometry_type: Literal["point", "line", "polygon"] | None = None,
     bundle_hrefs: dict[str, str] | None = None,
+    gsd: float | None = None,
+    chip_size: int | None = None,
+    chips_zoom: int | None = None,
+    chip_name_template: str | None = None,
 ) -> pystac.Item:
     _validate_providers(providers)
     if not chips_hrefs:
@@ -294,6 +337,8 @@ def build_dataset_item(
     }
     if chip_count is not None:
         properties["fair:chip_count"] = chip_count
+    if gsd is not None:
+        properties["gsd"] = gsd
     if source_imagery is not None:
         properties["fair:source_imagery"] = source_imagery
     if geometry_type is not None:
@@ -315,8 +360,10 @@ def build_dataset_item(
         bbox=bbox,
         datetime=now,
         properties=properties,
-        stac_extensions=DATASET_EXTENSIONS,
+        stac_extensions=list(DATASET_EXTENSIONS),
     )
+    if chip_size is not None and chips_zoom is not None and chip_name_template is not None:
+        _add_chips_tile_grid(item, chips_hrefs, chip_size, chips_zoom, chip_name_template)
 
     for input_name, href in (imagery_hrefs or {}).items():
         item.add_link(pystac.Link(rel="source", target=href, title=input_imagery_title(input_name)))
@@ -585,6 +632,8 @@ def build_local_model_item(
     split_info: dict[str, Any] | None = None,
     training_metrics_href: str | None = None,
     source_imagery: str | None = None,
+    splits_href: str | None = None,
+    gsd: float | None = None,
 ) -> pystac.Item:
     _validate_providers(providers)
     geom = geometry if geometry is not None else base_model_item.geometry
@@ -635,9 +684,13 @@ def build_local_model_item(
         "fair:metrics_spec",
         "fair:hyperparameters_spec",
         "fair:category",
+        "mlm:total_parameters",
+        "fair:flops",
     ):
         if field in base_props:
             properties[field] = base_props[field]
+    if gsd is not None:
+        properties["gsd"] = gsd
     if "cube:variables" in base_props:
         properties["cube:variables"] = base_props["cube:variables"]
         properties["cube:dimensions"] = _dimensions_within_bbox(base_props["cube:dimensions"], bbox)
@@ -762,6 +815,17 @@ def build_local_model_item(
                 media_type="application/json",
                 roles=["metadata"],
                 title="Per-epoch training metrics",
+            ),
+        )
+
+    if splits_href:
+        item.add_asset(
+            "splits",
+            pystac.Asset(
+                href=splits_href,
+                media_type="application/geo+json",
+                roles=["metadata"],
+                title="Train, validation and test areas",
             ),
         )
 

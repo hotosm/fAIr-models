@@ -4,7 +4,7 @@ Building damage grading from pre-event and post-event RGB imagery. A frozen DINO
 
 ## Summary
 
-|          |                                                                                                                                             |
+| Field    | Value                                                                                                                                       |
 | -------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | Task     | Building damage classification per footprint                                                                                                |
 | Input    | Post-event RGB chips (`post` input, dataset asset `chips-post`) and pre-event RGB chips of the same tiles (`pre`, `chips-pre`)              |
@@ -35,7 +35,7 @@ A footprint with less than 90% of its pixels imaged in both pre and post is retu
 
 ## License
 
-The pipeline code is AGPL-3.0-only. The pretrained checkpoint, trained on xBD, is CC BY-NC-SA 4.0 per its model card. Its ONNX model contains Meta's DINOv3-ViT-L/16 SAT-493M encoder weights under the [DINOv3 License](https://github.com/facebookresearch/dinov3/blob/main/LICENSE.md). The STAC item declares `other` with a link to each license, and local models fine-tuned from it inherit both.
+The pipeline code is AGPL-3.0-only. The pretrained checkpoint, trained on xBD, is CC BY-NC-SA 4.0 per its model card. Its ONNX model contains Meta's DINOv3-ViT-L/16 SAT-493M encoder weights under the [DINOv3 License](https://github.com/facebookresearch/dinov3/blob/main/LICENSE.md). The STAC item declares `other` with links to the CC BY-NC-SA 4.0 and DINOv3 licenses, and local models fine-tuned from it inherit both links.
 
 ## Citation
 

@@ -564,7 +564,10 @@ def test_publish_promoted_model_covers_missing_onnx_and_local_store(
     onnx_art.id = "onnx-artifact"
     onnx_art.uri = str(onnx_dir)
     mv.id = "mv-2"
-    mv.get_artifact.side_effect = lambda name: {"trained_model_artifact": weights_art, "onnx_model": onnx_art}.get(name)
+    split_art = MagicMock()
+    split_art.load.return_value = {"train_chip_names": ["OAM-1-1-2.tif"], "val_chip_names": ["OAM-2-1-2.tif"]}
+    artifacts = {"trained_model_artifact": weights_art, "onnx_model": onnx_art, "split_info": split_art}
+    mv.get_artifact.side_effect = artifacts.get
     monkeypatch.setattr(
         "fair.zenml.promotion.validate_model_asset_urls",
         lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("should not run for local files")),
@@ -588,6 +591,7 @@ def test_publish_promoted_model_covers_missing_onnx_and_local_store(
         "fair.zenml.promotion._upload_model_artifacts",
         lambda **_kwargs: ("https://example.com/checkpoint.pt", "https://example.com/model.onnx"),
     )
+    monkeypatch.setattr("fair.zenml.promotion._upload_splits", lambda *_args: "https://example.com/splits.geojson")
     mv.id = "mv-3"
     with pytest.raises(RuntimeError, match="Asset URL validation failed"):
         publish_promoted_model(

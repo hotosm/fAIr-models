@@ -1,0 +1,3 @@
+.md-typeset table:not([class]) td:first-child code {
+  white-space: nowrap;
+}

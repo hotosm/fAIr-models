@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 
 from fair.stac.inputs import IMAGE_INPUT
+from fair.stac.splits import split_areas
 from models.dinov3s_road_surface_classification.tests.conftest import ROAD_LABELS
 
 
@@ -31,6 +32,10 @@ def test_split_dataset(toy_chips: Path, toy_labels: Path, base_hyperparameters: 
     train, val, test = (set(info[f"{name}_ids"]) for name in ("train", "val", "test"))
     assert train.isdisjoint(val) and train.isdisjoint(test) and val.isdisjoint(test)
     assert split(n_clusters=4)["test_ids"] == info["test_ids"]
+    # Promotion publishes the split areas and refuses overlapping ones.
+    areas = split_areas(info)
+    assert [f["properties"]["ml-aoi:split"] for f in areas["features"]] == ["train", "validate", "test"]
+    assert {f["geometry"]["type"] for f in areas["features"]} <= {"Polygon", "MultiPolygon"}
 
     # More clusters than ids: every id is a cluster of its own, test and val get 20% of them.
     single = split(n_clusters=100)

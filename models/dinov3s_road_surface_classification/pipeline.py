@@ -177,9 +177,9 @@ def split_roads(roads: Any, id_column: str, val_ratio: float, test_ratio: float,
     import numpy as np
 
     ways = roads.dissolve(by=id_column)
-    centroids = ways.to_crs(ways.estimate_utm_crs()).geometry.centroid
+    midpoints = ways.to_crs(ways.estimate_utm_crs()).geometry.interpolate(0.5, normalized=True)
     n_clusters = min(n_clusters, len(ways))
-    cluster_of_way = even_clusters(np.column_stack([centroids.x, centroids.y]), n_clusters)
+    cluster_of_way = even_clusters(np.column_stack([midpoints.x, midpoints.y]), n_clusters)
 
     order = np.random.default_rng(seed).permutation(n_clusters)
     n_test, n_val = max(1, round(test_ratio * n_clusters)), max(1, round(val_ratio * n_clusters))
@@ -188,6 +188,29 @@ def split_roads(roads: Any, id_column: str, val_ratio: float, test_ratio: float,
         for clusters in (order[:n_test], order[n_test : n_test + n_val], order[n_test + n_val :])
     )
     return train_ids, val_ids, test_ids, n_clusters
+
+
+def split_hulls(roads: Any, id_column: str, ids_by_split: dict, margin_m: float) -> dict:
+    import geopandas as gpd
+    import shapely
+    from shapely.geometry import mapping
+
+    metric = roads.to_crs(roads.estimate_utm_crs())
+    midpoints = metric.dissolve(by=id_column).geometry.interpolate(0.5, normalized=True)
+    hull = metric.union_all().convex_hull.buffer(margin_m)
+    cells = shapely.voronoi_polygons(shapely.MultiPoint(midpoints.values), extend_to=hull, ordered=True).geoms
+    cell_of = dict(zip(midpoints.index, cells, strict=True))
+
+    taken, result = shapely.Polygon(), {}
+    for split, ids in ids_by_split.items():
+        if not ids:
+            continue
+        area = shapely.union_all([cell_of[i] for i in ids]).intersection(hull)
+        area = gpd.GeoSeries([area], crs=metric.crs).to_crs("EPSG:4326").iloc[0]
+        # Reprojection can leave slivers along shared edges; earlier splits keep them.
+        result[split] = mapping(area.difference(taken))
+        taken = taken.union(area)
+    return result
 
 
 def _device() -> str:
@@ -410,7 +433,7 @@ def split_dataset(
     dataset_chips: dict[str, str],
     dataset_labels: str,
     hyperparameters: dict,
-) -> dict:
+) -> Annotated[dict, "split_info"]:
     id_column = hyperparameters.get("id_column", "osm_id")
     roads = load_labelled_roads(dataset_labels, id_column)
 
@@ -440,14 +463,21 @@ def split_dataset(
         "train_ids": train_ids,
         "val_ids": val_ids,
         "test_ids": test_ids,
+        "split_areas": split_hulls(
+            roads,
+            id_column,
+            {"train": train_ids, "val": val_ids, "test": test_ids},
+            PATCH_CONFIG_KWARGS["patch_size_m"],
+        ),
         "class_names": list(CLASS_NAMES),
         "description": (
             f"Roads grouped by {id_column} (all roads of one id stay together); the ids form {n_clusters} spatial "
-            f"clusters of equal size by their centroid (recursive bisection), and in seeded random order test gets "
-            f"{test_ratio:.0%} and val {val_ratio:.0%} of the clusters (at least one each), the rest is train."
+            f"clusters of equal size by the midpoint along their roads (recursive bisection), and in seeded random "
+            f"order test gets {test_ratio:.0%} and val {val_ratio:.0%} of the clusters (at least one each), the rest "
+            f"is train."
         ),
     }
-    log_metadata(metadata={"fair/split": split_info})
+    log_metadata(metadata={"fair/split": {k: v for k, v in split_info.items() if k != "split_areas"}})
     return split_info
 
 

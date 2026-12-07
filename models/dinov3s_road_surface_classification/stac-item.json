@@ -50,7 +50,7 @@
     "fair:source_imagery": "https://tiles.openaerialmap.org/690585b76415e43597ffd7ea/0/690585b76415e43597ffd7eb/{z}/{x}/{y}",
     "fair:preview": {
       "center": [-13.23723, 8.47532],
-      "zoom": { "recommended": 20, "min": 14, "max": 22 },
+      "zoom": { "recommended": 21, "min": 18, "max": 22 },
       "imagery": {
         "url": "https://tiles.openaerialmap.org/690585b76415e43597ffd7ea/0/690585b76415e43597ffd7eb/{z}/{x}/{y}",
         "type": "tms",
@@ -265,7 +265,7 @@
       "default_ratio": 0.2,
       "seed": 42,
       "n_clusters": 10,
-      "description": "Spatial cluster split by road id: roads are grouped by id_column (default osm_id) so all roads of one id stay together; the ids form n_clusters spatially compact clusters of equal size by their centroid (recursive bisection along the longer side), and in seeded random order test gets test_ratio and val default_ratio of the clusters (at least one each), the rest is train. Not stratified by class."
+      "description": "Spatial cluster split by road id: roads are grouped by id_column (default osm_id) so all roads of one id stay together; the ids form n_clusters spatially compact clusters of equal size by the midpoint along their roads (recursive bisection along the longer side), and in seeded random order test gets test_ratio and val default_ratio of the clusters (at least one each), the rest is train. Not stratified by class."
     },
     "fair:hyperparameters_spec": [
       {

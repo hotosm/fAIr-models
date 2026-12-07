@@ -41,7 +41,6 @@ finetune on sample data, promote the best version, and run inference.
 | ------------------------------------------------ | --------------------- | ----------------------------------- |
 | `just example dinov3s_buildings`                 | Semantic segmentation | DINOv3 ViT-S/16 + UperNet (PyTorch) |
 | `just example yolo_swag_waste_grid_segmentation` | Semantic segmentation | YOLO26x classifier (ultralytics)    |
-| `just example sklearn_rgb_segmentation`          | Semantic segmentation | Logistic regression (scikit-learn)  |
 
 ### Run All Pipelines
 
@@ -76,7 +75,6 @@ orchestrator.
     | MLflow runs | <http://localhost:5000> |
     | MinIO objects | <http://localhost:9001> (login: `minioadmin` / `minioadmin`) |
     | Trained weights | `artifacts/` |
-    | Predictions | `data/sample/test/predictions/` |
 
 ## Project Structure
 
@@ -89,18 +87,18 @@ orchestrator.
 
 ## Development Commands
 
-```bash title="Available recipes"
-just setup     # install deps + bring up stack + register ZenML stack
-just example   # run all example pipelines
-just down      # stop the stack (state preserved, fast restart)
-just up        # restart after `just down`
-just tear      # destroy stack + volumes + local ZenML state
-just lint      # ruff check + format + ty check
-just test      # pytest
-just validate  # validate STAC items + model pipelines
-just docs      # serve documentation locally
-just commit    # run pre-commit hooks + commitizen
-```
+| Command         | Purpose                                                            |
+| --------------- | ------------------------------------------------------------------ |
+| `just setup`    | Install dependencies, start the stack and register the ZenML stack |
+| `just example`  | Run the example pipeline of every trainable model                  |
+| `just down`     | Stop the stack and keep its data                                   |
+| `just up`       | Restart the stack after `just down`                                |
+| `just tear`     | Remove the stack, its volumes and local ZenML state                |
+| `just lint`     | Run `ruff` check and format, then `ty`                             |
+| `just test`     | Run `pytest`                                                       |
+| `just validate` | Validate STAC items and model pipelines                            |
+| `just docs`     | Serve the documentation locally                                    |
+| `just commit`   | Run the pre-commit hooks and commitizen                            |
 
 ## Next Steps
 

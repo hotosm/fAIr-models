@@ -2,8 +2,8 @@
 
 A U-Net that labels each pixel of an RGB aerial chip as tree or background, then
 traces the tree pixels into crown polygons. It is a prediction-only model: the
-repository holds its ONNX export and the prediction code, with no training
-pipeline, so it serves live and batch predictions and cannot be finetuned.
+repository holds its ONNX export and prediction code without a training pipeline,
+so it serves live and batch predictions and cannot be finetuned.
 
 ## Task
 
@@ -13,11 +13,11 @@ vectorised into GeoJSON polygons.
 
 ## Inputs and outputs
 
-| Stage      | Shape                      | Notes                                         |
-| ---------- | -------------------------- | --------------------------------------------- |
-| Input      | `[batch, 3, 256, 256]` float32 | RGB values divided by 255                 |
-| Output     | `[batch, 2, 256, 256]` float32 | Background and tree logits per pixel      |
-| Prediction | GeoJSON                    | Tree crown polygons in EPSG:4326              |
+| Stage      | Shape                          | Notes                                                          |
+| ---------- | ------------------------------ | -------------------------------------------------------------- |
+| Input      | `[batch, 3, 256, 256]` float32 | RGB values divided by 255                                      |
+| Output     | `[batch, 2, 256, 256]` float32 | Background and tree logits per pixel                           |
+| Prediction | GeoJSON                        | Tree crown polygons in EPSG:4326 with `class` and `confidence` |
 
 `confidence_threshold` (default 0.5) is the minimum tree probability for a pixel
 to count as tree.

@@ -6,12 +6,16 @@ on:
       - "models/**"
       - ".github/workflows/build-model-images.yml"
       - ".github/scripts/detect_models.py"
+      - "scripts/benchmark_inference.py"
+      - "fair/schemas/v1.0.0/base-model/schema.json"
   push:
     branches: [develop]
     paths:
       - "models/**"
       - ".github/workflows/build-model-images.yml"
       - ".github/scripts/detect_models.py"
+      - "scripts/benchmark_inference.py"
+      - "fair/schemas/v1.0.0/base-model/schema.json"
   workflow_dispatch:
 
 env:
@@ -89,9 +93,12 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.name }}
 
       - name: Run step tests
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           docker run --rm --entrypoint "" \
             -e FAIR_FORCE_CPU=1 \
+            -e GITHUB_TOKEN \
             -v "$PWD:/workspace" \
             -w /workspace \
             "${{ matrix.name }}:test" \
@@ -99,10 +106,13 @@ jobs:
 
       - name: Run integration test
         if: matrix.trainable
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           mkdir -p "$PWD/ci-artifacts"
           docker run --rm --entrypoint "" \
             -e FAIR_FORCE_CPU=1 \
+            -e GITHUB_TOKEN \
             -e FAIR_CI_ONNX_EXPORT_DIR=/workspace/ci-artifacts \
             -v "$PWD:/workspace" \
             -w /workspace \
@@ -123,6 +133,7 @@ jobs:
           cache-to: type=gha,mode=max,scope=${{ matrix.name }}
 
       - name: Push runtime image
+        if: ${{ !github.event.pull_request.head.repo.fork }}
         run: |
           while IFS= read -r tag; do
             [[ -n "$tag" ]] || continue
@@ -183,6 +194,33 @@ jobs:
             --container-name "${{ matrix.name }}-smoke-finetuned" \
             --output "$PWD/ci-artifacts/${{ matrix.name }}-predictions-finetuned.geojson"
 
+      - uses: astral-sh/setup-uv@v8.0.0
+        if: matrix.trainable
+
+      - name: Benchmark inference image on 25 sample chips at serving limits
+        if: matrix.trainable
+        shell: bash
+        run: |
+          ITEM="${{ matrix.path }}/stac-item.json"
+          MODEL_URI=$(python3 scripts/stac_asset.py "$ITEM" model)
+          RESULT="ci-artifacts/${{ matrix.name }}-benchmark.json"
+          SAMPLE="ci-artifacts/${{ matrix.name }}-sample"
+          uv run --extra bundle python -c 'import sys; from pathlib import Path; from fair.sample import unpack_sample; unpack_sample(Path(sys.argv[1]), Path(sys.argv[2]))' \
+            "${{ matrix.path }}/sample/stac-item.json" "$SAMPLE"
+          # Defaults from fair/infra/knative-service.yaml; docker takes CPUs, not millicores, and reads 3G as 3 GiB.
+          CPUS=$(jq -r '.properties["fair:cpu_limit"] // "2" | if endswith("m") then .[:-1] | tonumber / 1000 | tostring else . end' "$ITEM")
+          MEMORY=$(jq -r '.properties["fair:memory_limit"] // "3Gi" | sub("i$"; "")' "$ITEM")
+          mkdir -p ci-artifacts
+          docker run --rm --cpus "$CPUS" --memory "$MEMORY" --user "$(id -u):$(id -g)" -e HOME=/tmp \
+            -v "$PWD:/workspace" -w /workspace --entrypoint /app/.venv/bin/python "${{ matrix.name }}:inference" \
+            scripts/benchmark_inference.py time --model-module "models.${{ matrix.name }}.pipeline" \
+            --model-uri "$MODEL_URI" --stac-item "$ITEM" --sample "$SAMPLE" --output "$RESULT"
+          echo "### ${{ matrix.name }} inference benchmark ($CPUS CPU, $MEMORY)" >> "$GITHUB_STEP_SUMMARY"
+          uv run --no-project --python 3.13 \
+            --with "onnx-opcounter[runtime]==0.1.0" --with onnx==1.23.2 --with onnxruntime==1.32.0 --with onnxsim==0.8.1 \
+            python scripts/benchmark_inference.py report "$RESULT" --model-uri "$MODEL_URI" --stac-item "$ITEM" \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+
       - name: Upload smoke predictions (base + finetuned)
         if: always()
         uses: actions/upload-artifact@v4
@@ -191,9 +229,11 @@ jobs:
           path: |
             ci-artifacts/${{ matrix.name }}-predictions-base.geojson
             ci-artifacts/${{ matrix.name }}-predictions-finetuned.geojson
+            ci-artifacts/${{ matrix.name }}-benchmark.json
           if-no-files-found: ignore
 
       - name: Push inference image
+        if: ${{ !github.event.pull_request.head.repo.fork }}
         run: |
           while IFS= read -r tag; do
             [[ -n "$tag" ]] || continue

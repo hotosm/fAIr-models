@@ -46,7 +46,7 @@
             },
             "assets": {
               "type": "object",
-              "required": ["model", "checkpoint", "source-code"],
+              "required": ["model", "checkpoint", "source-code", "splits"],
               "properties": {
                 "model": {
                   "type": "object",
@@ -111,6 +111,20 @@
                     "href": {
                       "type": "string",
                       "minLength": 1
+                    }
+                  }
+                },
+                "splits": {
+                  "description": "GeoJSON FeatureCollection with one feature per split, each with an ml-aoi:split property (train, validate or test), from ML-AOI v0.2.0: https://github.com/stac-extensions/ml-aoi/tree/v0.2.0",
+                  "type": "object",
+                  "required": ["href", "type"],
+                  "properties": {
+                    "href": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "type": {
+                      "const": "application/geo+json"
                     }
                   }
                 }
@@ -242,6 +256,11 @@
           "type": "number",
           "minimum": 0
         },
+        "fair:flops": {
+          "description": "FLOPs (2 x MACs) copied from the base model. MLM v1.5.1 doesn't define a compute-cost field: https://github.com/stac-extensions/mlm/blob/v1.5.1/README.md",
+          "type": "integer",
+          "minimum": 1
+        },
         "fair:split": {
           "type": "object",
           "properties": {
@@ -306,23 +325,10 @@
           "type": "object",
           "required": ["inference.confidence_threshold"],
           "properties": {
-            "training.epochs": {
-              "type": "integer",
-              "minimum": 1
-            },
-            "training.batch_size": {
-              "type": "integer",
-              "minimum": 1
-            },
-            "training.learning_rate": {
-              "type": "number",
-              "exclusiveMinimum": 0
-            },
-            "inference.confidence_threshold": {
-              "type": "number",
-              "minimum": 0,
-              "maximum": 1
-            }
+            "training.epochs": { "type": "integer", "minimum": 1 },
+            "training.batch_size": { "type": "integer", "minimum": 1 },
+            "training.learning_rate": { "type": "number", "exclusiveMinimum": 0 },
+            "inference.confidence_threshold": { "type": "number", "minimum": 0, "maximum": 1 }
           }
         },
         "keywords": {
@@ -365,88 +371,11 @@
               }
             }
           }
-        },
-        "fair:base_model_name": {
-          "type": "string"
-        },
-        "fair:base_model_title": {
-          "type": "string"
-        },
-        "fair:coverage": {
-          "type": "string"
-        },
-        "fair:pinned": {
-          "type": "boolean"
-        },
-        "fair:hyperparameters_spec": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "required": ["key", "type"],
-            "properties": {
-              "key": {
-                "type": "string",
-                "minLength": 1
-              },
-              "type": {
-                "type": "string",
-                "enum": ["int", "float", "str", "bool", "imagery"]
-              },
-              "optional": {
-                "type": "boolean"
-              },
-              "default": {},
-              "description": {
-                "type": "string"
-              },
-              "min": {
-                "type": "number"
-              },
-              "max": {
-                "type": "number"
-              },
-              "values": {
-                "type": "array"
-              }
-            }
-          }
-        },
-        "fair:metrics": {
-          "type": "object"
-        },
-        "fair:source_imagery": {
-          "type": "string",
-          "minLength": 1
-        },
-        "fair:output_properties": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "required": ["key", "type"],
-            "properties": {
-              "key": {
-                "type": "string",
-                "minLength": 1
-              },
-              "type": {
-                "type": "string",
-                "enum": ["string", "number", "integer", "boolean"]
-              },
-              "role": {
-                "type": "string",
-                "enum": ["label", "confidence", "id", "value"]
-              },
-              "description": {
-                "type": "string"
-              }
-            }
-          }
         }
       },
       "patternProperties": {
         "^(?!fair:)": {}
-      },
-      "additionalProperties": false
+      }
     }
   }
 }

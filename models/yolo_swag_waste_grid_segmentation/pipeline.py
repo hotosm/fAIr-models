@@ -98,14 +98,7 @@ def postprocess(output: Any) -> list[dict[str, Any]]:
 
     probs = np.atleast_2d(np.asarray(output))
     class_ids = probs.argmax(axis=1)
-    return [
-        {
-            "class": int(cls),
-            "label": CLASS_NAMES[int(cls)],
-            "confidence": float(probs[i, int(cls)]),
-        }
-        for i, cls in enumerate(class_ids)
-    ]
+    return [{"class": int(cls), "confidence": round(float(probs[i, int(cls)]), 4)} for i, cls in enumerate(class_ids)]
 
 
 def predict(
@@ -191,12 +184,7 @@ def predict(
             features.append(
                 {
                     "type": "Feature",
-                    "properties": {
-                        "cell_id": int(grid.loc[idx, "cell_id"]),
-                        "class": 1,
-                        "label": "waste",
-                        "confidence": round(waste_confidence, 4),
-                    },
+                    "properties": {"class": 1, "confidence": round(waste_confidence, 4)},
                     "geometry": mapping(geom_wgs84),
                 }
             )
@@ -279,7 +267,7 @@ def load_labels(labels_path: Path, target_crs) -> Any:
     labels = labels.to_crs(target_crs)
 
     if "label" not in labels.columns:
-        labels["label"] = 1
+        raise ValueError(f"labels in {labels_path} have no `label` column; fine-tune through FairClient to set it")
     return labels.reset_index(drop=True)
 
 
@@ -468,9 +456,12 @@ def _prepare_yolo_classification_dataset(
     val_ratio: float = 0.1,
     test_ratio: float = 0.1,
     seed: int = 42,
-) -> tuple[Path, dict[str, int], dict[str, int], dict[str, int]]:
+) -> tuple[Path, dict[str, int], dict[str, int], dict[str, int], dict[str, Any]]:
     import rasterio
     from pyproj import Transformer
+    from shapely.geometry import mapping
+    from shapely.ops import transform as shapely_transform
+    from shapely.ops import unary_union
 
     yolo_dir = dataset_cache_dir(chips_path, labels_path, waste_overlap_threshold, cell_size_m)
     chip_paths = resolve_chip_paths(chips_path)
@@ -479,6 +470,7 @@ def _prepare_yolo_classification_dataset(
     train_counts: dict[str, int] = {cls: 0 for cls in CLASS_NAMES}
     val_counts: dict[str, int] = {cls: 0 for cls in CLASS_NAMES}
     test_counts: dict[str, int] = {cls: 0 for cls in CLASS_NAMES}
+    split_geometries: dict[str, list[Any]] = {"train": [], "val": [], "test": []}
 
     with rasterio.open(build_mosaic(chip_paths)) as mosaic:
         mosaic_crs = mosaic.crs
@@ -522,6 +514,7 @@ def _prepare_yolo_classification_dataset(
                 if arr is None or arr.size == 0:
                     continue
                 split = split_by_cell[cell_id]
+                split_geometries[split].append(cell.geometry)
                 out_path = yolo_dir / split / cls_name / f"cell_{int(cell.cell_id):08d}.png"
                 save_arr_as_png(arr, out_path)
                 if split == "val":
@@ -530,8 +523,14 @@ def _prepare_yolo_classification_dataset(
                     test_counts[cls_name] += 1
                 else:
                     train_counts[cls_name] += 1
+        to_wgs84 = Transformer.from_crs(target_crs, "EPSG:4326", always_xy=True)
+        split_areas = {
+            split: mapping(shapely_transform(to_wgs84.transform, unary_union(geometries)))
+            for split, geometries in split_geometries.items()
+            if geometries
+        }
 
-    return yolo_dir, train_counts, val_counts, test_counts
+    return yolo_dir, train_counts, val_counts, test_counts, split_areas
 
 
 def _resolve_yolo_dir_for_step(
@@ -546,7 +545,7 @@ def _resolve_yolo_dir_for_step(
         return yolo_dir
 
     chips_path = _subset_chips_dir(dataset_chips, hyperparameters.get("sample_fraction", 1.0))
-    yolo_dir, _, _, _ = _prepare_yolo_classification_dataset(
+    yolo_dir, _, _, _, _ = _prepare_yolo_classification_dataset(
         chips_path,
         dataset_labels,
         waste_overlap_threshold=split_info.get("waste_overlap_threshold", 0.8),
@@ -563,7 +562,7 @@ def split_dataset(
     dataset_chips: dict[str, str],
     dataset_labels: str,
     hyperparameters: dict[str, Any],
-) -> Annotated[dict[str, Any], "split_info_artifact"]:
+) -> Annotated[dict[str, Any], "split_info"]:
     val_ratio = hyperparameters.get("val_ratio", 0.1)
     test_ratio = hyperparameters.get("test_ratio", 0.1)
     seed = hyperparameters.get("split_seed", 42)
@@ -571,7 +570,7 @@ def split_dataset(
     cell_size_m = hyperparameters.get("cell_size_m", CELL_SIZE_M)
 
     chips_path = _subset_chips_dir(dataset_chips[IMAGE_INPUT], hyperparameters.get("sample_fraction", 1.0))
-    yolo_dir, train_counts, val_counts, test_counts = _prepare_yolo_classification_dataset(
+    yolo_dir, train_counts, val_counts, test_counts, split_areas = _prepare_yolo_classification_dataset(
         chips_path,
         dataset_labels,
         waste_overlap_threshold=waste_overlap_threshold,
@@ -605,9 +604,12 @@ def split_dataset(
             f"label polygon. Validation and test target "
             f"{val_ratio:.0%} and {test_ratio:.0%} of source-polygon groups."
         ),
+        "split_areas": split_areas,
         "_yolo_dir": str(yolo_dir),
     }
-    log_metadata(metadata={"fair/split": {k: v for k, v in split_info.items() if not k.startswith("_")}})
+    log_metadata(
+        metadata={"fair/split": {k: v for k, v in split_info.items() if not k.startswith("_") and k != "split_areas"}}
+    )
     return split_info
 
 

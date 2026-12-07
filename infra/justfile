@@ -7,24 +7,18 @@ cli_image := "fair-dev-cli:latest"
 pf_container := "fair-dev-cli-pf"
 
 import 'recipes/dev.just'
-import 'recipes/cluster.just'
-import 'recipes/examples.just'
 
-[doc('Deploy the full stack (default kind, pass `cluster` for a real cluster)')]
-up env="dev":
-    @just _up-{{ env }}
+[doc('Deploy the full stack on a local kind cluster')]
+up: _up-dev
 
-[doc('Stop port-forwards / scale down stack (kind cluster preserved)')]
-down env="dev":
-    @just _down-{{ env }}
+[doc('Stop port-forwards (kind cluster preserved)')]
+down: _down-dev
 
-[doc('Destroy everything (kind cluster or the deployed releases)')]
-tear env="dev":
-    @just _tear-{{ env }}
+[doc('Destroy the kind cluster')]
+tear: _tear-dev
 
 [doc('Show service URLs')]
-urls env="dev":
-    @just _urls-{{ env }}
+urls: _urls-dev
 
 [doc('Show cluster + pod health')]
 status:

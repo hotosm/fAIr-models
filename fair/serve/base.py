@@ -2,6 +2,7 @@
 for an `image` input), `bbox`, `zoom` and `params`, and runs `predict` of the pipeline module named by MODEL_MODULE."""
 
 import asyncio
+import functools
 import importlib
 import inspect
 import json
@@ -9,6 +10,7 @@ import logging
 import os
 import tempfile
 from collections.abc import Awaitable
+from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -30,6 +32,8 @@ _MIN_ZOOM = 14
 _MAX_ZOOM = 22
 _DISCONNECT_POLL_SECONDS = 0.5
 _CLIENT_CLOSED_REQUEST = 499
+# Off the event loop so /health answers Knative's probe; one worker keeps predictions sequential.
+_MODEL_EXECUTOR = ThreadPoolExecutor(max_workers=1, thread_name_prefix="fair-predict")
 
 
 class ClientDisconnectedError(Exception):
@@ -47,13 +51,16 @@ class ServeConfigError(RuntimeError):
     pass
 
 
+def _cgroup_cpu_count(cpu_max: Path = Path("/sys/fs/cgroup/cpu.max")) -> int | None:
+    if not cpu_max.is_file():
+        return None
+    quota, period = cpu_max.read_text().split()
+    return None if quota == "max" else max(1, int(quota) // int(period))
+
+
 @lru_cache(maxsize=_ONNX_CACHE_SIZE)
 def load_session(model_uri: str) -> Any:
-    """Download the ONNX artifact and build a cached CPU inference session.
-
-    Intra-op threads are capped to FAIR_KNATIVE_ONNX_THREADS so the session
-    doesn't oversubscribe the pod's CPU quota at concurrency 1.
-    """
+    """Cached CPU session for an ONNX artifact, threads capped to FAIR_KNATIVE_ONNX_THREADS or the cgroup quota."""
     from onnxruntime import GraphOptimizationLevel, InferenceSession, SessionOptions
     from upath import UPath
 
@@ -64,8 +71,8 @@ def load_session(model_uri: str) -> Any:
     options = SessionOptions()
     options.graph_optimization_level = GraphOptimizationLevel.ORT_ENABLE_ALL
     options.inter_op_num_threads = 1
-    intra_op_threads = int(os.environ.get("FAIR_KNATIVE_ONNX_THREADS", "0"))
-    if intra_op_threads > 0:
+    intra_op_threads = int(os.environ.get("FAIR_KNATIVE_ONNX_THREADS", "0")) or _cgroup_cpu_count()
+    if intra_op_threads:
         options.intra_op_num_threads = intra_op_threads
     return InferenceSession(str(local_path), sess_options=options, providers=["CPUExecutionProvider"])
 
@@ -183,15 +190,24 @@ async def _predict(request: Request, pipeline: Any, forward_bbox: bool) -> JSONR
     assert parsed is not None
 
     try:
-        session = load_session(parsed["model_uri"])
+        loop = asyncio.get_running_loop()
+        session = await loop.run_in_executor(_MODEL_EXECUTOR, load_session, parsed["model_uri"])
         with tempfile.TemporaryDirectory(prefix="fair-serve-") as tmp:
             chips_dirs = await _await_unless_disconnected(
                 request, _fetch_chips(parsed["imagery"], parsed["bbox"], parsed["zoom"], tmp)
             )
             if await request.is_disconnected():
                 raise ClientDisconnectedError
+            if empty := [name for name, chips_dir in chips_dirs.items() if not any(Path(chips_dir).iterdir())]:
+                return JSONResponse(
+                    {"error": f"The imagery has no tiles in this area for input(s): {', '.join(empty)}"},
+                    status_code=422,
+                )
             predict_kwargs = {"bbox": parsed["bbox"]} if forward_bbox else {}
-            result = pipeline.predict(session, chips_dirs, parsed["params"], **predict_kwargs)
+            result = await loop.run_in_executor(
+                _MODEL_EXECUTOR,
+                functools.partial(pipeline.predict, session, chips_dirs, parsed["params"], **predict_kwargs),
+            )
     except ClientDisconnectedError:
         logger.info("client disconnected; prediction skipped")
         return JSONResponse({"error": "client disconnected"}, status_code=_CLIENT_CLOSED_REQUEST)

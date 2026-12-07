@@ -4,7 +4,7 @@ icon: lucide/container
 
 # Kubernetes Dev Stack
 
-Local kind cluster mirroring the EKS deployment from `hotosm/k8s-infra`. Use this when you want production parity (real ZenML Kubernetes orchestrator, helmfile-managed charts, in-cluster networking). For everyday development the Docker Compose stack from [Getting Started](../getting-started.md) is faster and lighter;
+A local kind cluster that runs the fAIr-models services with the ZenML Kubernetes orchestrator, helmfile-managed charts and in-cluster networking. CI runs the same stack in `test-model.yml`. For everyday development, use the Docker Compose stack from [Getting Started](../getting-started.md).
 
 ## Quickstart
 
@@ -12,30 +12,36 @@ Local kind cluster mirroring the EKS deployment from `hotosm/k8s-infra`. Use thi
 
     [kind](https://kind.sigs.k8s.io/), `kubectl`, `helm`,
     [helmfile](https://helmfile.readthedocs.io/),
-    [mc](https://min.io/docs/minio/linux/reference/minio-mc.html) (MinIO client),
     Docker Engine (Linux) or [colima](https://github.com/abiosoft/colima) (macOS),
-    plus `uv` and `just` for the Python side.
-
-    For GPU support add: [nvkind](https://github.com/NVIDIA/nvkind), the NVIDIA driver,
-    and [nvidia-container-toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html). See [GPU Support](#gpu-support-optional) below.
+    the [helm-diff](https://github.com/databus23/helm-diff) plugin, `uv` and `just`.
 
 Source: [`infra/`](https://github.com/hotosm/fAIr-models/tree/develop/infra)
 
-```bash title="Bring up the kind stack"
-just setup            # root: install Python deps (skip if already done)
-cd infra
-just up               # create cluster (if missing), helmfile apply, port-forwards
-just status           # cluster + pod health
-just down             # stop port-forwards (cluster stays)
-just tear             # destroy the cluster
+Pull the port-forward image as described in [`infra/README.md`](https://github.com/hotosm/fAIr-models/blob/develop/infra/README.md#prerequisites). Install the Python dependencies in the repo root with `uv sync --extra k8s --extra serve --extra bundle`. Stop the Compose stack with `just down` in the repo root if it is running, because both stacks use the same ports. Then run these recipes in `infra/`:
+
+| Command       | Purpose                                                                   |
+| ------------- | ------------------------------------------------------------------------- |
+| `just up`     | Create the cluster if missing, apply the helmfile and start port-forwards |
+| `just status` | Show cluster and pod health                                               |
+| `just down`   | Stop the port-forwards and keep the cluster                               |
+| `just tear`   | Delete the cluster                                                        |
+
+The `k8s` stack's artifact store points at `minio.fair.svc:9000`, so resolve the in-cluster names to the host once, as CI does:
+
+```bash
+echo "127.0.0.1 minio.fair.svc zenml.fair.svc mlflow.fair.svc stac.fair.svc" | sudo tee -a /etc/hosts
 ```
 
-`just up` registers a `k8s` ZenML stack (Kubernetes orchestrator, in-cluster MinIO and MLflow) and sets it active. From the repo root you can then run any of the example pipelines against the cluster:
+After `just up`, return to the repo root, register and activate the `k8s` ZenML stack (Kubernetes orchestrator, in-cluster MinIO and MLflow), and run an example pipeline against the cluster:
 
 ```bash
 cd ..
-uv run python examples/run.py dinov3s_buildings
+uv run zenml init
+infra/scripts/register-k8s-stack.sh
+FAIR_LABEL_DOMAIN=fair FAIR_FORCE_CPU=1 FAIR_TRAINING_MEMORY_REQUEST=4Gi FAIR_TRAINING_MEMORY_LIMIT=5Gi just example dinov3s_buildings
 ```
+
+These values match CI; [Label domain](#label-domain) explains `FAIR_LABEL_DOMAIN`.
 
 ### Verifying results
 
@@ -53,7 +59,7 @@ uv run python examples/run.py dinov3s_buildings
 All services run in namespace `fair` on a kind cluster.
 
 ```text title="Cluster topology (namespace: fair)"
-postgres (PG 17 + PostGIS)           zenml (ghcr.io/hotosm/zenml-postgres:0.94.2)
+postgres (PG 17 + PostGIS)           zenml (ghcr.io/hotosm/fair/zenml-postgres:0.94.2)
   DBs: zenml, fair_models, mlflow      Official Helm chart, OCI registry
         |                               |
         +--- stac-fastapi-pgstac        +--- mlflow (community-charts/mlflow)
@@ -73,85 +79,66 @@ postgres (PG 17 + PostGIS)           zenml (ghcr.io/hotosm/zenml-postgres:0.94.2
     | MLflow | localhost:5000 | mlflow.fair.svc:80 |
     | Postgres | localhost:5432 | postgres.fair.svc:5432 |
 
-## GPU Support (optional)
-
-Follow the [nvkind prerequisites and setup guide](https://github.com/NVIDIA/nvkind#prerequisites) to install the NVIDIA driver, nvidia-container-toolkit, and nvkind on your host. Once `nvkind` is on `$PATH`, `just up` handles the rest.
-
-??? info "What `just up` does"
-
-    `kind-config.yaml` labels workers as `inference` and `train`, with the train
-    node getting `extraMounts` that signal GPU presence to nvkind. The cluster
-    creation step runs nvkind (installs toolkit inside the node, configures containerd).
-    The infra step creates the `nvidia` RuntimeClass, labels the GPU node, and
-    deploys the device plugin.
-
-!!! warning "Caveats"
-
-    - `PatchProcDriverNvidia` may fail on non-MIG single-GPU hosts ; non-critical, the justfile tolerates it.
-    - nvkind restarts containerd on the GPU node, briefly disrupting colocated pods.
-    - Device plugin uses `--set deviceDiscoveryStrategy=nvml` (default `auto` fails inside kind).
-
 ## Configuration
 
 ### Label domain
 
-Node labels and taints use the `fair.dev` prefix (hardcoded in the dev config files).
-On a deployed cluster the label domain must match the labels on the ML node pool, and is set through `FAIR_LABEL_DOMAIN`.
-
-The runtime default in `fair/zenml/config.py` can be overridden via `FAIR_LABEL_DOMAIN` env var.
+`fair/zenml/config.py` schedules training and offline prediction pods with a node selector and a
+`NoSchedule` toleration on `<FAIR_LABEL_DOMAIN>/training` or `<FAIR_LABEL_DOMAIN>/inference`.
+`FAIR_LABEL_DOMAIN` defaults to `fair.dev`.
+`infra/kind-config.yaml` labels the single kind node `fair/training` and `fair/inference`, so set
+`FAIR_LABEL_DOMAIN=fair` against the kind stack, as the CI workflows do. The node doesn't carry taints, so it accepts any pod.
+On any other cluster, set `FAIR_LABEL_DOMAIN` to the domain of the ML node pool's labels.
 
 ### Predict domain
 
-`FAIR_PREDICT_DOMAIN` is separate from the label domain: it is the public DNS domain KNative serves models on, and it is what `fair basemodel register` health-checks and records as the `mlm:inference-endpoint` asset. Leave it unset for local work with no public exposure.
+`FAIR_PREDICT_DOMAIN` is separate from the label domain: it is the public DNS domain Knative serves models on, and it is what `fair basemodel register` health-checks and records as the `mlm:inference-endpoint` asset. Leave it unset for local work that isn't exposed publicly.
 
 ??? abstract "Decisions"
 
-    **kind over minikube/k3s** : `hotosm/k8s-infra` runs upstream K8s (EKS). kind runs
-    upstream K8s in Docker containers with guaranteed API compatibility. Lightweight, no VM.
+    The dev stack runs on kind. kind is a CNCF certified
+    conformant Kubernetes installer that runs its nodes as Docker containers ([kind](https://kind.sigs.k8s.io/)).
 
-    **Single PostgreSQL, three databases** : ZenML, pgstac, and MLflow all need Postgres.
-    One StatefulSet with init SQL (`CREATE DATABASE zenml; fair_models; mlflow`). Mirrors
-    production where CloudNativePG hosts databases the same way.
+    One PostgreSQL holds three databases, because ZenML, pgstac and MLflow all need Postgres.
+    One StatefulSet creates them with init SQL (`CREATE DATABASE zenml; fair_models; mlflow`).
 
-    **MLflow over W&B** : Apache 2.0, uses Postgres (same engine as everything else),
-    mature Helm chart, ZenML first-class `--flavor=mlflow` support. W&B self-hosted
-    requires MySQL + Redis + commercial license.
+    MLflow tracks experiments. It is Apache-2.0 licensed, stores runs in Postgres (`infra/values/mlflow.yaml.gotmpl`),
+    deploys with the `community-charts/mlflow` Helm chart, and ZenML supports it through `--flavor=mlflow`.
 
-    **eoAPI for STAC** : Dev uses the upstream eoAPI chart from
+    STAC runs on eoAPI. Dev uses the upstream eoAPI chart from
     `https://devseed.com/eoapi-k8s/` (`eoapi/eoapi`, pinned to `0.12.2` in
     `infra/helmfile.yaml.gotmpl`) with `external-plaintext` DB.
 
-    **ZenML Postgres patch** : OSS ZenML only supports MySQL/SQLite. The patched server
-    image at [`ghcr.io/hotosm/zenml-postgres`](https://github.com/hotosm/fAIr/tree/develop/infra/zenml)
-    replaces MySQL dialect (`MEDIUMTEXT`) with Postgres equivalents. The client side is
+    ZenML runs a patched server image, `ghcr.io/hotosm/fair/zenml-postgres`
+    ([source](https://github.com/hotosm/fAIr/tree/develop/infra/zenml)), that replaces MySQL-only
+    types (`MEDIUMTEXT`) with Postgres equivalents. The client side is
     handled automatically by `fair-py-ops`: a `.pth` startup hook
     (`fair/_patch_zenml.py`) adds the `POSTGRESQL` enum variant to
-    `ServerDatabaseType` at interpreter startup, before any ZenML import. No manual
-    client patching is needed.
+    `ServerDatabaseType` at interpreter startup, before any ZenML import.
 
-    **StacBackend Protocol** : `StacCatalogManager` writes local JSON files.
-    `PgStacBackend` writes to pgstac via pypgstac. Both conform to the `StacBackend`
-    Protocol (structural subtyping). `run.py --stac-api-url` selects pgstac; omit for local.
+    STAC writes go through the `StacBackend` Protocol. `FairClient` picks the backend from its `stac_api_url`
+    and `dsn` arguments, which `examples/run.py` reads from `FAIR_STAC_API_URL` and `FAIR_DSN`. Setting both
+    selects `PgStacBackend` (pgstac via pypgstac), `stac_api_url` alone selects `StacApiBackend`, and leaving `stac_api_url` unset
+    selects `StacCatalogManager`, which writes local JSON files.
 
-    **PgStacBackend reads via pystac-client** : The eoAPI chart injects
-    `--root-path=/stac` by default, which breaks self-links under direct port-forwarding.
-    Dev values set `stac.overrideRootPath: ""` to remove it, so pystac-client works
-    correctly against `http://localhost:8082`.
+    `PgStacBackend` writes to pgstac directly and reads through the STAC API over HTTP, so the API
+    must serve at the root path (see [Known issues](#known-issues)).
 
-    **GPU scheduling from STAC metadata** : `mlm:accelerator` and `mlm:accelerator_count`
-    in `stac-item.json` drive `nvidia.com/gpu` resource requests. `config.py` reads these
-    and emits pod settings only when the orchestrator is Kubernetes.
+    GPU scheduling comes from STAC metadata. `mlm:accelerator` and `mlm:accelerator_count`
+    drive `nvidia.com/gpu` requests. Training reads them from the `mlm:training` asset, offline
+    prediction from `mlm:inference`, each falling back to the item. A GPU job needs a GPU node
+    pool with that workload's label.
 
 ## Known issues
 
-!!! bug "eoAPI root_path (resolved)"
+!!! bug "eoAPI root_path"
 
     The chart's
     [deployment template](https://github.com/developmentseed/eoapi-k8s/blob/main/charts/eoapi/templates/services/stac/deployment.yaml)
     injects `--root-path={{ .Values.stac.ingress.path }}` (defaults to `/stac`) into
     the uvicorn command when an ingress class is set. Dev values set
-    `stac.overrideRootPath: ""` which removes the arg entirely, so pystac-client
-    works via direct port-forwarding.
+    `stac.overrideRootPath: ""` which removes the arg entirely, so reads through the STAC API
+    work over direct port-forwarding.
 
 ## References
 

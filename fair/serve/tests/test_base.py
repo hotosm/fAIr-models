@@ -2,9 +2,11 @@
 
 import asyncio
 import importlib
+import itertools
 import json
 import sys
 import textwrap
+import time
 from pathlib import Path
 from typing import Any
 
@@ -43,7 +45,11 @@ def _patch_fetch_chips(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[
 
     async def fake_fetch_chips(imagery: dict[str, str], bbox: list[float], zoom: int, out_dir: str) -> dict[str, str]:
         chips_calls.append({"imagery": imagery, "bbox": bbox, "zoom": zoom, "out_dir": out_dir})
-        return {name: str(Path(out_dir) / name) for name in imagery}
+        chips_dirs = {name: Path(out_dir) / name for name in imagery}
+        for chips_dir in chips_dirs.values():
+            chips_dir.mkdir()
+            (chips_dir / "OAM-1-1-18.tif").touch()
+        return {name: str(chips_dir) for name, chips_dir in chips_dirs.items()}
 
     monkeypatch.setattr(serve_base, "_fetch_chips", fake_fetch_chips)
     return chips_calls
@@ -74,6 +80,35 @@ def test_load_session_is_cached(monkeypatch: pytest.MonkeyPatch, tmp_path: Path)
     serve_base.load_session(str(fake_model))
     assert len(calls) == 1
     serve_base.load_session.cache_clear()
+
+
+@pytest.mark.parametrize(("env_threads", "expected"), [(None, 2), ("0", 2), ("3", 3)])
+def test_load_session_caps_threads_at_the_cgroup_quota_unless_the_env_sets_them(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, env_threads: str | None, expected: int
+) -> None:
+    from fair.serve import base as serve_base
+
+    serve_base.load_session.cache_clear()
+    threads: list[int] = []
+    if env_threads is None:
+        monkeypatch.delenv("FAIR_KNATIVE_ONNX_THREADS", raising=False)
+    else:
+        monkeypatch.setenv("FAIR_KNATIVE_ONNX_THREADS", env_threads)
+    monkeypatch.setattr(serve_base, "_cgroup_cpu_count", lambda: 2)
+    fake_model = tmp_path / "model.onnx"
+    fake_model.write_bytes(b"onnx")
+
+    import onnxruntime
+
+    monkeypatch.setattr(
+        onnxruntime,
+        "InferenceSession",
+        lambda path, sess_options, providers: threads.append(sess_options.intra_op_num_threads),
+    )
+
+    serve_base.load_session(str(fake_model))
+    serve_base.load_session.cache_clear()
+    assert threads == [expected]
 
 
 def test_health_and_predict_routes(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -436,6 +471,31 @@ def test_predict_passes_each_input_chips_directory_by_name(monkeypatch: pytest.M
     assert pipeline.input_images == {"post": str(out_dir / "post"), "pre": str(out_dir / "pre")}
 
 
+def test_an_input_without_tiles_in_the_area_is_refused_before_predict(monkeypatch: pytest.MonkeyPatch) -> None:
+    from fair.serve import base as serve_base
+
+    async def fetch_without_pre_tiles(
+        imagery: dict[str, str], bbox: list[float], zoom: int, out_dir: str
+    ) -> dict[str, str]:
+        chips_dirs = {name: Path(out_dir) / name for name in imagery}
+        for chips_dir in chips_dirs.values():
+            chips_dir.mkdir()
+        (chips_dirs["post"] / "OAM-1-1-18.tif").touch()
+        return {name: str(chips_dir) for name, chips_dir in chips_dirs.items()}
+
+    monkeypatch.setattr(serve_base, "_fetch_chips", fetch_without_pre_tiles)
+    monkeypatch.setattr(serve_base, "load_session", lambda model_uri: object())
+    pipeline = _RecordingPipeline()
+    imagery = {"post": "https://post.example/{z}/{x}/{y}", "pre": "https://pre.example/{z}/{x}/{y}"}
+    body = {**VALID_REQUEST, "imagery": imagery}
+
+    response = asyncio.run(serve_base._predict(_request(client_disconnects=False, body=body), pipeline, False))
+
+    assert response.status_code == 422
+    assert bytes(response.body) == b'{"error":"The imagery has no tiles in this area for input(s): pre"}'
+    assert pipeline.calls == 0
+
+
 def test_predict_reads_image_uri_as_the_image_input(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     from fair.serve import base as serve_base
 
@@ -503,3 +563,82 @@ def test_fetch_chips_raises_the_failed_download_error_and_cancels_the_others(
     with pytest.raises(FileNotFoundError, match="404 for pre"):
         asyncio.run(serve_base._fetch_chips(imagery, [85.5, 27.6, 85.52, 27.63], 18, str(tmp_path)))
     assert cancelled == [imagery["post"]]
+
+
+class _SlowPipeline:
+    def predict(self, session: Any, input_images: dict[str, str], params: dict[str, Any]) -> dict[str, Any]:
+        time.sleep(0.5)
+        return {"type": "FeatureCollection", "features": []}
+
+
+def test_event_loop_stays_responsive_while_a_prediction_is_running(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from fair.serve import base as serve_base
+
+    _patch_fetch_chips(monkeypatch, tmp_path)
+
+    def slow_load_session(model_uri: str) -> object:
+        time.sleep(0.5)
+        return object()
+
+    monkeypatch.setattr(serve_base, "load_session", slow_load_session)
+
+    async def scenario() -> float:
+        prediction = asyncio.ensure_future(
+            serve_base._predict(_request(client_disconnects=False), _SlowPipeline(), False)
+        )
+        ticks = [time.monotonic()]
+        while not prediction.done():
+            await asyncio.sleep(0.02)
+            ticks.append(time.monotonic())
+        assert (await prediction).status_code == 200
+        return max(b - a for a, b in itertools.pairwise(ticks))
+
+    assert asyncio.run(scenario()) < 0.2
+
+
+class _IntervalRecordingPipeline:
+    def __init__(self) -> None:
+        self.intervals: list[tuple[float, float]] = []
+
+    def predict(self, session: Any, input_images: dict[str, str], params: dict[str, Any]) -> dict[str, Any]:
+        started = time.monotonic()
+        time.sleep(0.3)
+        self.intervals.append((started, time.monotonic()))
+        return {"type": "FeatureCollection", "features": []}
+
+
+def test_concurrent_requests_run_predictions_one_at_a_time(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    from fair.serve import base as serve_base
+
+    _patch_fetch_chips(monkeypatch, tmp_path)
+    monkeypatch.setattr(serve_base, "load_session", lambda model_uri: object())
+    pipeline = _IntervalRecordingPipeline()
+
+    async def scenario() -> None:
+        await asyncio.gather(
+            serve_base._predict(_request(client_disconnects=False), pipeline, False),
+            serve_base._predict(_request(client_disconnects=False), pipeline, False),
+        )
+
+    asyncio.run(scenario())
+
+    first, second = sorted(pipeline.intervals)
+    assert first[1] <= second[0]
+
+
+@pytest.mark.parametrize(
+    ("cpu_max", "expected"),
+    [("200000 100000\n", 2), ("150000 100000\n", 1), ("50000 100000\n", 1), ("max 100000\n", None), (None, None)],
+    ids=["two-cpus", "fraction-rounds-down", "under-one-cpu", "no-quota", "no-cgroup-v2"],
+)
+def test_cgroup_cpu_count_reads_whole_cpus_from_the_cgroup_quota(
+    tmp_path: Path, cpu_max: str | None, expected: int | None
+):
+    from fair.serve.base import _cgroup_cpu_count
+
+    path = tmp_path / "cpu.max"
+    if cpu_max is not None:
+        path.write_text(cpu_max)
+    assert _cgroup_cpu_count(path) == expected

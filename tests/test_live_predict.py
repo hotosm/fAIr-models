@@ -56,9 +56,7 @@ def _build_base_model_item(*, with_endpoint: bool = True) -> pystac.Item:
 
 
 def test_public_predict_url_matches_cluster_routing_convention() -> None:
-    # Pins the URL shape served by infra/manifests/ingress.yaml.gotmpl +
-    # KnativeServing config-domain. Changing either side without the other
-    # will route predictions to a nonexistent host.
+    # Must match the <model>.predict.<domain> host the deployment's ingress and Knative config-domain serve.
     assert (
         public_predict_url("dinov3s-buildings", "fair.example.com")
         == "https://dinov3s-buildings.predict.fair.example.com/predict"

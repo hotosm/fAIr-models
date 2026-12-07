@@ -9,7 +9,13 @@ from zenml.enums import ModelStages
 from fair.stac.backend import StacBackend
 from fair.stac.builders import build_local_model_item
 from fair.stac.constants import BASE_MODELS_COLLECTION, DATASETS_COLLECTION, LOCAL_MODELS_COLLECTION
-from fair.stac.validators import validate_item, validate_metrics_against_spec, validate_model_asset_urls
+from fair.stac.splits import split_areas
+from fair.stac.validators import (
+    geometry_keywords,
+    validate_item,
+    validate_metrics_against_spec,
+    validate_model_asset_urls,
+)
 from fair.stac.versioning import deprecate_and_link_successor, find_previous_active_item
 from fair.utils.data import mirror, s3_uri_to_http_url, upload_storage_options
 from fair.utils.storage import LocalModelStoragePaths
@@ -106,6 +112,25 @@ def _upload_model_artifacts(
     return s3_uri_to_http_url(checkpoint_dest), s3_uri_to_http_url(onnx_dest)
 
 
+def _upload_splits(areas: dict[str, Any], item_id: str, prefix: str | None, paths: type[LocalModelStoragePaths]) -> str:
+    import json
+    import tempfile
+    from pathlib import Path
+
+    from upath import UPath
+
+    payload = json.dumps(areas, separators=(",", ":"))
+    if prefix is None:
+        local = Path(tempfile.mkdtemp()) / f"{item_id}-splits.geojson"
+        local.write_text(payload)
+        return str(local)
+
+    dest = paths.splits_file(prefix, item_id)
+    log.info("Uploading split areas -> %s", dest)
+    UPath(dest, **upload_storage_options()).write_text(payload)
+    return s3_uri_to_http_url(dest)
+
+
 def _upload_training_metrics(
     loss_history: dict[str, list[float]],
     item_id: str,
@@ -177,6 +202,7 @@ def publish_promoted_model(
     training_started_at: str | None = None
     training_ended_at: str | None = None
     training_duration_seconds: float | None = None
+    logged_split: dict[str, Any] = {}
     run_links = client.list_model_version_pipeline_run_links(model_version_id=mv.id)
     if not run_links.items:
         log.warning(
@@ -186,6 +212,13 @@ def publish_promoted_model(
         )
     if run_links.items:
         run = run_links.items[0].pipeline_run
+        if split_step := run.steps.get("split_dataset"):
+            if "fair/split" not in split_step.run_metadata:
+                raise RuntimeError("split_dataset ran without logging fair/split metadata")
+            split_metadata = split_step.run_metadata["fair/split"]
+            if not isinstance(split_metadata, dict):
+                raise TypeError(f"split_dataset logged fair/split as {type(split_metadata).__name__}, not a dict")
+            logged_split = split_metadata
         step = run.steps.get("train_model")
         raw_params: dict[str, Any] | None = step.config.parameters if step else run.config.parameters
         hyperparams = (raw_params or {}).get("hyperparameters", {})
@@ -202,9 +235,14 @@ def publish_promoted_model(
         training_duration_seconds = wall_time
     metrics = read_fair_metrics(raw_meta)
     loss_history = read_loss_history(raw_meta)
-    split_info: dict[str, Any] | None = raw_meta.get("fair/split")
+    # The splits asset holds the areas, so chip lists and geometries stay off the item.
+    split_info = {
+        key: value for key, value in logged_split.items() if not key.endswith("_chip_names") and key != "split_areas"
+    }
 
     base_model_item = catalog_manager.get_item(BASE_MODELS_COLLECTION, base_model_item_id)
+    base_title = base_model_item.properties["title"]
+    description = description or f"{model_name}, fine-tuned from {base_title}"
     if errs := validate_metrics_against_spec(metrics or {}, base_model_item):
         msg = f"Evaluation metrics do not match the base model's fair:metrics_spec: {errs}"
         raise RuntimeError(msg)
@@ -217,6 +255,14 @@ def publish_promoted_model(
     if onnx_art is None:
         msg = f"No 'onnx_model' artifact found for {model_name} v{version}"
         raise RuntimeError(msg)
+    split_art = mv.get_artifact("split_info")
+    if split_art is None:
+        msg = (
+            f"No 'split_info' artifact found for {model_name} v{version}; "
+            "retrain it with a pipeline whose split_dataset step returns split_info"
+        )
+        raise RuntimeError(msg)
+    areas = split_areas(split_art.load())
     artifact_version_id = str(weights_art.id)
 
     checkpoint_href, onnx_href = _upload_model_artifacts(
@@ -230,6 +276,8 @@ def publish_promoted_model(
     training_metrics_href: str | None = None
     if loss_history:
         training_metrics_href = _upload_training_metrics(loss_history, new_item_id, artifact_store_prefix, paths_cls)
+
+    splits_href = _upload_splits(areas, new_item_id, artifact_store_prefix, paths_cls)
 
     base_hyperparams = base_model_item.properties.get("mlm:hyperparameters", {}) or {}
     training_hyperparams = {
@@ -252,10 +300,8 @@ def publish_promoted_model(
     # Keywords are additive
     auto_kw: list[str] = []
     auto_kw.extend(base_model_item.properties.get("keywords") or [])
-    auto_kw.extend(dataset_item.properties.get("keywords") or [])
-    geom_type = dataset_item.properties.get("fair:geometry_type")
-    if geom_type:
-        auto_kw.append(geom_type)
+    # Geometry keywords name the output shape, which the base model sets, not the dataset's labels.
+    auto_kw.extend(k for k in dataset_item.properties.get("keywords") or [] if k not in geometry_keywords())
     auto_kw.extend(keywords or [])
     seen: set[str] = set()
     kw = [k for k in auto_kw if k and not (k in seen or seen.add(k))]
@@ -309,6 +355,8 @@ def publish_promoted_model(
         split_info=split_info,
         training_metrics_href=training_metrics_href,
         source_imagery=dataset_source_imagery,
+        splits_href=splits_href,
+        gsd=dataset_item.properties.get("gsd"),
     )
 
     if prev_item is not None and prev_item.properties.get("fair:pinned"):

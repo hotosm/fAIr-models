@@ -6,9 +6,10 @@ registered at training time handles deserialization — PyTorch, Keras,
 TensorFlow, or any custom materializer works transparently.
 """
 
-from typing import Any
+import importlib
+from typing import Annotated, Any
 
-from zenml import step
+from zenml import pipeline, step
 from zenml.client import Client
 
 
@@ -28,3 +29,34 @@ def load_model(
             raise RuntimeError(msg)
         art = results[0]
     return art.load()
+
+
+@step
+def run_inference(
+    model_uri: str,
+    input_images: dict[str, str],
+    inference_params: dict[str, Any],
+    entrypoint: str,
+) -> Annotated[dict[str, Any], "predictions"]:
+    from fair.serve.base import load_session
+    from fair.utils.data import resolve_directory
+
+    module, _, function = entrypoint.partition(":")
+    predict = getattr(importlib.import_module(module), function)
+    chips = {name: str(resolve_directory(href)) for name, href in input_images.items()}
+    return predict(load_session(model_uri), chips, inference_params)
+
+
+@pipeline
+def inference_pipeline(
+    model_uri: str,
+    input_images: dict[str, str],
+    inference_params: dict[str, Any],
+    entrypoint: str,
+) -> None:
+    run_inference(
+        model_uri=model_uri,
+        input_images=input_images,
+        inference_params=inference_params,
+        entrypoint=entrypoint,
+    )

@@ -32,6 +32,8 @@
     "description": "Frozen DINOv3-ViT-S/16 (LVD1689M) encoder with a UperNet decoder, multi-task auxiliary heads (boundary + signed distance), and watershed instance separation, for binary building segmentation from very high resolution RGB aerial imagery. Decoder pretrained on hotosm/vhr-building-segmentation (~37k chips, OAM + OSM, global). Approximately 6.6x smaller than the dinov3l-buildings ViT-L variant (53M total params vs 343M, 462 MB ckpt vs 1.73 GB) for edge / constrained-infra deployment at a measurable accuracy cost. Intended for direct inference or decoder fine-tuning on small downstream OAM + OSM labelled sets (~100-200 chips).",
     "mlm:name": "dinov3s-buildings",
     "mlm:architecture": "ViT-S/16 + UperNet",
+    "mlm:total_parameters": 51321332,
+    "fair:flops": 119522703888,
     "mlm:tasks": ["semantic-segmentation"],
     "mlm:framework": "PyTorch",
     "mlm:framework_version": "2.7.1",
@@ -47,6 +49,7 @@
     "fair:memory_request": "4Gi",
     "fair:memory_limit": "6Gi",
     "fair:recommended_zoom": 19,
+    "gsd": 0.3,
     "fair:preview": {
       "center": [-13.23723, 8.47532],
       "zoom": { "recommended": 19, "min": 14, "max": 22 },
@@ -59,7 +62,7 @@
       "place": { "name": "Freetown", "country": "Sierra Leone", "country_code": "SL" }
     },
     "keywords": ["building", "semantic-segmentation", "polygon"],
-    "license": "Apache-2.0",
+    "license": "other",
     "version": "1",
     "deprecated": false,
     "providers": [
@@ -140,7 +143,12 @@
         },
         "classification:classes": [
           { "name": "background", "value": 0, "description": "Non-building pixels" },
-          { "name": "building", "value": 1, "description": "Building footprints" }
+          {
+            "name": "building",
+            "value": 1,
+            "description": "Building footprints",
+            "fair:osm_tags": { "building": ["*"] }
+          }
         ],
         "post_processing_function": {
           "format": "python",
@@ -153,7 +161,7 @@
         "description": "Building polygons after watershed post-processing, one row per feature.",
         "tasks": ["semantic-segmentation"],
         "result": { "shape": [-1, 2], "dim_order": ["batch", "variables"], "data_type": "float32" },
-        "variables": ["class", "score"],
+        "variables": ["class", "confidence"],
         "classification:classes": [
           { "name": "building", "value": 1, "description": "Building footprints" }
         ],
@@ -179,7 +187,7 @@
         "values": [1],
         "data_type": "uint8"
       },
-      "score": {
+      "confidence": {
         "dimensions": ["features"],
         "type": "data",
         "description": "Mean building probability over the polygon.",
@@ -412,13 +420,16 @@
       "href": "ghcr.io/hotosm/fair-models/dinov3s_buildings:latest",
       "type": "application/vnd.oci.image.index.v1+json",
       "title": "Training Docker Image",
-      "roles": ["mlm:training-runtime"]
+      "roles": ["mlm:training-runtime"],
+      "mlm:accelerator": "cuda",
+      "mlm:accelerator_count": 1
     },
     "mlm:inference": {
       "href": "ghcr.io/hotosm/fair-models/dinov3s_buildings:latest-inference",
       "type": "application/vnd.oci.image.index.v1+json",
       "title": "Inference Docker Image",
-      "roles": ["mlm:inference-runtime"]
+      "roles": ["mlm:inference-runtime"],
+      "mlm:accelerator": "amd64"
     },
     "readme": {
       "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/dinov3s_buildings/README.md",
@@ -430,9 +441,9 @@
   "links": [
     {
       "rel": "license",
-      "href": "https://www.apache.org/licenses/LICENSE-2.0",
+      "href": "https://github.com/facebookresearch/dinov3/blob/main/LICENSE.md",
       "type": "text/html",
-      "title": "Apache License 2.0"
+      "title": "DINOv3 License"
     },
     {
       "rel": "cite-as",

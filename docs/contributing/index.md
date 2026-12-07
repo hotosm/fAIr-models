@@ -4,9 +4,7 @@ icon: lucide/heart-handshake
 
 # Contributing
 
-Thank you for your interest in contributing to fAIr Models! This project is
-part of [HOT (Humanitarian OpenStreetMap Team)](https://www.hotosm.org/) and
-powers AI-assisted mapping for humanitarian response.
+fAIr Models is part of [HOT (Humanitarian OpenStreetMap Team)](https://www.hotosm.org/).
 
 ## Ways to Contribute
 
@@ -40,11 +38,11 @@ just setup
 
 !!! tip
 
-    - **Linting, formatting & type checking:** `ruff` + `ty` : run `just lint` before submitting
-    - **Tests:** `pytest` : run `just test`, all tests must pass
-    - **Validation:** run `just validate` to check STAC items and model pipelines
-    - **Commits:** [Conventional Commits](https://www.conventionalcommits.org/)
-      enforced via `commitizen` and pre-commit hooks
+    - Run `just lint` (`ruff` and `ty`) for linting, formatting and type checking before submitting.
+    - Run `just test` (`pytest`). All tests must pass.
+    - Run `just validate` to check STAC items and model pipelines.
+    - Commits follow [Conventional Commits](https://www.conventionalcommits.org/),
+      enforced via `commitizen` and pre-commit hooks.
 
 ## Pull Request Process
 

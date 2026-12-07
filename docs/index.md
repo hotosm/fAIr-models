@@ -35,8 +35,8 @@ before submitting to the fAIr platform.
 
 !!! tip "Start here"
 
-    - :lucide-rocket: [Getting Started](getting-started.md) : install, run example, understand the workflow
-    - :lucide-blocks: [Architecture](architecture.md) : STAC catalog structure, flows, infrastructure
-    - :lucide-box: [Contributing a Model](contributing/model.md) : add your model to fAIr
-    - :lucide-book-open: [API Reference](reference/index.md) : Python package documentation
-    - :lucide-clock: [Changelog](changelog.md) : release history
+    - :lucide-rocket: [Getting Started](getting-started.md): install, run example, understand the workflow
+    - :lucide-blocks: [Architecture](architecture.md): STAC catalog structure, flows, infrastructure
+    - :lucide-box: [Contributing a Model](contributing/model.md): add a model to fAIr
+    - :lucide-book-open: [API Reference](reference/index.md): Python package documentation
+    - :lucide-clock: [Changelog](changelog.md): release history

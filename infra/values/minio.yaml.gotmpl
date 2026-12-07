@@ -25,7 +25,3 @@ buckets:
     policy: none
   - name: zenml
     policy: download
-{{- with .Values.infraNodeSelector }}
-nodeSelector:
-{{ toYaml . | indent 2 }}
-{{- end }}

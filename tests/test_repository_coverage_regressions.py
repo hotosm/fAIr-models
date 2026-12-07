@@ -370,6 +370,7 @@ def test_config_helpers_cover_edge_cases(monkeypatch: pytest.MonkeyPatch, tmp_pa
         _base_model(),
         _dataset_item(tmp_path),
         model_name="tracked",
+        labels_href="labels/",
         experiment_tracker="mlflow_tracker",
     )
     assert tracker_config["steps"]["train_model"]["experiment_tracker"] == "mlflow_tracker"
@@ -380,17 +381,12 @@ def test_config_helpers_cover_edge_cases(monkeypatch: pytest.MonkeyPatch, tmp_pa
     dataset_item = _dataset_item(tmp_path)
     del dataset_item.assets["chips-image"]
     with pytest.raises(KeyError, match="has no chips for model input"):
-        generate_training_config(base_item, dataset_item, model_name="demo")
-
-    dataset_item = _dataset_item(tmp_path)
-    del dataset_item.assets["labels"]
-    with pytest.raises(KeyError, match="missing 'labels' asset"):
-        generate_training_config(base_item, dataset_item, model_name="demo")
+        generate_training_config(base_item, dataset_item, model_name="demo", labels_href="labels/")
 
     base_item = _base_model()
     del base_item.assets["checkpoint"]
     with pytest.raises(KeyError, match="missing 'checkpoint' asset"):
-        generate_training_config(base_item, _dataset_item(tmp_path), model_name="demo")
+        generate_training_config(base_item, _dataset_item(tmp_path), model_name="demo", labels_href="labels/")
 
     local_model = _local_model()
     del local_model.assets["model"]
@@ -568,7 +564,10 @@ def test_publish_promoted_model_covers_missing_onnx_and_local_store(
     onnx_art.id = "onnx-artifact"
     onnx_art.uri = str(onnx_dir)
     mv.id = "mv-2"
-    mv.get_artifact.side_effect = lambda name: {"trained_model_artifact": weights_art, "onnx_model": onnx_art}.get(name)
+    split_art = MagicMock()
+    split_art.load.return_value = {"train_chip_names": ["OAM-1-1-2.tif"], "val_chip_names": ["OAM-2-1-2.tif"]}
+    artifacts = {"trained_model_artifact": weights_art, "onnx_model": onnx_art, "split_info": split_art}
+    mv.get_artifact.side_effect = artifacts.get
     monkeypatch.setattr(
         "fair.zenml.promotion.validate_model_asset_urls",
         lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("should not run for local files")),
@@ -592,6 +591,7 @@ def test_publish_promoted_model_covers_missing_onnx_and_local_store(
         "fair.zenml.promotion._upload_model_artifacts",
         lambda **_kwargs: ("https://example.com/checkpoint.pt", "https://example.com/model.onnx"),
     )
+    monkeypatch.setattr("fair.zenml.promotion._upload_splits", lambda *_args: "https://example.com/splits.geojson")
     mv.id = "mv-3"
     with pytest.raises(RuntimeError, match="Asset URL validation failed"):
         publish_promoted_model(

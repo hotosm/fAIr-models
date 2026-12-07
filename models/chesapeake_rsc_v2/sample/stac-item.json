@@ -1,0 +1,122 @@
+{
+  "type": "Feature",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://stac-extensions.github.io/label/v1.0.1/schema.json",
+    "https://stac-extensions.github.io/file/v2.1.0/schema.json",
+    "https://stac-extensions.github.io/version/v1.2.0/schema.json",
+    "https://hotosm.github.io/fAIr-models/schemas/v1.0.0/dataset/schema.json"
+  ],
+  "id": "chesapeake-rsc-v2-sample",
+  "geometry": {
+    "type": "MultiPolygon",
+    "coordinates": [
+      [
+        [
+          [
+            85.51347198486329,
+            27.63123757959144
+          ],
+          [
+            85.52443084716796,
+            27.63123757959144
+          ],
+          [
+            85.52443084716796,
+            27.64094302901398
+          ],
+          [
+            85.51347198486329,
+            27.64094302901398
+          ],
+          [
+            85.51347198486329,
+            27.63123757959144
+          ]
+        ]
+      ]
+    ]
+  },
+  "bbox": [
+    85.51347198486329,
+    27.63123757959144,
+    85.52443084716796,
+    27.64094302901398
+  ],
+  "properties": {
+    "title": "chesapeake-rsc-v2-sample",
+    "description": "Sample for the chesapeake_rsc_v2 pipeline: OSM roads over OpenAerialMap imagery of Banepa, Nepal.",
+    "label:type": "vector",
+    "label:tasks": [
+      "semantic-segmentation"
+    ],
+    "label:classes": [
+      {
+        "name": "highway",
+        "classes": [
+          "cycleway",
+          "footway",
+          "living_street",
+          "path",
+          "residential",
+          "service",
+          "steps",
+          "track",
+          "trunk",
+          "unclassified"
+        ]
+      }
+    ],
+    "label:properties": [
+      "highway"
+    ],
+    "keywords": [
+      "road",
+      "semantic-segmentation",
+      "line"
+    ],
+    "fair:user_id": "anonymous",
+    "version": "1",
+    "deprecated": false,
+    "providers": [
+      {
+        "name": "anonymous",
+        "roles": [
+          "producer"
+        ]
+      }
+    ],
+    "fair:source_imagery": "https://api.imagery.hotosm.org/raster/collections/openaerialmap/items/6aede45b66f7753dff6a06a8/tiles/WebMercatorQuad/{z}/{x}/{y}.tif?assets=visual",
+    "fair:geometry_type": "line",
+    "license": "ODbL-1.0",
+    "label:description": "OSM highways with their tags.",
+    "created": "2026-12-03T12:25:51.786020+00:00",
+    "updated": "2026-12-03T12:25:51.786020+00:00",
+    "datetime": "2026-12-03T12:25:51.786020Z"
+  },
+  "links": [
+    {
+      "rel": "source",
+      "href": "https://api.imagery.hotosm.org/raster/collections/openaerialmap/items/6aede45b66f7753dff6a06a8/tiles/WebMercatorQuad/{z}/{x}/{y}.tif?assets=visual",
+      "title": "Imagery for input image"
+    }
+  ],
+  "assets": {
+    "chips-image": {
+      "href": "image.tif",
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+      "title": "Chips for input image",
+      "roles": [
+        "data"
+      ]
+    },
+    "labels": {
+      "href": "labels.parquet",
+      "type": "application/vnd.apache.parquet",
+      "title": "Training labels",
+      "roles": [
+        "labels"
+      ]
+    }
+  }
+}

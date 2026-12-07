@@ -45,20 +45,38 @@ def preprocess(image_path: Any) -> Any:
     return rgb[np.newaxis]
 
 
+def _panel_probability(logits: Any) -> Any:
+    """The panel probability of every pixel of a (1, H, W) logit map: the sigmoid of its one channel."""
+    import numpy as np
+
+    return 1.0 / (1.0 + np.exp(-np.clip(np.asarray(logits, dtype=np.float64)[0], -50.0, 50.0)))
+
+
 def postprocess(logits: Any, threshold: float) -> Any:
     """Turn a (1, H, W) solar panel logit map into a uint8 panel mask."""
     import numpy as np
 
-    logits = np.asarray(logits, dtype=np.float64)
-    # One output channel: the sigmoid of the logit is the panel probability.
-    panel_probability = 1.0 / (1.0 + np.exp(-logits[0]))
-    return (panel_probability >= threshold).astype(np.uint8)
+    return (_panel_probability(logits) >= threshold).astype(np.uint8)
+
+
+def _mean_per_polygon(values: Any, polygons: list[Any]) -> list[float]:
+    """Mean of `values` over the pixels of each polygon, the polygons in pixel coordinates."""
+    import numpy as np
+    from rasterio.features import rasterize
+
+    if not polygons:
+        return []
+    ids = rasterize([(polygon, i) for i, polygon in enumerate(polygons, start=1)], out_shape=values.shape, fill=0)
+    sums = np.bincount(ids.ravel(), weights=values.ravel(), minlength=len(polygons) + 1)
+    counts = np.bincount(ids.ravel(), minlength=len(polygons) + 1)
+    return [float(sums[i] / max(counts[i], 1)) for i in range(1, len(polygons) + 1)]
 
 
 def predict(session: Any, input_images: dict[str, str], params: dict[str, Any]) -> dict[str, Any]:
     import rasterio
     from pyproj import Transformer
     from rasterio.features import shapes
+    from shapely.affinity import affine_transform
     from shapely.geometry import mapping, shape
     from shapely.ops import transform as shapely_transform
 
@@ -76,10 +94,19 @@ def predict(session: Any, input_images: dict[str, str], params: dict[str, Any]) 
             to_wgs84 = Transformer.from_crs(src.crs, "EPSG:4326", always_xy=True)
         logits = session.run(None, {input_name: preprocess(chip_path)})[0][0]
         mask = postprocess(logits, threshold)
-        for geom, _ in shapes(mask, mask=mask.astype(bool), transform=transform):
-            polygon = shapely_transform(lambda x, y, _z=None, t=to_wgs84: t.transform(x, y), shape(geom))
+        # Panels in pixel coordinates first, so each one's mean probability is read from its own pixels.
+        pixels = [shape(geom) for geom, _ in shapes(mask, mask=mask.astype(bool))]
+        to_crs = [transform.a, transform.b, transform.d, transform.e, transform.c, transform.f]
+        for piece, confidence in zip(pixels, _mean_per_polygon(_panel_probability(logits), pixels), strict=True):
+            polygon = shapely_transform(
+                lambda x, y, _z=None, t=to_wgs84: t.transform(x, y), affine_transform(piece, to_crs)
+            )
             features.append(
-                {"type": "Feature", "properties": {"class": 1, "label": "solar_panel"}, "geometry": mapping(polygon)}
+                {
+                    "type": "Feature",
+                    "properties": {"class": 1, "confidence": round(confidence, 3)},
+                    "geometry": mapping(polygon),
+                }
             )
     return {"type": "FeatureCollection", "features": features}
 
@@ -189,7 +216,8 @@ def _augment(images: Any, masks: Any) -> tuple[Any, Any]:
             image, mask = image[:, :, ::-1], mask[:, :, ::-1]
         x.append(image)
         y.append(mask)
-    return np.stack(x).astype(np.float32) / 255.0, np.stack(y).astype(np.float32)
+    # Turned arrays keep their turned memory layout through np.stack; the losses need plain C order.
+    return np.ascontiguousarray(np.stack(x), np.float32) / 255.0, np.ascontiguousarray(np.stack(y), np.float32)
 
 
 def _panel_probabilities(model: Any, images: Any, batch_size: int = 8) -> Any:

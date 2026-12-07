@@ -76,6 +76,21 @@ def test_labels_burn_onto_the_blue_half(generate_toy_dataset: dict[str, Path]) -
     assert (masks[:, 0, :, 128:] == 0).all()
 
 
+def test_augment_hands_the_losses_plain_c_order_arrays() -> None:
+    import numpy as np
+
+    from models.unet_solar_pv.pipeline import _augment
+
+    # Two chips turned the same way keep the turned memory layout through np.stack unless copied to C order.
+    images = np.arange(2 * 3 * 256 * 256, dtype=np.uint8).reshape(2, 3, 256, 256)
+    masks = np.zeros((2, 1, 256, 256), np.float32)
+    for seed in range(16):
+        np.random.seed(seed)
+        x, y = _augment(images, masks)
+        assert x.flags.c_contiguous and y.flags.c_contiguous
+        assert x.dtype == y.dtype == np.float32
+
+
 def test_train_model(generate_toy_dataset: dict[str, Path], base_checkpoint: Path) -> None:
     import torch
 
@@ -134,7 +149,10 @@ def test_run_inference(panel_chips: Path, toy_model: Path) -> None:
 
     panels = unary_union([shape(f["geometry"]) for f in result["features"]])
     left_half = box(WEST, SOUTH, (WEST + EAST) / 2, NORTH)
-    assert {f["properties"]["label"] for f in result["features"]} == {"solar_panel"}
+    # Every toy panel pixel scores sigmoid(4 * 224 / 255 - 2), so each polygon's mean probability is 0.82.
+    assert {tuple(sorted(f["properties"].items())) for f in result["features"]} == {
+        (("class", 1), ("confidence", 0.82))
+    }
     assert panels.symmetric_difference(left_half).area < 0.01 * left_half.area
 
 

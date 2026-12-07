@@ -17,7 +17,7 @@ probability is thresholded, and the mask is vectorised into GeoJSON polygons.
 | ---------- | ------------------------------ | ---------------------------------------- |
 | Input      | `[batch, 3, 256, 256]` float32 | RGB values divided by 255                |
 | Output     | `[batch, 1, 256, 256]` float32 | One solar panel logit per pixel          |
-| Prediction | GeoJSON                        | Solar panel polygons in EPSG:4326        |
+| Prediction | GeoJSON                        | Solar panel polygons in EPSG:4326 with `class` 1 and `confidence` |
 
 The ImageNet mean and standard deviation are applied inside the ONNX graph.
 `confidence_threshold` (default 0.5) is the minimum panel probability, the sigmoid
@@ -93,7 +93,8 @@ roofs can be mistaken for panels.
 ## Usage
 
 Pick Solar PV Panels in fAIr, draw an area over true-colour imagery at zoom 20 (or
-19) and run a prediction: panels come back as polygons labelled `solar_panel`.
+19) and run a prediction: panels come back as polygons with `class` 1 and `confidence`,
+the mean panel probability over the polygon.
 Raise `confidence_threshold` to keep only the surest panels, or lower it towards
 0.3 to find more arrays at the cost of a few false alarms. Batch predictions run
 the same code through `inference_pipeline`. To adapt the model to a new city, label

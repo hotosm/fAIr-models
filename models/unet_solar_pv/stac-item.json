@@ -38,6 +38,8 @@
     "mlm:pretrained": true,
     "mlm:pretrained_source": "ImageNet",
     "mlm:accelerator": "amd64",
+    "mlm:total_parameters": 24426871,
+    "fair:flops": 15654518784,
     "fair:recommended_zoom": 20,
     "fair:preview": {
       "center": [7.43293, 10.47003],
@@ -50,7 +52,14 @@
       },
       "place": { "name": "Kaduna", "country": "Nigeria", "country_code": "NG" }
     },
-    "keywords": ["solar", "solar-panel", "photovoltaic", "energy", "semantic-segmentation", "polygon"],
+    "keywords": [
+      "solar",
+      "solar-panel",
+      "photovoltaic",
+      "energy",
+      "semantic-segmentation",
+      "polygon"
+    ],
     "license": "Apache-2.0",
     "version": "1",
     "deprecated": false,
@@ -218,7 +227,12 @@
         },
         "classification:classes": [
           { "name": "background", "value": 0, "description": "Pixels that are not solar panels" },
-          { "name": "solar_panel", "value": 1, "description": "Solar PV panel pixels" }
+          {
+            "name": "solar_panel",
+            "value": 1,
+            "description": "Solar PV panel pixels",
+            "fair:osm_tags": { "generator:source": ["solar"] }
+          }
         ],
         "post_processing_function": {
           "format": "python",
@@ -230,8 +244,15 @@
         "description": "Solar panel polygons traced from the thresholded pixel mask, one row per feature.",
         "tasks": ["semantic-segmentation"],
         "result": { "shape": [-1, 2], "dim_order": ["batch", "variables"], "data_type": "float32" },
-        "variables": ["class", "label"],
-        "classification:classes": [{ "name": "solar_panel", "value": 1, "description": "Solar PV panel pixels" }],
+        "variables": ["class", "confidence"],
+        "classification:classes": [
+          {
+            "name": "solar_panel",
+            "value": 1,
+            "description": "Solar PV panel pixels",
+            "fair:osm_tags": { "generator:source": ["solar"] }
+          }
+        ],
         "post_processing_function": {
           "format": "python",
           "expression": "models.unet_solar_pv.pipeline:postprocess"
@@ -247,18 +268,19 @@
       }
     },
     "cube:variables": {
-      "label": {
-        "dimensions": ["features"],
-        "type": "data",
-        "description": "Class name of the predicted class (solar_panel).",
-        "values": ["solar_panel"]
-      },
       "class": {
         "dimensions": ["features"],
         "type": "data",
         "description": "Predicted class value (1 = solar_panel).",
         "values": [1],
         "data_type": "uint8"
+      },
+      "confidence": {
+        "dimensions": ["features"],
+        "type": "data",
+        "description": "Mean solar panel probability over the polygon.",
+        "extent": [0, 1],
+        "data_type": "float32"
       }
     },
     "mlm:hyperparameters": {

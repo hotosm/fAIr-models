@@ -170,9 +170,13 @@ the ONNX model for live prediction. With the repository's tooling,
 against the local stack.
 
 **Inference.** fAIr passes a directory of GeoTIFF chips under the `image` input.
-Each chip is resized to 256 × 256 if needed, run through the ONNX model,
-decoded into instances and returned as one GeoJSON `FeatureCollection` of
-polygons in EPSG:4326. The parameters are `confidence_threshold` (mask
+The chips are stitched into one mosaic at their native resolution, which the
+ONNX model covers with 256 × 256 windows at a 128-pixel stride. Overlapping
+windows are blended with Hann weights, so each pixel is predicted mostly from
+windows where it lies near the centre, and the mosaic is decoded once. A
+building that crosses a chip border therefore comes out as one polygon, and
+chips of any size keep their georeference. The result is one GeoJSON
+`FeatureCollection` of polygons in EPSG:4326. The parameters are `confidence_threshold` (mask
 threshold, default 0.5), `seed_h` (minimum height of a centreness peak, default
 0.4; higher merges more), `min_instance_px` (default 30) and `tta` (flip and
 transpose averaging, default off).
@@ -180,16 +184,19 @@ transpose averaging, default off).
 **Fine-tuning.** fAIr supplies OpenAerialMap chips and a GeoJSON of building
 polygons. The pipeline loads the published weights, freezes the encoder and
 trains the decoder with a BCE plus Dice loss on the mask channel, using a
-spatial block split (4 × 4 OpenAerialMap tiles) so that neighbouring chips do
-not leak between training and validation. The default budget is 15 epochs,
+spatial block split (4 × 4 OpenAerialMap tiles, smaller when an area fits in
+one block) so that neighbouring chips do not leak between training and
+validation. The default budget is 15 epochs,
 batch 8, learning rate 5e-5. Validation reports pixel accuracy, mean IoU and
 per-class IoU, and the result is exported to ONNX.
 
 ## Hardware Requirements
 
-Inference runs on CPU. On an Intel i9-10900KF (20 threads), one 256 × 256 chip
-takes about 29 ms through the ONNX model and a few milliseconds to decode;
-with `tta` enabled it takes about 350 ms. The ONNX file is 78 MB. Fine-tuning
+Inference runs on CPU. On an Intel i9-10900KF (20 threads), one 256 × 256
+window takes about 29 ms through the ONNX model; with `tta` enabled it takes
+about 350 ms. The sliding window needs about four windows per chip over a
+larger area, so inference takes about four times as long as one pass per chip
+(3.7 times on the 256-chip Banepa area). The ONNX file is 78 MB. Fine-tuning
 runs on CPU for small smoke tests, but a CUDA GPU is recommended for real
 datasets.
 

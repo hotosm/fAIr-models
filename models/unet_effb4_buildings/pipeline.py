@@ -174,16 +174,6 @@ def _build_model(num_output_channels: int = NUM_OUTPUT_CHANNELS) -> Any:
     )
 
 
-def _resize_chw(arr: Any, size: int) -> Any:
-    import numpy as np
-    from PIL import Image
-
-    channels = [
-        np.asarray(Image.fromarray(arr[c]).resize((size, size), Image.Resampling.BILINEAR)) for c in range(arr.shape[0])
-    ]
-    return np.stack(channels, axis=0).astype(np.float32)
-
-
 def _normalise(arr: Any) -> Any:
     """Apply ImageNet normalisation to a CHW float32 array in [0, 1]."""
     import numpy as np
@@ -226,17 +216,22 @@ def decode_probabilities(
     Seeds are h-maxima of the centreness channel inside the mask; instances
     smaller than min_instance_px are dropped to background.
     """
+    return _decode(prob[MASK_CHANNEL], prob[CENTRENESS_CHANNEL], threshold, h, min_instance_px)
+
+
+def _decode(mask_prob: Any, centreness_prob: Any, threshold: float, h: float, min_instance_px: int) -> Any:
+    """`decode_probabilities` on the mask and centreness probability maps (H, W)."""
     import numpy as np
     from scipy import ndimage
     from skimage.morphology import h_maxima
     from skimage.segmentation import watershed
 
-    mask = prob[MASK_CHANNEL] > threshold
+    mask = mask_prob > threshold
     if not mask.any():
         return np.zeros(mask.shape, np.int32)
 
     # Flatten the centreness outside the mask so no maximum is found there
-    centreness = prob[CENTRENESS_CHANNEL].astype(np.float64)
+    centreness = centreness_prob.astype(np.float64)
     centreness[~mask] = centreness[mask].min()
     seeds = ndimage.label(h_maxima(centreness, h).astype(bool) & mask)[0]
     if seeds.max() == 0:
@@ -295,18 +290,73 @@ def _d4_mean(outputs: Any) -> Any:
     return np.mean(restored, axis=0)
 
 
-def _preprocess_onnx_image(img_path: Any) -> tuple[Any, Any, Any]:
+def _mosaic(img_paths: list[Any]) -> tuple[Any, Any, Any, Any]:
+    """Stitch georeferenced chips into one RGB mosaic at their native resolution.
+
+    Returns (uint8 image (3, H, W), boolean map of the pixels a chip covers, transform, crs).
+    """
     import numpy as np
     import rasterio
+    from rasterio.merge import merge
+    from rasterio.windows import from_bounds
 
-    with rasterio.open(img_path) as src:
-        arr = src.read([1, 2, 3]).astype(np.float32) / 255.0
-        transform = src.transform
-        crs = src.crs
-    if arr.shape[-2:] != (MODEL_INPUT_SIZE, MODEL_INPUT_SIZE):
-        arr = _resize_chw(arr, MODEL_INPUT_SIZE)
-    arr = _normalise(arr)
-    return arr[np.newaxis, ...], transform, crs
+    sources = [rasterio.open(p) for p in img_paths]
+    try:
+        if len({str(s.crs) for s in sources}) > 1:
+            raise ValueError("input chips must share one CRS to be stitched")
+        image, transform = merge(sources, indexes=[1, 2, 3])
+        covered = np.zeros(image.shape[1:], bool)
+        for s in sources:
+            window = from_bounds(*s.bounds, transform=transform).round_offsets().round_lengths()
+            covered[window.toslices()] = True
+        return image.astype(np.uint8), covered, transform, sources[0].crs
+    finally:
+        for s in sources:
+            s.close()
+
+
+def _hann_window(size: int) -> Any:
+    """2-D periodic Hann weights; copies shifted by half the size sum to exactly 1."""
+    import numpy as np
+
+    w = np.sin(np.pi * np.arange(size) / size) ** 2
+    return np.outer(w, w).astype(np.float32)
+
+
+def _sliding_probabilities(session: Any, image: Any, tta: bool) -> tuple[Any, Any]:
+    """Mask and centreness probabilities of a uint8 (3, H, W) image of any size.
+
+    The model sees MODEL_INPUT_SIZE windows at half-window stride over the image, reflect-padded
+    by half a window so every pixel lies inside the windows that cover it. Overlapping windows are
+    blended with Hann weights, so a window's edges, where the model lacks context, count least.
+    Sums are kept in float64 and returned as float32: where the windows agree, a pixel gets back
+    the model's exact value, so a flat centreness peak stays flat instead of splitting into
+    several seeds on rounding noise.
+    """
+    import numpy as np
+    from scipy.special import expit
+
+    size, step = MODEL_INPUT_SIZE, MODEL_INPUT_SIZE // 2
+    height, width = image.shape[1:]
+    padded = np.pad(image, ((0, 0), (step, step + (-height) % step), (step, step + (-width) % step)), mode="reflect")
+    weight = _hann_window(size).astype(np.float64)
+    mask = np.zeros(padded.shape[1:], np.float64)
+    centreness = np.zeros(padded.shape[1:], np.float64)
+    total = np.zeros(padded.shape[1:], np.float64)
+    input_name = session.get_inputs()[0].name
+    for y in range(0, padded.shape[1] - size + 1, step):
+        for x in range(0, padded.shape[2] - size + 1, step):
+            batch = _normalise(padded[:, y : y + size, x : x + size].astype(np.float32) / 255.0)[np.newaxis]
+            if tta:
+                prob = _d4_mean(expit(session.run(None, {input_name: _d4_views(batch)})[0]))
+            else:
+                prob = expit(session.run(None, {input_name: batch})[0][0])  # (4, size, size)
+            mask[y : y + size, x : x + size] += prob[MASK_CHANNEL] * weight
+            centreness[y : y + size, x : x + size] += prob[CENTRENESS_CHANNEL] * weight
+            total[y : y + size, x : x + size] += weight
+    inner = (slice(step, step + height), slice(step, step + width))
+    total = total[inner]  # every inner pixel lies in two windows per axis, so its weights sum to 1
+    return (mask[inner] / total).astype(np.float32), (centreness[inner] / total).astype(np.float32)
 
 
 def _vectorize_instance_labels(label_map: Any, mask_prob: Any, transform: Any, crs: Any) -> list[dict[str, Any]]:
@@ -344,15 +394,17 @@ def _build_feature_collection(features: list[dict[str, Any]]) -> dict[str, Any]:
 def predict(session: Any, input_images: dict[str, str], params: dict[str, Any]) -> dict[str, Any]:
     """Run ONNX inference and return a GeoJSON FeatureCollection of building instances.
 
+    The chips are stitched into one mosaic at their native resolution, predicted with
+    overlapping windows and decoded once, so a building that crosses a chip border
+    comes out as one polygon.
+
     Args:
         session:      ONNX InferenceSession.
         input_images: {"image": path (local or cloud) to a directory of GeoTIFF chips}.
         params:       Must contain "confidence_threshold" (float 0-1). Optional:
                       "seed_h", "min_instance_px", "tta" (d4 test-time augmentation,
-                      8 forward passes per chip).
+                      8 forward passes per window).
     """
-    from scipy.special import expit
-
     from fair.utils.data import resolve_directory
 
     if "confidence_threshold" not in params:
@@ -361,25 +413,18 @@ def predict(session: Any, input_images: dict[str, str], params: dict[str, Any]) 
     h = float(params.get("seed_h", DEFAULT_SEED_H))
     min_instance_px = int(params.get("min_instance_px", DEFAULT_MIN_INSTANCE_PX))
     tta = bool(params.get("tta", False))
-    input_name = session.get_inputs()[0].name
 
     input_dir = resolve_directory(input_images[IMAGE_INPUT])
-    patterns = ("*.png", "*.tif", "*.tiff")
-    img_paths = sorted(p for pat in patterns for p in input_dir.glob(pat))
+    img_paths = sorted(p for pat in ("*.tif", "*.tiff") for p in input_dir.glob(pat))
     if not img_paths:
-        msg = f"No input images found in {input_dir}"
+        msg = f"No input GeoTIFF chips found in {input_dir}"
         raise FileNotFoundError(msg)
 
-    features: list[dict[str, Any]] = []
-    for img_path in img_paths:
-        batch, transform, crs = _preprocess_onnx_image(img_path)
-        if tta:
-            prob = _d4_mean(expit(session.run(None, {input_name: _d4_views(batch)})[0]))
-        else:
-            prob = expit(session.run(None, {input_name: batch})[0][0])  # (4, H, W)
-        label_map = decode_probabilities(prob, threshold=threshold, h=h, min_instance_px=min_instance_px)
-        features.extend(_vectorize_instance_labels(label_map, prob[MASK_CHANNEL], transform, crs))
-    return _build_feature_collection(features)
+    image, covered, transform, crs = _mosaic(img_paths)
+    mask_prob, centreness_prob = _sliding_probabilities(session, image, tta)
+    mask_prob[~covered] = 0.0  # no buildings in gaps between chips
+    label_map = _decode(mask_prob, centreness_prob, threshold, h, min_instance_px)
+    return _build_feature_collection(_vectorize_instance_labels(label_map, mask_prob, transform, crs))
 
 
 # ---------------------------------------------------------------------------

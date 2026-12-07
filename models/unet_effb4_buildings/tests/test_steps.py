@@ -103,6 +103,85 @@ def test_small_instances_are_dropped() -> None:
     assert instance_count(postprocess(chip.logits, min_instance_px=0)) == 2
 
 
+class FakeSession:
+    """Stands in for the ONNX model: building mask where the input is red, centreness peak where it is green."""
+
+    class _Input:
+        name = "input"
+
+    def get_inputs(self) -> list:
+        return [self._Input()]
+
+    def run(self, _outputs: object, feed: dict) -> list[np.ndarray]:
+        x = next(iter(feed.values()))  # (B, 3, H, W), ImageNet-normalised: > 0 means a bright band
+        out = np.full((x.shape[0], 4, x.shape[2], x.shape[3]), -8.0, np.float32)
+        out[:, 0][x[:, 0] > 0] = 8.0
+        out[:, 3][x[:, 1] > 0] = 8.0
+        return [out]
+
+
+RES = 3e-6  # degrees per pixel, about 30 cm
+
+
+def _write_chip(path: Path, rgb: np.ndarray, west: float, north: float) -> None:
+    import rasterio
+    from rasterio.transform import from_origin
+
+    with rasterio.open(
+        path,
+        "w",
+        driver="GTiff",
+        width=rgb.shape[2],
+        height=rgb.shape[1],
+        count=3,
+        dtype="uint8",
+        crs="EPSG:4326",
+        transform=from_origin(west, north, RES, RES),
+    ) as dst:
+        dst.write(rgb)
+
+
+def _building(rgb: np.ndarray, rows: slice, cols: slice, centre: tuple[slice, slice]) -> None:
+    rgb[0, rows, cols] = 255
+    rgb[1][centre] = 255
+
+
+def test_predict_keeps_a_building_whole_across_chip_borders(tmp_path: Path) -> None:
+    from shapely.geometry import shape
+
+    from models.unet_effb4_buildings.pipeline import predict
+
+    left, right = np.zeros((3, 256, 256), np.uint8), np.zeros((3, 256, 256), np.uint8)
+    _building(left, slice(100, 156), slice(200, 256), (slice(126, 130), slice(226, 230)))
+    _building(right, slice(100, 156), slice(0, 60), (slice(0, 0), slice(0, 0)))  # no centre in this chip
+    _write_chip(tmp_path / "OAM-1-1-19.tif", left, 85.5, 27.6)
+    _write_chip(tmp_path / "OAM-2-1-19.tif", right, 85.5 + 256 * RES, 27.6)
+
+    features = predict(FakeSession(), {"image": str(tmp_path)}, {"confidence_threshold": 0.5})["features"]
+    assert len(features) == 1
+    west, _, east, _ = shape(features[0]["geometry"]).bounds
+    assert west == pytest.approx(85.5 + 200 * RES) and east == pytest.approx(85.5 + 316 * RES)
+
+
+@pytest.mark.parametrize("size", [512, 100])
+def test_predict_georeferences_chips_of_any_size(tmp_path: Path, size: int) -> None:
+    from shapely.geometry import shape
+
+    from models.unet_effb4_buildings.pipeline import predict
+
+    rgb = np.zeros((3, size, size), np.uint8)
+    top, left = size - 70, size - 60
+    centre = (slice(top + 18, top + 22), slice(left + 18, left + 22))
+    _building(rgb, slice(top, top + 40), slice(left, left + 40), centre)
+    _write_chip(tmp_path / "OAM-1-1-19.tif", rgb, 85.5, 27.6)
+
+    features = predict(FakeSession(), {"image": str(tmp_path)}, {"confidence_threshold": 0.5})["features"]
+    assert len(features) == 1
+    west, south, east, north = shape(features[0]["geometry"]).bounds
+    assert (west, east) == (pytest.approx(85.5 + left * RES), pytest.approx(85.5 + (left + 40) * RES))
+    assert (north, south) == (pytest.approx(27.6 - top * RES), pytest.approx(27.6 - (top + 40) * RES))
+
+
 def test_d4_views_round_trip() -> None:
     """Every TTA view must be mapped back onto the original pixel grid."""
     from models.unet_effb4_buildings.pipeline import _d4_mean, _d4_views

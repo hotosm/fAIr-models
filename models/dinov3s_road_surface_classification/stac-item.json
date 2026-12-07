@@ -32,6 +32,8 @@
     "description": "Frozen DINOv3-ViT-S/16 (LVD1689M) encoder with a Attention Pooling and Linear Classifier for Mulit Instance Learning and Prediction",
     "mlm:name": "dinov3s-road-surface",
     "mlm:architecture": "ViT-S/16",
+    "mlm:total_parameters": 21702794,
+    "fair:flops": 25154425380,
     "mlm:tasks": ["classification"],
     "mlm:framework": "PyTorch",
     "mlm:framework_version": "2.7.1",
@@ -85,12 +87,12 @@
     ],
     "fair:metrics_spec": [
       {
-        "key": "fair:accuracy",
+        "key": "accuracy",
         "name": "Test Accuracy",
         "description": "Share of test roads classified correctly (one fixed, unaugmented bag per road)."
       },
       {
-        "key": "fair:loss",
+        "key": "loss",
         "name": "Test Loss",
         "description": "Class-weighted cross-entropy on the test roads."
       }

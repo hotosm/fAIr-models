@@ -63,23 +63,33 @@ def _chip_names(chips_path: str) -> list[str]:
     return sorted(p.name for p in resolve_directory(chips_path, "OAM-*").rglob("OAM-*.tif"))
 
 
-def _spatial_block_split(
-    chip_names: list[str], val_ratio: float, seed: int, block_size: int
-) -> tuple[list[str], list[str]]:
-    """Assign whole (x // block_size, y // block_size) tile blocks to val until it holds about val_ratio of chips.
-
-    Blocks are taken in seeded random order and skipped when they would overshoot the target by more
-    than half. Chips whose names don't end in a tile x-y-z form one block each (a random chip split).
-    """
-    import random
-
+def _tile_blocks(chip_names: list[str], block_size: int) -> dict[Any, list[str]]:
     blocks: dict[Any, list[str]] = {}
     for name in sorted(chip_names):
         match = _TILE_NAME.search(name)
         key = (int(match[1]) // block_size, int(match[2]) // block_size) if match else name
         blocks.setdefault(key, []).append(name)
+    return blocks
+
+
+def _spatial_block_split(
+    chip_names: list[str], val_ratio: float, seed: int, block_size: int
+) -> tuple[list[str], list[str], int]:
+    """Assign whole (x // block_size, y // block_size) tile blocks to val until it holds about val_ratio of chips.
+
+    Blocks are taken in seeded random order and skipped when they would overshoot the target by more
+    than half. Chips whose names don't end in a tile x-y-z form one block each (a random chip split).
+    When all chips fall in one block, the block size is halved until they span at least two, down to
+    single chips. Returns the train names, the val names and the block size used.
+    """
+    import random
+
+    blocks = _tile_blocks(chip_names, block_size)
+    while len(blocks) < 2 and block_size > 1:
+        block_size //= 2
+        blocks = _tile_blocks(chip_names, block_size)
     if len(blocks) < 2:
-        raise ValueError(f"need chips in at least two {block_size}x{block_size} tile blocks to split, got one")
+        raise ValueError(f"need at least two chips to split into train and val, got {len(chip_names)}")
 
     keys = sorted(blocks, key=str)
     random.Random(seed).shuffle(keys)
@@ -93,7 +103,7 @@ def _spatial_block_split(
     if not val or len(val) == len(chip_names):
         val = list(blocks[min(blocks, key=lambda k: len(blocks[k]))])
     val_set = set(val)
-    return [n for n in sorted(chip_names) if n not in val_set], sorted(val)
+    return [n for n in sorted(chip_names) if n not in val_set], sorted(val), block_size
 
 
 def _chips_subset_dir(chips_path: str, names: list[str]) -> str:
@@ -487,7 +497,7 @@ def split_dataset(
     chip_names = _chip_names(dataset_chips[IMAGE_INPUT])
     if sample_fraction < 1.0:
         chip_names = chip_names[:: max(1, round(1 / sample_fraction))]
-    train_chip_names, val_chip_names = _spatial_block_split(chip_names, val_ratio, seed, block_size)
+    train_chip_names, val_chip_names, block_size = _spatial_block_split(chip_names, val_ratio, seed, block_size)
 
     split_info = {
         "strategy": "spatial_block",

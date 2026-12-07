@@ -170,7 +170,8 @@ def test_spatial_block_split_keeps_blocks_whole() -> None:
     from models.unet_effb4_buildings.pipeline import _spatial_block_split
 
     names = [f"OAM-{x}-{y}-19.tif" for x in range(386688, 386694) for y in range(220236, 220242)]
-    train, val = _spatial_block_split(names, val_ratio=0.2, seed=42, block_size=4)
+    train, val, used = _spatial_block_split(names, val_ratio=0.2, seed=42, block_size=4)
+    assert used == 4
     assert sorted(train + val) == sorted(names) and not set(train) & set(val)
 
     def block(name: str) -> tuple[int, int]:
@@ -179,6 +180,19 @@ def test_spatial_block_split_keeps_blocks_whole() -> None:
 
     assert not {block(n) for n in train} & {block(n) for n in val}
     assert 0 < len(val) <= len(names) * 0.2 * 1.5
+
+
+def test_spatial_block_split_shrinks_blocks_for_a_small_area() -> None:
+    from models.unet_effb4_buildings.pipeline import _spatial_block_split
+
+    # 2x2 chips inside one 4x4 block and one 2x2 block: only single-chip blocks can split them
+    names = [f"OAM-{x}-{y}-19.tif" for x in (386688, 386689) for y in (220236, 220237)]
+    train, val, used = _spatial_block_split(names, val_ratio=0.2, seed=42, block_size=4)
+    assert used == 1
+    assert train and val and sorted(train + val) == sorted(names)
+
+    with pytest.raises(ValueError, match="at least two chips"):
+        _spatial_block_split(names[:1], val_ratio=0.2, seed=42, block_size=4)
 
 
 def _train_one_epoch(toy: dict[str, Path]):

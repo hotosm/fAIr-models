@@ -88,17 +88,53 @@ returns a fine-tuned ONNX model and val metrics: pixel IoU, and instance precisi
 IoU 0.5.
 
 - **What trains**: only the decoder's output head, a 1x1 convolution with 132 parameters. The encoder and the rest of the
-  decoder stay frozen. In LundAI's fine-tuning benchmark, training the whole decoder made results worse.
+  decoder stay frozen. In LundAI's fine-tuning benchmark, shown below, training the whole decoder made results worse.
 - **Data**: the train chips are cut into 256 px windows at z19. Each epoch draws `samples_per_epoch` windows (default 48)
   with replacement, in batches of `batch_size` (default 8). Each batch is randomly flipped and rotated by multiples of 90°,
   and the vector targets are turned to match.
 - **Targets**: the same as for v1.1-a, drawn on the 256 px maps. The perimeter falls from 1 on the outline to 0 at 1 px from
   it. The interior is the part of the building that is at least 0.5 px inside its outline and not on the perimeter.
-- **Loss**: fine-tuning uses the same loss as the base model (see [Pretraining](#pretraining)).
-- **Optimiser**: AdamW with weight decay 1e-4. The learning rate is 1e-4 with a cosine decay to 0 over `epochs`
+- **Loss**: fine-tuning uses the same loss as the base model (see [Pretraining](#pretraining)) with an extra term of L2
+  regularization *toward the base model weights* rather than toward zero, which will be referred to as base-L2.
+- **Optimiser**: AdamW with weight decay 1e-4. The default learning rate is 1e-4 with a cosine decay to 0 over `epochs`
   (default 50).
 - **Checkpoint**: the val loss is computed for the base model before training and again after every epoch. The head with the
   lowest val loss is kept, so a fine-tune never ends worse on val than the base model.
+- **Recommendations**: based on the results of Bayesian optimization shown below, the recommended starting points for the
+  learning rate and base-L2 strength are 2e-4 and 3e-3. Tune as needed for your data (e.g. decreasing base-L2 when more data
+  is available, or increasing it if more of the model is unfrozen).
+
+#### Hyperparameter testing
+Using Bayesian optimization we tested 50 learning-rate and L2 combinations on four held-out projects using the
+`v1.1` checkpoint. Each combination was evaluated at 50, 100 and 200 target polygons per project. Each project was scored on
+the remaining evaluation tiles. The optimized metric was mean PQ over the projects with each polygon budget assigned its own
+BO task. 
+
+The plots show the fitted multi-task Gaussian process mean (left; 1 task per plot) and the best measured mean project PQ
+through each iteration of Bayesian optimisation (right). The markers identify the best measured setting, the highest 
+predicted mean and the setting with the highest lower bound of the pointwise 95% posterior interval.
+
+![Bayesian optimisation with 50 polygons per project](plots/best-pq-p50.png)
+
+![Bayesian optimisation with 100 polygons per project](plots/best-pq-p100.png)
+
+![Bayesian optimisation with 200 polygons per project](plots/best-pq-p200.png)
+
+#### How much of the decoder to train
+At the recommended learning rate and base-L2 coefficient we compared four decoder depths using the same starting weights,
+seed, project splits, source replay and checkpoint selection rule. Each entry is mean project PQ from one fine-tune per
+project at that depth and budget. The extra layers are the last one or two convolutions on the main path of the decoder’s
+final upsampling block.
+
+| Trainable layers | 50 polygons | 100 polygons | 200 polygons |
+| --- | ---: | ---: | ---: |
+| Output head | 0.53848 | **0.54070** | **0.54108** |
+| Head + 1 convolution | 0.53825 | 0.53738 | 0.54035 |
+| Head + 2 convolutions | **0.53910** | 0.53648 | 0.53798 |
+| Whole decoder | 0.53305 | 0.52533 | 0.51928 |
+
+Head-only training scored highest at 100 and 200 polygons. At 50 polygons, adding two convolutions gained about 0.0006 PQ
+over the head alone, which is likely a fluke. Training the whole decoder scored lowest at every budget.
 
 The gain from fine-tuning is usually small, because the base model already covers a wide range of imagery, so try it
 zero-shot first. Every training step runs the frozen encoder, so a CUDA GPU is recommended. A GPU is used when present, and

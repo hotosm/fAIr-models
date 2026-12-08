@@ -83,4 +83,4 @@ def find_models() -> list[ModelInfo]:
 
 
 if __name__ == "__main__":
-    print(json.dumps({"include": find_models()}))
+    print(json.dumps({"include": find_models()}, separators=(",", ":")))

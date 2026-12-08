@@ -10,7 +10,6 @@ blueprint that users finetune on their own datasets through the fAIr platform.
 | [`dinov3_damage`](dinov3_damage/)                                         | Building damage from pre- and post-event imagery | DINOv3 ViT-L/16 siamese + UperNet (PyTorch) | [xBD](https://arxiv.org/abs/1911.09296)                                                                   | Needs a pre-event image; see its README          |
 | [`deepforest_tree`](deepforest_tree/)                                     | Tree crown detection                             | RetinaNet ResNet-50 FPN (PyTorch)           | [NEON_OAM](https://huggingface.co/AbdelrahmanU3/NEON_OAM), DeepForest fine-tuned on OAM chips of Freetown | `just example deepforest_tree`                   |
 | [`chesapeake_rsc_v2`](chesapeake_rsc_v2/)                                 | Road centerlines                                 | U-Net with ResNet-18 encoder (PyTorch)      | [ChesapeakeRSC v2](https://huggingface.co/isaaccorley/chesapeakersc-v2)                                   | `just example chesapeake_rsc_v2`                 |
-| [`unet_tree_segmentation`](unet_tree_segmentation/)                       | Tree crown segmentation, prediction only         | U-Net (PyTorch)                             | HOT Open Mapping Hub West and Northern Africa, OAM imagery of Freetown                                    | `just serve unet_tree_segmentation`              |
 
 ## Contributing
 

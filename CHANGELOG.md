@@ -12,6 +12,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - add ZenML integration for model promotion and STAC catalog synchronization
 - implement STAC catalog management and builders for datasets and models
 
+## v0.3.41 (2026-12-08)
+
+### Fix
+
+- **baselinemetric**: add baseline metric from the base model along with local ones to compare
+
 ## v0.3.40 (2026-12-07)
 
 ### Fix

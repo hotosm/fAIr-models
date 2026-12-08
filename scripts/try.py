@@ -98,11 +98,16 @@ class FairStack:
         services: dict[str, dict] = {name: {"volumes": volumes} for name in ("api", "worker")}
         # The published frontend image disables sign-in on try-now; runtime config overrides it.
         services["frontend-assets"] = {"environment": {"VITE_DISABLE_AUTH_ON_TRY_FAIR": "false"}}
-        # Browsers resolve *.localhost to the host (RFC 6761), so presigned MinIO links load there.
-        if read_env(FAIR_DIR / ".env").get("AWS_ENDPOINT_URL") == "http://minio:9000":
+        # Browsers resolve *.localhost to the host (RFC 6761), so MinIO and API links load there and in compose.
+        settings = read_env(FAIR_DIR / ".env")
+        if settings.get("AWS_ENDPOINT_URL") == "http://minio:9000":
             services["minio"] = {"networks": {"default": {"aliases": ["minio.localhost"]}}}
             for name in ("api", "worker"):
                 services[name]["environment"] = {"AWS_ENDPOINT_URL": "http://minio.localhost:9000"}
+        if settings.get("API_BASE_URL") == "http://api:8000/api/v1":
+            services["api"]["networks"] = {"default": {"aliases": ["api.localhost"]}}
+            for name in ("api", "worker"):
+                services[name].setdefault("environment", {})["API_BASE_URL"] = "http://api.localhost:8000/api/v1"
         override = FAIR_DIR / "compose.models.json"
         override.write_text(json.dumps({"services": services}))
         run(

@@ -4,6 +4,7 @@ import io
 import json
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 
@@ -191,17 +192,28 @@ def test_preprocess_returns_one_normalised_chip(toy_chips: Path) -> None:
 def test_evaluate_model(
     pretrained_weights: str, toy_chips: Path, toy_labels: Path, toy_pre_chips: Path, split_info: dict[str, Any]
 ) -> None:
+    from dda.pipeline import fewshot_damage
+
     from models.dinov3_damage.pipeline import evaluate_model
 
-    metrics = evaluate_model.entrypoint(
-        trained_model=Path(pretrained_weights).read_bytes(),
-        dataset_chips={"post": str(toy_chips), "pre": str(toy_pre_chips)},
-        dataset_labels=str(toy_labels),
-        hyperparameters={**TRAINING_HYPERPARAMETERS, "batch_size": 2},
-        split_info=split_info,
-    )
+    with (
+        patch("models.dinov3_damage.pipeline.log_baseline_metrics") as log_baseline,
+        patch.object(
+            fewshot_damage, "evaluate_damage_windows", wraps=fewshot_damage.evaluate_damage_windows
+        ) as evaluate,
+    ):
+        metrics = evaluate_model.entrypoint(
+            trained_model=Path(pretrained_weights).read_bytes(),
+            dataset_chips={"post": str(toy_chips), "pre": str(toy_pre_chips)},
+            dataset_labels=str(toy_labels),
+            hyperparameters={**TRAINING_HYPERPARAMETERS, "batch_size": 2},
+            split_info=split_info,
+            base_model_weights=pretrained_weights,
+        )
     assert set(metrics) == {"dmg_macro_f1", "dmg_f1", "destroyed_f1", "loc_iou"}
     assert all(0.0 <= value <= 1.0 for value in metrics.values())
+    assert log_baseline.call_args.args[0] == metrics
+    assert [Path(call.args[1]) == Path(pretrained_weights) for call in evaluate.call_args_list] == [False, True]
 
 
 def test_export_onnx(pretrained_weights: str) -> None:

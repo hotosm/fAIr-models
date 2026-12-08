@@ -20,7 +20,12 @@ from fair.stac.versioning import deprecate_and_link_successor, find_previous_act
 from fair.utils.data import mirror, s3_uri_to_http_url, upload_storage_options
 from fair.utils.storage import LocalModelStoragePaths
 from fair.zenml.materializers import ONNX_FILENAME as _FAIR_ONNX_FILENAME
-from fair.zenml.metrics import read_fair_metrics, read_loss_history, read_training_wall_time
+from fair.zenml.metrics import (
+    read_baseline_metrics,
+    read_fair_metrics,
+    read_loss_history,
+    read_training_wall_time,
+)
 
 log = logging.getLogger(__name__)
 
@@ -234,6 +239,7 @@ def publish_promoted_model(
     if wall_time is not None:
         training_duration_seconds = wall_time
     metrics = read_fair_metrics(raw_meta)
+    baseline_metrics = read_baseline_metrics(raw_meta)
     loss_history = read_loss_history(raw_meta)
     # The splits asset holds the areas, so chip lists and geometries stay off the item.
     split_info = {
@@ -245,6 +251,9 @@ def publish_promoted_model(
     description = description or f"{model_name}, fine-tuned from {base_title}"
     if errs := validate_metrics_against_spec(metrics or {}, base_model_item):
         msg = f"Evaluation metrics do not match the base model's fair:metrics_spec: {errs}"
+        raise RuntimeError(msg)
+    if baseline_metrics is not None and (errs := validate_metrics_against_spec(baseline_metrics, base_model_item)):
+        msg = f"Baseline metrics do not match the base model's fair:metrics_spec: {errs}"
         raise RuntimeError(msg)
 
     weights_art = mv.get_artifact("trained_model_artifact")
@@ -341,6 +350,7 @@ def publish_promoted_model(
         mlm_name=model_name,
         geometry=resolved_geometry,
         metrics=metrics,
+        baseline_metrics=baseline_metrics,
         labeled_chip_count=labeled_chip_count,
         thumbnail_href=thumbnail_href,
         predecessor_version_href=predecessor_href,

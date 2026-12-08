@@ -344,7 +344,10 @@ steps reconstruct the same split.
             dataset_chips, dataset_labels, base_model_weights,
             hyperparameters, split_info, num_classes,
         )
-        evaluate_model(trained, dataset_chips, dataset_labels, hyperparameters, split_info)
+        evaluate_model(
+            trained, dataset_chips, dataset_labels,
+            hyperparameters, split_info, base_model_weights, num_classes,
+        )
         export_onnx(trained_model=trained, hyperparameters=hyperparameters)
     ```
 
@@ -457,14 +460,22 @@ def evaluate_model(
     dataset_labels: str,
     hyperparameters: dict[str, Any],
     split_info: dict[str, Any],
+    base_model_weights: str,
+    num_classes: int,
 ) -> Annotated[dict[str, Any], "metrics"]:
     val_loader = build_loader(
         dataset_chips["image"], dataset_labels, split_info, split="val"
     )
     metrics = compute_metrics(trained_model, val_loader)
     log_evaluation_results(metrics)
+    log_baseline_metrics(compute_metrics(build_model(base_model_weights, num_classes), val_loader))
     return metrics
 ```
+
+The step also scores `base_model_weights` on the same val split and logs the
+result with `fair.zenml.metrics.log_baseline_metrics`. Publishing copies it
+to the local model as `fair:baseline_metrics`, so users can see how much the
+fine-tuning changed each metric. It must include every key in `fair:metrics_spec`.
 
 !!! warning "Metric keys must match `fair:metrics_spec`"
 

@@ -10,6 +10,7 @@ from zenml import log_metadata, pipeline, step
 from fair.stac.inputs import IMAGE_INPUT
 from fair.zenml.instrumentation import log_evaluation_results, mlflow_training_context
 from fair.zenml.materializers import CheckpointBytesMaterializer, ONNXMaterializer
+from fair.zenml.metrics import log_baseline_metrics
 
 MODEL_INPUT_SIZE = 128
 CELL_SIZE_M = 5.0
@@ -690,6 +691,7 @@ def evaluate_model(
     dataset_labels: str,
     hyperparameters: dict[str, Any],
     split_info: dict[str, Any],
+    base_model_weights: str,
     class_names: list[str] | None = None,
 ) -> Annotated[dict[str, Any], "metrics"]:
     chip_size = hyperparameters.get("chip_size", MODEL_INPUT_SIZE)
@@ -701,19 +703,22 @@ def evaluate_model(
         split_info,
     )
 
-    model = _restore_checkpoint(trained_model)
-    results = model.val(data=str(yolo_dir), imgsz=chip_size, verbose=False, split="test")
+    def score(checkpoint: Any) -> dict[str, Any]:
+        results = _restore_checkpoint(checkpoint).val(data=str(yolo_dir), imgsz=chip_size, verbose=False, split="test")
 
-    if not hasattr(results, "results_dict") or not results.results_dict:
-        msg = "YOLO validation produced no results"
-        raise RuntimeError(msg)
+        if not hasattr(results, "results_dict") or not results.results_dict:
+            msg = "YOLO validation produced no results"
+            raise RuntimeError(msg)
 
-    accuracy = results.results_dict.get("metrics/accuracy_top1")
-    if accuracy is None:
-        msg = "YOLO validation did not report top-1 accuracy"
-        raise RuntimeError(msg)
-    metrics_dict: dict[str, Any] = {"accuracy": float(accuracy)}
+        accuracy = results.results_dict.get("metrics/accuracy_top1")
+        if accuracy is None:
+            msg = "YOLO validation did not report top-1 accuracy"
+            raise RuntimeError(msg)
+        return {"accuracy": float(accuracy)}
+
+    metrics_dict = score(trained_model)
     log_evaluation_results(metrics_dict)
+    log_baseline_metrics(score(str(_download_checkpoint(base_model_weights))))
     return metrics_dict
 
 
@@ -771,6 +776,7 @@ def training_pipeline(
         dataset_labels=dataset_labels,
         hyperparameters=hyperparameters,
         split_info=split_info,
+        base_model_weights=base_model_weights,
     )
     export_onnx(trained_model=trained_model)
 

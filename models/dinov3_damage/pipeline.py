@@ -14,6 +14,7 @@ from zenml import log_metadata, pipeline, step
 from fair.utils.data import resolve_directory, resolve_path
 from fair.zenml.instrumentation import log_evaluation_results, mlflow_training_context
 from fair.zenml.materializers import CheckpointBytesMaterializer, ONNXMaterializer
+from fair.zenml.metrics import log_baseline_metrics
 
 MODEL_NAME = "dinov3-damage"
 POST_INPUT = "post"
@@ -227,6 +228,7 @@ def evaluate_model(
     dataset_labels: str,
     hyperparameters: dict[str, Any],
     split_info: dict[str, Any],
+    base_model_weights: str,
     num_classes: int = DAMAGE_CLASS_COUNT,
     class_names: list[str] | None = None,
 ) -> Annotated[dict[str, Any], "metrics"]:
@@ -234,9 +236,11 @@ def evaluate_model(
     from dda.pipeline.fewshot_damage import evaluate_damage_windows
 
     val_windows = _damage_windows(dataset_chips, dataset_labels, split_info["val_chip_names"])
+    batch_size = int(hyperparameters["batch_size"])
     with _checkpoint_file(trained_model) as checkpoint:
-        metrics = evaluate_damage_windows(val_windows, checkpoint, batch_size=int(hyperparameters["batch_size"]))
+        metrics = evaluate_damage_windows(val_windows, checkpoint, batch_size=batch_size)
     log_evaluation_results(metrics)
+    log_baseline_metrics(evaluate_damage_windows(val_windows, resolve_path(base_model_weights), batch_size=batch_size))
     return metrics
 
 
@@ -297,6 +301,7 @@ def training_pipeline(
         dataset_labels=dataset_labels,
         hyperparameters=hyperparameters,
         split_info=split_info,
+        base_model_weights=base_model_weights,
         num_classes=num_classes,
     )
     export_onnx(trained_model=trained, hyperparameters=hyperparameters, num_classes=num_classes)

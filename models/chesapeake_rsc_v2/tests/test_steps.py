@@ -72,10 +72,24 @@ def test_train_model(trained):
     assert weights["encoder.conv1.weight"].shape[1] == 3
 
 
-def test_evaluate_model(trained, toy_chips, toy_labels, split):
-    metrics = pipeline.evaluate_model.entrypoint(trained, {"image": str(toy_chips)}, str(toy_labels), {}, split)
+def test_evaluate_model(trained, toy_chips, toy_labels, split, tmp_path, monkeypatch):
+    from models.chesapeake_rsc_v2 import training
+
+    base = tmp_path / "base.pt"
+    torch.save(smp.Unet(encoder_name="resnet18", encoder_weights=None, in_channels=3, classes=2).state_dict(), base)
+    baseline = []
+    loaded = []
+    monkeypatch.setattr(pipeline, "log_baseline_metrics", baseline.append)
+    load_model = training.load_model
+    monkeypatch.setattr(training, "load_model", lambda source: loaded.append(source) or load_model(source))
+    metrics = pipeline.evaluate_model.entrypoint(
+        trained, {"image": str(toy_chips)}, str(toy_labels), {}, split, str(base)
+    )
     assert set(metrics) == {"road_f1", "road_iou"}
     assert all(0 <= value <= 1 for value in metrics.values())
+    assert loaded[0].getvalue() == trained
+    assert Path(loaded[1]) == base
+    assert set(baseline[0]) == set(metrics)
 
 
 def test_export_onnx(trained):

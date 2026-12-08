@@ -16,7 +16,7 @@ from fair.stac.inputs import IMAGE_INPUT
 from fair.utils.data import resolve_directory, resolve_path
 from fair.zenml.instrumentation import log_evaluation_results, mlflow_training_context
 from fair.zenml.materializers import CheckpointBytesMaterializer, ONNXMaterializer
-from fair.zenml.metrics import log_loss_history
+from fair.zenml.metrics import log_baseline_metrics, log_loss_history
 
 CLASS_VALUE = 1
 IOU_MATCH = 0.5  # box IoU at which a prediction counts as a true positive
@@ -262,6 +262,7 @@ def evaluate_model(
     dataset_labels: str,
     hyperparameters: dict[str, Any],
     split_info: dict[str, Any],
+    base_model_weights: str,
     class_names: list[str] | None = None,
 ) -> Annotated[dict[str, Any], "metrics"]:
     """Box precision/recall/F1 at IoU 0.5 on the val split, scored through the exported ONNX (`score_session`)."""
@@ -271,18 +272,24 @@ def evaluate_model(
 
     chips_dir = resolve_directory(dataset_chips[IMAGE_INPUT], "*.tif*")
     boxes = _labeled_boxes(chips_dir, dataset_labels)
-    session = ort.InferenceSession(export_onnx_bytes(_restore_model(trained_model)), providers=["CPUExecutionProvider"])
-    scores = score_session(
-        session,
-        images_dir=chips_dir,
-        labels=boxes,
-        names=_labelled(split_info["val_chip_names"], boxes),
-        params=hyperparameters,
-        iou_thresholds=(IOU_MATCH,),
-    )[IOU_MATCH]
 
-    metrics = {key: round(scores[key], 4) for key in ("precision", "recall", "f1")}
+    def score(checkpoint: bytes) -> dict[str, Any]:
+        session = ort.InferenceSession(
+            export_onnx_bytes(_restore_model(checkpoint)), providers=["CPUExecutionProvider"]
+        )
+        scores = score_session(
+            session,
+            images_dir=chips_dir,
+            labels=boxes,
+            names=_labelled(split_info["val_chip_names"], boxes),
+            params=hyperparameters,
+            iou_thresholds=(IOU_MATCH,),
+        )[IOU_MATCH]
+        return {key: round(scores[key], 4) for key in ("precision", "recall", "f1")}
+
+    metrics = score(trained_model)
     log_evaluation_results(metrics)
+    log_baseline_metrics(score(_local_weights(base_model_weights).read_bytes()))
     return metrics
 
 
@@ -335,6 +342,7 @@ def training_pipeline(
         dataset_labels=dataset_labels,
         hyperparameters=hyperparameters,
         split_info=split_info,
+        base_model_weights=base_model_weights,
     )
     export_onnx(trained_model=trained_model, hyperparameters=hyperparameters)
 

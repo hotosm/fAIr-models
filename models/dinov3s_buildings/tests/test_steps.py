@@ -6,6 +6,7 @@ Telemetry sinks (zenml/mlflow) are no-ops via models/conftest.py.
 
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 
@@ -87,14 +88,23 @@ def test_evaluate_model(
         split_info=info,
         num_classes=2,
     )
-    metrics = evaluate_model.entrypoint(
-        trained_model=model,
-        dataset_chips={"image": str(toy_chips)},
-        dataset_labels=str(toy_labels),
-        hyperparameters=hp,
-        split_info=info,
-        num_classes=2,
-    )
+    from models.dinov3s_buildings import pipeline
+
+    with (
+        patch.object(pipeline, "log_baseline_metrics") as log_baseline,
+        patch.object(pipeline, "_load_net", wraps=pipeline._load_net) as load_net,
+    ):
+        metrics = evaluate_model.entrypoint(
+            trained_model=model,
+            dataset_chips={"image": str(toy_chips)},
+            dataset_labels=str(toy_labels),
+            hyperparameters=hp,
+            split_info=info,
+            base_model_weights=pretrained_weights,
+            num_classes=2,
+        )
+    assert set(log_baseline.call_args.args[0]) == set(metrics)
+    assert Path(load_net.call_args.args[0]).read_bytes() == Path(pretrained_weights).read_bytes()
     assert set(metrics) >= {
         "pixel_iou",
         "instance_precision",

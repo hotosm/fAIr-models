@@ -419,6 +419,40 @@ def test_publish_stores_fair_metrics(mock_cls, cm):
     assert "other_key" not in item.properties
 
 
+@patch("fair.zenml.promotion.Client")
+def test_publish_stores_baseline_metrics_beside_fair_metrics(mock_cls, cm):
+    mv, client = _mock_mv({"epochs": 1})
+    mv.run_metadata = {**_EVALUATED, "fair/baseline_metrics": {"accuracy": 0.85}}
+    mock_cls.return_value = client
+    client.get_model_version.return_value = mv
+    item = _publish(cm, version=1)
+    assert item.properties["fair:metrics"] == {"accuracy": 0.9}
+    assert item.properties["fair:baseline_metrics"] == {"accuracy": 0.85}
+
+
+@patch("fair.zenml.promotion.Client")
+def test_publish_omits_baseline_metrics_when_not_logged(mock_cls, cm):
+    mv, client = _mock_mv({"epochs": 1})
+    mv.run_metadata = dict(_EVALUATED)
+    mock_cls.return_value = client
+    client.get_model_version.return_value = mv
+    item = _publish(cm, version=1)
+    assert "fair:baseline_metrics" not in item.properties
+
+
+@patch("fair.zenml.promotion._upload_model_artifacts")
+@patch("fair.zenml.promotion.Client")
+def test_publish_fails_before_uploading_when_a_baseline_metric_is_missing(mock_cls, mock_upload, cm):
+    mv, client = _mock_mv({"epochs": 1})
+    mv.run_metadata = {**_EVALUATED, "fair/baseline_metrics": {"mean_iou": 0.8}}
+    mock_cls.return_value = client
+    client.get_model_version.return_value = mv
+
+    with pytest.raises(RuntimeError, match="Baseline metrics do not match"):
+        _publish(cm)
+    mock_upload.assert_not_called()
+
+
 @patch("fair.zenml.promotion._upload_model_artifacts")
 @patch("fair.zenml.promotion.Client")
 def test_publish_fails_before_uploading_when_a_declared_metric_is_missing(mock_cls, mock_upload, cm):

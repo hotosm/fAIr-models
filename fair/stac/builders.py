@@ -618,6 +618,7 @@ def build_local_model_item(
     mlm_name: str | None = None,
     geometry: dict[str, Any] | None = None,
     metrics: dict[str, Any] | None = None,
+    baseline_metrics: dict[str, Any] | None = None,
     labeled_chip_count: int | None = None,
     thumbnail_href: str | None = None,
     predecessor_version_href: str | None = None,
@@ -703,6 +704,8 @@ def build_local_model_item(
 
     if metrics:
         properties["fair:metrics"] = dict(metrics)
+    if baseline_metrics:
+        properties["fair:baseline_metrics"] = dict(baseline_metrics)
 
     if training_started_at:
         properties["fair:training_started_at"] = training_started_at

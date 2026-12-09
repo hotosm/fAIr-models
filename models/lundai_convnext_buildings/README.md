@@ -95,13 +95,14 @@ IoU 0.5.
 - **Targets**: the same as for v1.1-a, drawn on the 256 px maps. The perimeter falls from 1 on the outline to 0 at 1 px from
   it. The interior is the part of the building that is at least 0.5 px inside its outline and not on the perimeter.
 - **Loss**: fine-tuning uses the same loss as the base model (see [Pretraining](#pretraining)) with an extra term of L2
-  regularization *toward the base model weights* rather than toward zero, which will be referred to as base-L2.
-- **Optimiser**: AdamW with weight decay 1e-4. The default learning rate is 1e-4 with a cosine decay to 0 over `epochs`
-  (default 50).
+  regularization *toward the base model weights*, which will be referred to as base-L2: `l2_to_base` (default 3e-3) times
+  the sum of the squared changes to the head's weights and bias. The val loss leaves it out.
+- **Optimiser**: AdamW with weight decay 1e-4 (toward zero). The default learning rate is 2e-4 with a cosine decay to 0
+  over `epochs` (default 50).
 - **Checkpoint**: the val loss is computed for the base model before training and again after every epoch. The head with the
   lowest val loss is kept, so a fine-tune never ends worse on val than the base model.
 - **Recommendations**: based on the results of Bayesian optimization shown below, the recommended starting points for the
-  learning rate and base-L2 strength are 2e-4 and 3e-3. Tune as needed for your data (e.g. decreasing base-L2 when more data
+  learning rate and base-L2 strength are 2e-4 and 3e-3, which are the defaults. Tune as needed for your data (e.g. decreasing base-L2 when more data
   is available, or increasing it if more of the model is unfrozen).
 
 #### Hyperparameter testing

@@ -71,6 +71,23 @@ def test_fit_without_val_keeps_the_last_epoch(monkeypatch: pytest.MonkeyPatch) -
     assert train.loss_history(result)[1] == []
 
 
+def test_base_l2_keeps_the_head_near_the_base_model(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(train, "device", lambda: torch.device("cpu"))
+
+    def moved(l2_to_base: float) -> float:
+        net = cast(BuildingNet, TinyNet())
+        base = [p.detach().clone() for p in net.decoder.head.parameters()]
+        train.fit(net, house_samples(), None, 3, 4, 2, learning_rate=1e-2, l2_to_base=l2_to_base)
+        return train.distance_to_base(list(net.decoder.head.parameters()), base).item()
+
+    assert 0 < moved(10.0) < moved(0.0)
+
+
+def test_distance_to_base() -> None:
+    a, b = torch.tensor([1.0, 2.0]), torch.tensor([[3.0]])
+    assert train.distance_to_base([a + 1, b - 2], [a, b]).item() == 2 + 4
+
+
 class Coins:
     def __init__(self, *flips: bool) -> None:
         self.flips = iter(flips)

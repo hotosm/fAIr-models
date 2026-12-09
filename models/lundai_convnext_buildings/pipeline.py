@@ -24,8 +24,9 @@ DEFAULT_HYPERPARAMETERS: dict[str, Any] = {
     "epochs": 50,
     "samples_per_epoch": 48,
     "batch_size": 8,
-    "learning_rate": 1e-4,
+    "learning_rate": 2e-4,
     "weight_decay": 1e-4,
+    "l2_to_base": 3e-3,
     "val_ratio": 0.2,
     "split_seed": 42,
     "block_size": 4,
@@ -206,6 +207,7 @@ def train_model(
             batch_size=int(_hp(hyperparameters, "batch_size")),
             learning_rate=float(_hp(hyperparameters, "learning_rate")),
             weight_decay=float(_hp(hyperparameters, "weight_decay")),
+            l2_to_base=float(_hp(hyperparameters, "l2_to_base")),
             on_epoch=on_epoch,
         )
     log_metadata(metadata={"fair/finetune": {"chosen_epoch": result.chosen, "epochs_run": len(result.losses)}})

@@ -3,8 +3,10 @@
 Only the decoder's output head (a 1x1 convolution) trains; the encoder and the rest of the decoder are frozen. Each
 epoch draws `samples_per_epoch` 256 px windows of the train chips, randomly flipped and rotated by multiples of 90°. The
 loss is the one the base model was trained with: soft BCE + dice on the interior and the perimeter, and squared error on
-the vector, weighted 1 : 2 : 4. The val loss is checked before training and after every epoch, and the head with the
-lowest val loss is kept.
+the vector, weighted 1 : 2 : 4. The training loss also has `l2_to_base` times the sum of the squared changes to the
+head's weights and bias (base-L2), which keeps the head near the base model's; AdamW's weight decay still pulls toward
+0. The val loss, without base-L2, is checked before training and after every epoch, and the head with the lowest val
+loss is kept.
 """
 
 import math
@@ -90,6 +92,11 @@ def loss_fn(logits: Tensor, target: Tensor, valid: Tensor) -> Tensor:
     return interior + 2 * _soft(logits[:, 1:2], target[:, 1:2], valid) + 4 * vector
 
 
+def distance_to_base(parameters: Sequence[Tensor], base: Sequence[Tensor]) -> Tensor:
+    """The sum of the squared differences between `parameters` and the base model's `base`."""
+    return torch.stack([(p - b).square().sum() for p, b in zip(parameters, base, strict=True)]).sum()
+
+
 def to_device(s: Samples, index: np.ndarray | slice, dev: torch.device) -> tuple[Tensor, Tensor, Tensor]:
     """The windows `index` as normalised images (B, 3, H, W), targets in [0, 1] and valid (B, 1, H, W) on `dev`."""
     x = torch.from_numpy(np.ascontiguousarray(s.images[index].transpose(0, 3, 1, 2))).to(dev).float() / 255
@@ -134,8 +141,9 @@ def fit(
     epochs: int,
     samples_per_epoch: int,
     batch_size: int,
-    learning_rate: float = 1e-4,
+    learning_rate: float = 2e-4,
     weight_decay: float = 1e-4,
+    l2_to_base: float = 3e-3,
     on_epoch: Callable[[int, float, float | None], None] | None = None,
 ) -> Fit:
     """Train the decoder's output head of `net` on `train` and keep the head of the epoch with the lowest loss on
@@ -146,7 +154,9 @@ def fit(
     net.to(dev).train()
     net.requires_grad_(False)
     head = net.decoder.head.requires_grad_(True)
-    optimizer = torch.optim.AdamW(head.parameters(), lr=learning_rate, weight_decay=weight_decay)
+    parameters = list(head.parameters())
+    base = [p.detach().clone() for p in parameters]
+    optimizer = torch.optim.AdamW(parameters, lr=learning_rate, weight_decay=weight_decay)
     steps = math.ceil(samples_per_epoch / batch_size)
     schedule = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, max(1, epochs * steps))
     result = Fit()
@@ -160,7 +170,7 @@ def fit(
             x, maps, valid = augment(*to_device(train, rng.integers(len(train.images), size=batch_size), dev), rng)
             with torch.autocast(dev.type, torch.bfloat16, enabled=dev.type == "cuda"):
                 logits = net(x)
-            loss = loss_fn(logits.float(), maps, valid)
+            loss = loss_fn(logits.float(), maps, valid) + l2_to_base * distance_to_base(parameters, base)
             optimizer.zero_grad(set_to_none=True)
             loss.backward()
             optimizer.step()

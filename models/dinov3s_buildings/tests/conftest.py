@@ -28,7 +28,7 @@ def create_toy_data(root: Path) -> dict[str, Path]:
         lat = BASE_LAT + (i // 3) * STEP
         transform = from_bounds(lon, lat, lon + STEP, lat + STEP, CHIP_SIZE, CHIP_SIZE)
         with rasterio.open(
-            chips_dir / f"OAM-{i:04d}-0000-0000.tif",
+            chips_dir / f"OAM-{i:04d}-0000-0018.tif",
             "w",
             driver="GTiff",
             width=CHIP_SIZE,

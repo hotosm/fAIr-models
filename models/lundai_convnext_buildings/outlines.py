@@ -137,10 +137,11 @@ def piece_features(
 def vectorise(
     labels: np.ndarray, score: np.ndarray, transform: Affine, mode: str = "regular", min_hole_px: float = 2.0
 ) -> list[tuple[shapely.Geometry, float]]:
-    """Instance ids (H, W) -> (polygon or multipolygon, mean `score` inside the instance) per building.
+    """Instance ids (H, W) -> (polygon, mean `score` inside the instance) per building.
 
     `transform` maps the pixels to a CRS, and the polygons are in that CRS. The buildings are outlined in the
-    `OUTLINES` mode `mode`, and holes smaller than `min_hole_px` are filled."""
+    `OUTLINES` mode `mode`, and holes smaller than `min_hole_px` are filled. A building is one polygon: of an instance
+    in several pieces, only the largest is kept (the others are specks or bits of a neighbour)."""
     if mode not in OUTLINES:
         raise ValueError(f"outlines must be one of {', '.join(OUTLINES)}, not {mode!r}")
     labels = np.asarray(labels, np.int32)
@@ -168,5 +169,5 @@ def vectorise(
             g = MultiPolygon(regular.polygons(shapely.make_valid(g)))
         if g.is_empty:
             continue
-        out.append((g.geoms[0] if len(g.geoms) == 1 else g, float(sums[k] / max(counts[k], 1))))
+        out.append((max(g.geoms, key=lambda p: p.area), float(sums[k] / max(counts[k], 1))))
     return out

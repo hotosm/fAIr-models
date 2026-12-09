@@ -198,7 +198,7 @@
       "features": {
         "type": "geometry",
         "bbox": [-180, -90, 180, 90],
-        "geometry_types": ["Polygon", "MultiPolygon"],
+        "geometry_types": ["Polygon"],
         "reference_system": 4326
       }
     },

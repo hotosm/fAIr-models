@@ -69,6 +69,15 @@ def test_score_is_the_mean_inside_and_the_transform_applies() -> None:
     assert g.bounds == pytest.approx((5, 5, 15, 15))
 
 
+@pytest.mark.parametrize("mode", list(outlines.OUTLINES))
+def test_a_building_in_pieces_keeps_its_largest(mode: str) -> None:
+    labels = np.zeros((64, 64), np.int32)
+    labels[10:30, 10:30] = 1
+    labels[40:46, 40:46] = 1  # a speck of the same instance
+    (g,) = found(labels, mode)
+    assert g.geom_type == "Polygon" and g.area > 300
+
+
 def test_settings_read_the_mode() -> None:
     assert post.Settings().outlines == "regular"
     assert post.Settings.from_params({"outlines": "regular-fill"}).outlines == "regular-fill"

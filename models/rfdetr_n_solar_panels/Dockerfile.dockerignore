@@ -1,0 +1,7 @@
+*
+!models/rfdetr_n_solar_panels/
+!models/conftest.py
+!models/test_integration.py
+models/rfdetr_n_solar_panels/__pycache__/
+models/rfdetr_n_solar_panels/tests/__pycache__/
+models/rfdetr_n_solar_panels/sample/

@@ -324,7 +324,9 @@ def test_preprocess_matches_rfdetr(size: tuple[int, int]) -> None:
     ours = inference.preprocess_array(rgb)
     theirs = preprocess_to_nchw(Image.fromarray(rgb), inference.INPUT_SIZE, inference.INPUT_SIZE)
     assert ours.shape == theirs.shape == (1, 3, 384, 384)
-    np.testing.assert_allclose(ours, theirs, atol=2e-5)
+    # float32 rounding of the resize differs between platforms (Linux CI showed 3e-5 on 0.04% of the pixels);
+    # 1e-4 in z-score units is 0.006 of an 8-bit level.
+    np.testing.assert_allclose(ours, theirs, atol=1e-4)
 
 
 @pytest.mark.parametrize("threshold", [0.0, 0.3, 0.5])

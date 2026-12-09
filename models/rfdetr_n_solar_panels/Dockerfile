@@ -13,9 +13,11 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     --extra-index-url https://download.pytorch.org/whl/cu126 \
     --index-strategy unsafe-best-match \
     torch==2.14.1 torchvision==0.29.1
+# rfdetr[train] pins the pre-release torch-hungarian==0.1.0rc0; uv accepts a pre-release only when a direct
+# requirement names it explicitly, so it is repeated here.
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv pip install \
-    "rfdetr[train,onnx]==1.12.1" \
+    "rfdetr[train,onnx]==1.12.1" torch-hungarian==0.1.0rc0 \
     pytorch-lightning==2.6.6 torchmetrics==1.8.2 transformers==5.8.0 supervision==0.32.0 \
     onnx==1.23.2 onnxruntime==1.28.0 \
     "fair-py-ops[k8s,serve]==${FAIR_PY_OPS_VERSION}"

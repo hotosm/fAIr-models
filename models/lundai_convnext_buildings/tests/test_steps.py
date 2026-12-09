@@ -158,3 +158,24 @@ def test_export_onnx(trained: Any) -> None:
         want = trained.probabilities(torch.from_numpy(x)).numpy()
     assert got.shape == (2, 4, 512, 512)
     assert np.abs(got - want).max() < 1e-3
+
+
+def test_tune_postprocess(trained: Any, toy_chips: Path, toy_labels: Path, split_info: dict[str, Any]) -> None:
+    from models.lundai_convnext_buildings import post, tune
+    from models.lundai_convnext_buildings.pipeline import tune_postprocess
+
+    def run(n_trials: int) -> dict[str, Any]:
+        return tune_postprocess.entrypoint(
+            trained_model=trained,
+            dataset_chips={"image": str(toy_chips)},
+            dataset_labels=str(toy_labels),
+            hyperparameters={"tune_postprocess_trials": n_trials},
+            split_info=split_info,
+        )
+
+    published = {k: getattr(post.Settings(), k) for k in tune.SEARCH}
+    assert run(0) == published
+    best = run(3)
+    assert set(best) == set(tune.SEARCH)
+    for key, (lo, hi) in tune.SEARCH.items():
+        assert lo <= best[key] <= hi and type(best[key]) is type(published[key])

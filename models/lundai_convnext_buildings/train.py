@@ -222,18 +222,26 @@ def instance_ids(polygons: Sequence | np.ndarray, h: int, w: int) -> np.ndarray:
     return out
 
 
-def evaluate(
-    run: post.Run, chips_dir: Path, names: Sequence[str], labels: data.Labels, settings: post.Settings
-) -> dict[str, float]:
-    """Pixel IoU and instance precision, recall, F1 and panoptic quality, pooled over the chips at the resolution of
-    the model's maps. A predicted and a true instance match at IoU > 0.5, which makes the match unique."""
-    inter = union = tp = n_pred = n_true = 0
-    iou_sum = 0.0
+def chip_maps(
+    run: post.Run, chips_dir: Path, names: Sequence[str], labels: data.Labels, stride: int
+) -> list[tuple[np.ndarray, np.ndarray]]:
+    """For each chip, the network's maps and the true instance ids at their resolution. The network runs once here, so
+    `score` can try many settings on the result."""
+    out = []
     for name in names:
         image = data.at_model_gsd(data.read(chips_dir / name))
-        maps = post.predict_maps(run, image.rgb, settings.sliding_stride)
+        maps = post.predict_maps(run, image.rgb, stride)
+        out.append((maps, instance_ids(labels.in_pixels(image, SIZE / CHIP), *maps.shape[1:])))
+    return out
+
+
+def score(chips: Sequence[tuple[np.ndarray, np.ndarray]], settings: post.Settings) -> dict[str, float]:
+    """Pixel IoU and instance precision, recall, F1 and panoptic quality of `settings` on `chip_maps`, pooled over the
+    chips. A predicted and a true instance match at IoU > 0.5, which makes the match unique."""
+    inter = union = tp = n_pred = n_true = 0
+    iou_sum = 0.0
+    for maps, truth in chips:
         pred = outlines.instance_map(maps, **settings.flow())
-        truth = instance_ids(labels.in_pixels(image, SIZE / CHIP), *maps.shape[1:])
         inter += int(((pred > 0) & (truth > 0)).sum())
         union += int(((pred > 0) | (truth > 0)).sum())
         p, t = int(pred.max()), int(truth.max())
@@ -255,3 +263,10 @@ def evaluate(
         "instance_f1": 2 * precision * recall / (precision + recall) if precision + recall else 0.0,
         "panoptic_quality": iou_sum / (tp + 0.5 * (n_pred - tp) + 0.5 * (n_true - tp)) if n_pred + n_true else 0.0,
     }
+
+
+def evaluate(
+    run: post.Run, chips_dir: Path, names: Sequence[str], labels: data.Labels, settings: post.Settings
+) -> dict[str, float]:
+    """`score` of `settings` on the chips `names`."""
+    return score(chip_maps(run, chips_dir, names, labels, settings.sliding_stride), settings)

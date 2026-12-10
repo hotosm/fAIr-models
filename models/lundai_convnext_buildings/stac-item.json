@@ -275,7 +275,7 @@
         "default": 0.0002,
         "min": 1e-7,
         "max": 1.0,
-        "description": "AdamW learning rate for the output head. A cosine schedule decays it to 0 over the run."
+        "description": "Main setting to tune, together with l2_to_base. AdamW learning rate for the output head. A cosine schedule decays it to 0 over the run. The default of 2e-4 was chosen by Bayesian optimisation on held-out projects (see README)."
       },
       {
         "key": "weight_decay",
@@ -283,7 +283,7 @@
         "default": 0.0001,
         "min": 0.0,
         "max": 1.0,
-        "description": "AdamW weight decay (toward 0)."
+        "description": "Advanced: rarely needs changing. AdamW weight decay (toward 0). l2_to_base is the main regulariser."
       },
       {
         "key": "l2_to_base",
@@ -291,7 +291,7 @@
         "default": 0.003,
         "min": 0.0,
         "max": 10.0,
-        "description": "Base-L2: multiplier of the sum of the squared changes to the output head's weights and bias, added to the training loss. It keeps the head near the base model's; lower it when there is more data. 0 turns it off."
+        "description": "Main setting to tune, together with learning_rate. Base-L2: multiplier of the sum of the squared changes to the output head's weights and bias, added to the training loss. It keeps the head near the base model's; lower it when there is more data. 0 turns it off. The default of 3e-3 was chosen by Bayesian optimisation on held-out projects (see README)."
       },
       {
         "key": "val_ratio",
@@ -307,7 +307,7 @@
         "default": 42,
         "min": 0,
         "max": 2147483647,
-        "description": "Seed for the block order in the spatial split. The random fallback split uses it too."
+        "description": "Advanced: rarely needs changing. Seed for the block order in the spatial split. The random fallback split uses it too."
       },
       {
         "key": "block_size",
@@ -315,7 +315,7 @@
         "default": 4,
         "min": 1,
         "max": 32,
-        "description": "Side length, in OAM tiles, of the spatial blocks that keep neighbouring chips together. Larger blocks separate train and val more strongly."
+        "description": "Advanced: rarely needs changing. Side length, in OAM tiles, of the spatial blocks that keep neighbouring chips together. Larger blocks separate train and val more strongly."
       },
       {
         "key": "confidence_threshold",

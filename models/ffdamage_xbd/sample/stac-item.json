@@ -1,0 +1,114 @@
+{
+  "type": "Feature",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://stac-extensions.github.io/label/v1.0.1/schema.json",
+    "https://stac-extensions.github.io/file/v2.1.0/schema.json",
+    "https://stac-extensions.github.io/version/v1.2.0/schema.json",
+    "https://hotosm.github.io/fAIr-models/schemas/v1.0.0/dataset/schema.json"
+  ],
+  "id": "ffdamage-xbd-sample",
+  "geometry": {
+    "type": "MultiPolygon",
+    "coordinates": [
+      [
+        [
+          [
+            85.14131011962891,
+            27.91799384665109
+          ],
+          [
+            85.15226898193359,
+            27.91799384665109
+          ],
+          [
+            85.15226898193359,
+            27.92767367049373
+          ],
+          [
+            85.14131011962891,
+            27.92767367049373
+          ],
+          [
+            85.14131011962891,
+            27.91799384665109
+          ]
+        ]
+      ]
+    ]
+  },
+  "bbox": [
+    85.14131011962891,
+    27.91799384665109,
+    85.15226898193359,
+    27.92767367049373
+  ],
+  "properties": {
+    "title": "ffdamage-xbd-sample",
+    "description": "CI sample for ffdamage-xbd: post-flood chips (zoom 18) of Bidur (Trishuli), Nuwakot, Nepal, from the model's fair:preview imagery (Vantor composite, 27 Aug - 8 Sep 2026).",
+    "label:type": "vector",
+    "label:tasks": [
+      "object-detection"
+    ],
+    "label:classes": [
+      {
+        "name": "class",
+        "classes": [
+          "damaged",
+          "undamaged"
+        ]
+      }
+    ],
+    "label:properties": [
+      "class"
+    ],
+    "keywords": [
+      "building",
+      "object-detection",
+      "polygon"
+    ],
+    "fair:user_id": "anonymous",
+    "version": "1",
+    "deprecated": false,
+    "providers": [
+      {
+        "name": "anonymous",
+        "roles": [
+          "producer"
+        ]
+      }
+    ],
+    "fair:source_imagery": "https://titiler.hotosm.org/cog/tiles/WebMercatorQuad/{z}/{x}/{y}@1x?url=https%3A%2F%2Fproduction-raw-data-api.s3.amazonaws.com%2FISO3%2FNPL%2Fbuildings%2Fhot_flood_npl_buildings_damage_post.tif",
+    "fair:geometry_type": "polygon",
+    "license": "ODbL-1.0",
+    "label:description": "OSM building footprints from HOT's HDX dataset hot_flood_npl_buildings_damage. damaged = buildings OSM mappers tagged as destroyed or damaged and HOT manually validated (2026-09-12); undamaged = footprints HOT's AI scored no-visible-damage with confidence >= 0.7 and absent from the validated set (not human-checked). 425 damaged, 338 undamaged.",
+    "created": "2026-12-03T09:36:33.168427+00:00",
+    "updated": "2026-12-03T09:36:33.168427+00:00",
+    "datetime": "2026-12-03T09:36:33.168427Z"
+  },
+  "links": [
+    {
+      "rel": "source",
+      "href": "https://titiler.hotosm.org/cog/tiles/WebMercatorQuad/{z}/{x}/{y}@1x?url=https%3A%2F%2Fproduction-raw-data-api.s3.amazonaws.com%2FISO3%2FNPL%2Fbuildings%2Fhot_flood_npl_buildings_damage_post.tif",
+      "title": "Imagery for input image"
+    }
+  ],
+  "assets": {
+    "chips-image": {
+      "href": "image.tif",
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+      "title": "Chips for input image",
+      "roles": [
+        "data"
+      ]
+    },
+    "labels": {
+      "href": "labels.parquet",
+      "type": "application/vnd.apache.parquet",
+      "title": "Training labels",
+      "roles": [
+        "labels"
+      ]
+    }
+  }
+}

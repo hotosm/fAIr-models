@@ -1,0 +1,662 @@
+{
+  "type": "Feature",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://stac-extensions.github.io/mlm/v1.5.1/schema.json",
+    "https://stac-extensions.github.io/version/v1.2.0/schema.json",
+    "https://stac-extensions.github.io/classification/v2.0.0/schema.json",
+    "https://stac-extensions.github.io/file/v2.1.0/schema.json",
+    "https://stac-extensions.github.io/raster/v1.1.0/schema.json",
+    "https://stac-extensions.github.io/datacube/v2.3.0/schema.json",
+    "https://hotosm.github.io/fAIr-models/schemas/v1.0.0/base-model/schema.json"
+  ],
+  "id": "ffdamage-xbd",
+  "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+      [
+        [
+          -180,
+          -90
+        ],
+        [
+          180,
+          -90
+        ],
+        [
+          180,
+          90
+        ],
+        [
+          -180,
+          90
+        ],
+        [
+          -180,
+          -90
+        ]
+      ]
+    ]
+  },
+  "bbox": [
+    -180,
+    -90,
+    180,
+    90
+  ],
+  "properties": {
+    "datetime": "2026-11-12T00:00:00Z",
+    "created": "2026-11-12T00:00:00Z",
+    "updated": "2026-11-12T00:00:00Z",
+    "title": "Building Damage Points (xBD)",
+    "description": "Footprint-free building damage detection from a single post-event satellite RGB image (about 0.5 m ground sampling distance). A DINOv3 ConvNeXt-L encoder with LoRA adapters feeds a CenterNet-style point head: it predicts one point per building together with a detection score and the probability that the building is damaged (binary damage: undamaged or damaged). No building footprints and no pre-event image are needed. Trained on the xBD disaster events. Intended for direct inference on post-event imagery or for fine-tuning on small labelled sets: pyramid projections and heads on CPU, or LoRA adapters on the encoder (lora_rank) on a GPU. Fine-tuning labels are building polygons or points (a point trains as a 10 m square), each in class undamaged or damaged: name the class in a `class` property or map the dataset's classes with class_map. OSM building tags carry no damage, so no class declares fair:osm_tags. Inputs are georeferenced GeoTIFF chips or raw, non-georeferenced images such as drone frames: an images.json file next to the images gives each image's native ground sampling distance (gsd_m) and, optionally, a train/val split and the lon/lat of its four corners. Raw-image labels are polygons in pixel coordinates with an 'image' property; raw-image predictions carry 'image', 'px' and 'py', and their geometry is lon/lat when corners are given and null otherwise.",
+    "mlm:name": "ffdamage-xbd",
+    "mlm:architecture": "DINOv3 ConvNeXt-L + LoRA (rank 16) + CenterNet point head (stride 8) + damage head",
+    "mlm:total_parameters": 14050701,
+    "fair:flops": 1586810397056,
+    "mlm:tasks": [
+      "object-detection"
+    ],
+    "mlm:framework": "PyTorch",
+    "mlm:framework_version": "2.5.1",
+    "mlm:pretrained": true,
+    "mlm:pretrained_source": "DINOv3 (https://arxiv.org/abs/2508.10104) encoder, fine-tuned with LoRA on xBD (https://arxiv.org/abs/1911.09296)",
+    "mlm:accelerator": "amd64",
+    "mlm:accelerator_count": 1,
+    "fair:pinned": false,
+    "fair:min_scale": 0,
+    "fair:node_pool": "ml-big8",
+    "fair:cpu_request": "2",
+    "fair:cpu_limit": "4",
+    "fair:memory_request": "4Gi",
+    "fair:memory_limit": "8Gi",
+    "fair:recommended_zoom": 18,
+    "gsd": 0.5,
+    "keywords": [
+      "building",
+      "point",
+      "object-detection"
+    ],
+    "license": "other",
+    "version": "1",
+    "deprecated": false,
+    "providers": [
+      {
+        "name": "Michele Lanfranconi, EPFL (VITA lab)",
+        "roles": [
+          "processor"
+        ],
+        "url": "https://www.epfl.ch/labs/vita/",
+        "description": "Author of the ffdamage recipe (model, training, decoding, export), developed as an EPFL master's thesis."
+      },
+      {
+        "name": "Meta AI",
+        "roles": [
+          "licensor"
+        ],
+        "url": "https://arxiv.org/abs/2508.10104",
+        "description": "DINOv3 ConvNeXt-L encoder. Covered by the DINOv3 License."
+      },
+      {
+        "name": "xView2 / xBD authors",
+        "roles": [
+          "licensor"
+        ],
+        "url": "https://arxiv.org/abs/1911.09296",
+        "description": "xBD building damage dataset used for training. CC BY-NC-SA 4.0; the released weights inherit it."
+      },
+      {
+        "name": "HOTOSM",
+        "roles": [
+          "host"
+        ],
+        "url": "https://www.hotosm.org",
+        "description": "Humanitarian OpenStreetMap Team"
+      }
+    ],
+    "fair:metrics_spec": [
+      {
+        "key": "building_recall",
+        "name": "Building recall",
+        "description": "Fraction of ground-truth buildings on the val split matched by a predicted point at the validation-chosen score threshold. A point matches a building when it lies inside the footprint buffered by 1.5 m; matching is greedy one-to-one by descending score."
+      },
+      {
+        "key": "damaged_recall",
+        "name": "Damaged recall",
+        "description": "Fraction of ground-truth damaged buildings on the val split matched by a point whose p_damaged is at least the damage threshold. 0 when the val labels carry no damaged flag."
+      },
+      {
+        "key": "precision",
+        "name": "Precision",
+        "description": "True-positive points divided by all kept points (true positives, duplicates and points on no building) at the validation-chosen score threshold; points on buildings without a class are excluded."
+      },
+      {
+        "key": "duplicates_per_building",
+        "name": "Duplicates per building",
+        "description": "Extra points on an already matched building, per ground-truth building, at the validation-chosen score threshold."
+      },
+      {
+        "key": "inspections_per_damaged",
+        "name": "Inspections per damaged found",
+        "description": "Kept points with p_damaged at least the damage threshold (right or wrong) divided by the number of damaged ground-truth buildings found by such a point (denominator at least 1). Lower is cheaper to review."
+      },
+      {
+        "key": "score_threshold",
+        "name": "Validation-chosen score threshold",
+        "description": "Detection score cutoff that maximises F1 on the val split (F1 = 2TP / (TP + FP + ground-truth buildings)); the metrics above are computed at this cutoff. Suggested value for inference.confidence_threshold after fine-tuning."
+      }
+    ],
+    "mlm:input": [
+      {
+        "name": "image",
+        "bands": [
+          {
+            "name": "red"
+          },
+          {
+            "name": "green"
+          },
+          {
+            "name": "blue"
+          }
+        ],
+        "input": {
+          "shape": [
+            -1,
+            3,
+            1024,
+            1024
+          ],
+          "dim_order": [
+            "batch",
+            "bands",
+            "height",
+            "width"
+          ],
+          "data_type": "float32"
+        },
+        "description": "Post-event RGB image, values in [0, 1] (uint8 / 255) resampled to 0.5 m ground sampling distance; ImageNet-style normalisation is applied inside the graph. Height and width are dynamic multiples of 32; 1024 is the sliding-window size.",
+        "pre_processing_function": {
+          "format": "python",
+          "expression": "models.ffdamage_xbd.pipeline:preprocess"
+        }
+      }
+    ],
+    "mlm:output": [
+      {
+        "name": "heat map",
+        "description": "ONNX output heat: building-centre probability per stride-8 cell.",
+        "tasks": [
+          "object-detection"
+        ],
+        "result": {
+          "shape": [
+            -1,
+            1,
+            -1,
+            -1
+          ],
+          "dim_order": [
+            "batch",
+            "channel",
+            "height",
+            "width"
+          ],
+          "data_type": "float32"
+        },
+        "classification:classes": [
+          {
+            "name": "undamaged",
+            "value": 1,
+            "description": "Detected building without visible damage (p_damaged below the damage threshold)",
+            "color_hint": "43a047"
+          },
+          {
+            "name": "damaged",
+            "value": 2,
+            "description": "Detected building with visible damage (p_damaged at or above the damage threshold)",
+            "color_hint": "e53935"
+          }
+        ],
+        "post_processing_function": {
+          "format": "python",
+          "expression": "models.ffdamage_xbd.pipeline:postprocess"
+        },
+        "bands": []
+      },
+      {
+        "name": "offset map",
+        "description": "ONNX output offset: sub-cell (x, y) offset of the building centre, in cells.",
+        "tasks": [
+          "object-detection"
+        ],
+        "result": {
+          "shape": [
+            -1,
+            2,
+            -1,
+            -1
+          ],
+          "dim_order": [
+            "batch",
+            "channel",
+            "height",
+            "width"
+          ],
+          "data_type": "float32"
+        },
+        "classification:classes": [
+          {
+            "name": "undamaged",
+            "value": 1,
+            "description": "Detected building without visible damage (p_damaged below the damage threshold)",
+            "color_hint": "43a047"
+          },
+          {
+            "name": "damaged",
+            "value": 2,
+            "description": "Detected building with visible damage (p_damaged at or above the damage threshold)",
+            "color_hint": "e53935"
+          }
+        ],
+        "post_processing_function": {
+          "format": "python",
+          "expression": "models.ffdamage_xbd.pipeline:postprocess"
+        },
+        "bands": []
+      },
+      {
+        "name": "damage map",
+        "description": "ONNX output damage: probability that a building centred in the cell is damaged.",
+        "tasks": [
+          "object-detection"
+        ],
+        "result": {
+          "shape": [
+            -1,
+            1,
+            -1,
+            -1
+          ],
+          "dim_order": [
+            "batch",
+            "channel",
+            "height",
+            "width"
+          ],
+          "data_type": "float32"
+        },
+        "classification:classes": [
+          {
+            "name": "undamaged",
+            "value": 1,
+            "description": "Detected building without visible damage (p_damaged below the damage threshold)",
+            "color_hint": "43a047"
+          },
+          {
+            "name": "damaged",
+            "value": 2,
+            "description": "Detected building with visible damage (p_damaged at or above the damage threshold)",
+            "color_hint": "e53935"
+          }
+        ],
+        "post_processing_function": {
+          "format": "python",
+          "expression": "models.ffdamage_xbd.pipeline:postprocess"
+        },
+        "bands": []
+      },
+      {
+        "name": "buildings",
+        "description": "One point per detected building after peak extraction, score cutoff and window stitching, with its damage probability.",
+        "tasks": [
+          "object-detection"
+        ],
+        "result": {
+          "shape": [
+            -1,
+            3
+          ],
+          "dim_order": [
+            "batch",
+            "variables"
+          ],
+          "data_type": "float32"
+        },
+        "variables": [
+          "class",
+          "confidence",
+          "p_damaged"
+        ],
+        "classification:classes": [
+          {
+            "name": "undamaged",
+            "value": 1,
+            "description": "Detected building without visible damage (p_damaged below the damage threshold)",
+            "color_hint": "43a047"
+          },
+          {
+            "name": "damaged",
+            "value": 2,
+            "description": "Detected building with visible damage (p_damaged at or above the damage threshold)",
+            "color_hint": "e53935"
+          }
+        ],
+        "post_processing_function": {
+          "format": "python",
+          "expression": "models.ffdamage_xbd.pipeline:postprocess"
+        }
+      }
+    ],
+    "cube:dimensions": {
+      "features": {
+        "type": "geometry",
+        "bbox": [
+          -180,
+          -90,
+          180,
+          90
+        ],
+        "geometry_types": [
+          "Point"
+        ],
+        "reference_system": 4326
+      }
+    },
+    "cube:variables": {
+      "class": {
+        "dimensions": [
+          "features"
+        ],
+        "type": "data",
+        "description": "Predicted class value (1 = undamaged, 2 = damaged).",
+        "values": [
+          1,
+          2
+        ],
+        "data_type": "uint8"
+      },
+      "confidence": {
+        "dimensions": [
+          "features"
+        ],
+        "type": "data",
+        "description": "Detection confidence: probability that the point is a building centre (points below confidence_threshold are dropped).",
+        "extent": [
+          0,
+          1
+        ],
+        "data_type": "float32"
+      },
+      "p_damaged": {
+        "dimensions": [
+          "features"
+        ],
+        "type": "data",
+        "description": "Probability that the building is damaged.",
+        "extent": [
+          0,
+          1
+        ],
+        "data_type": "float32"
+      }
+    },
+    "mlm:hyperparameters": {
+      "training.epochs": 12,
+      "training.batch_size": 4,
+      "training.learning_rate": 0.0001,
+      "training.val_ratio": 0.2,
+      "training.split_seed": 42,
+      "training.lora_rank": 0,
+      "training.patience": 4,
+      "training.gsd_m": 0.5,
+      "inference.confidence_threshold": 0.306,
+      "inference.damage_threshold": 0.5,
+      "inference.window": 1024,
+      "inference.overlap": 128,
+      "inference.input_gsd_m": 0.0
+    },
+    "fair:split_spec": {
+      "strategy": "random",
+      "default_ratio": 0.2,
+      "seed": 42,
+      "description": "Seeded random split of the sorted chip file names (detection convention): whole chips go to train or validation, at least one chip in each. Neighbouring chips can share buildings, so validation figures are optimistic for a new area."
+    },
+    "fair:hyperparameters_spec": [
+      {
+        "key": "epochs",
+        "type": "int",
+        "default": 12,
+        "min": 1,
+        "max": 500,
+        "description": "Fine-tuning epochs (early stopping on the validation score)."
+      },
+      {
+        "key": "batch_size",
+        "type": "int",
+        "default": 4,
+        "min": 1,
+        "max": 64,
+        "description": "Training batch size."
+      },
+      {
+        "key": "learning_rate",
+        "type": "float",
+        "default": 0.0001,
+        "min": 1e-07,
+        "max": 1.0,
+        "description": "AdamW learning rate for the trainable parameters."
+      },
+      {
+        "key": "val_ratio",
+        "type": "float",
+        "default": 0.2,
+        "min": 0.05,
+        "max": 0.5,
+        "description": "Fraction of chips (or raw images) held out for validation; ignored when images.json gives every image a split."
+      },
+      {
+        "key": "split_seed",
+        "type": "int",
+        "default": 42,
+        "min": 0,
+        "max": 2147483647,
+        "description": "Seed of the random chip split."
+      },
+      {
+        "key": "lora_rank",
+        "type": "int",
+        "default": 0,
+        "min": 0,
+        "max": 64,
+        "description": "0 (default): train only the pyramid projections and heads (runs on CPU). >0: also add LoRA adapters of this rank to the frozen DINOv3 encoder (16 reproduces the drone model; needs a GPU, about 3 h for 3,000 drone frames on one L40S)."
+      },
+      {
+        "key": "patience",
+        "type": "int",
+        "default": 4,
+        "min": 1,
+        "max": 100,
+        "description": "Epochs without improvement of the validation score before training stops."
+      },
+      {
+        "key": "gsd_m",
+        "type": "float",
+        "default": 0.5,
+        "min": 0.03,
+        "max": 2.0,
+        "description": "Ground sampling distance (metres per pixel) that chips are resampled to for fine-tuning; the local model keeps it for inference. 0.5 matches the satellite base model; use about 0.1 to fine-tune on drone imagery (OAM zoom 20-21)."
+      },
+      {
+        "key": "confidence_threshold",
+        "type": "float",
+        "default": 0.306,
+        "min": 0.0,
+        "max": 1.0,
+        "description": "Detection score cutoff: points below it are dropped. Default is the best-F1 operating point on the xBD validation split of the shipped model; re-choose after fine-tuning (evaluate_model reports score_threshold)."
+      },
+      {
+        "key": "damage_threshold",
+        "type": "float",
+        "default": 0.5,
+        "min": 0.0,
+        "max": 1.0,
+        "description": "p_damaged cutoff above which a point is labelled damaged."
+      },
+      {
+        "key": "window",
+        "type": "int",
+        "default": 1024,
+        "min": 256,
+        "max": 2048,
+        "description": "Sliding-window size in pixels at the model resolution."
+      },
+      {
+        "key": "overlap",
+        "type": "int",
+        "default": 128,
+        "min": 0,
+        "max": 512,
+        "description": "Overlap between windows in pixels; points are kept from each window core so none are duplicated."
+      },
+      {
+        "key": "input_gsd_m",
+        "type": "float",
+        "default": 0.0,
+        "min": 0.0,
+        "max": 2.0,
+        "description": "Raw (non-georeferenced) images only: native metres per pixel for images that images.json gives none (0 = none, such images fail)."
+      }
+    ],
+    "fair:preview": {
+      "center": [
+        85.1475,
+        27.9225
+      ],
+      "zoom": {
+        "recommended": 18
+      },
+      "imagery": {
+        "url": "https://titiler.hotosm.org/cog/tiles/WebMercatorQuad/{z}/{x}/{y}@1x?url=https%3A%2F%2Fproduction-raw-data-api.s3.amazonaws.com%2FISO3%2FNPL%2Fbuildings%2Fhot_flood_npl_buildings_damage_post.tif",
+        "type": "tms",
+        "name": "Vantor post-flood composite, 27 Aug - 8 Sep 2026",
+        "attribution": "Vantor open data, via HOT (HDX hot_flood_npl_buildings_damage)"
+      },
+      "place": {
+        "name": "Bidur (Trishuli), Nuwakot",
+        "country": "Nepal",
+        "country_code": "NP"
+      }
+    },
+    "fair:label_geometry_types": [
+      "point",
+      "polygon"
+    ]
+  },
+  "assets": {
+    "checkpoint": {
+      "href": "https://huggingface.co/hotosm/tech4dev-damage/resolve/main/ffdamage_xbd/ffdamage_xbd.pt",
+      "title": "Full ffdamage checkpoint (backbone config, all weights, meta)",
+      "type": "application/octet-stream; framework=pytorch",
+      "roles": [
+        "mlm:model",
+        "mlm:weights"
+      ],
+      "mlm:artifact_type": "torch.save",
+      "raster:bands": [
+        {
+          "name": "red"
+        },
+        {
+          "name": "green"
+        },
+        {
+          "name": "blue"
+        }
+      ]
+    },
+    "model": {
+      "href": "https://huggingface.co/hotosm/tech4dev-damage/resolve/main/ffdamage_xbd/ffdamage_xbd.onnx",
+      "title": "Portable ONNX inference model (LoRA merged)",
+      "type": "application/octet-stream; framework=onnx",
+      "roles": [
+        "mlm:model",
+        "mlm:compiled"
+      ],
+      "mlm:artifact_type": "onnx",
+      "raster:bands": [
+        {
+          "name": "red"
+        },
+        {
+          "name": "green"
+        },
+        {
+          "name": "blue"
+        }
+      ]
+    },
+    "source-code": {
+      "href": "https://github.com/hotosm/fAIr-models/tree/develop/models/ffdamage_xbd",
+      "title": "fAIr adapter; model code in the ffdamage package (https://github.com/MikyLanfra/ffdamage, tag v0.1.0)",
+      "type": "text/html",
+      "roles": [
+        "code"
+      ],
+      "mlm:entrypoint": "models.ffdamage_xbd.pipeline:run_inference"
+    },
+    "mlm:training": {
+      "href": "ghcr.io/hotosm/fair-models/ffdamage_xbd:latest",
+      "type": "application/vnd.oci.image.index.v1+json",
+      "title": "Training Docker Image",
+      "roles": [
+        "mlm:training-runtime"
+      ],
+      "mlm:accelerator": "cuda",
+      "mlm:accelerator_count": 1
+    },
+    "mlm:inference": {
+      "href": "ghcr.io/hotosm/fair-models/ffdamage_xbd:latest-inference",
+      "type": "application/vnd.oci.image.index.v1+json",
+      "title": "Inference Docker Image",
+      "roles": [
+        "mlm:inference-runtime"
+      ],
+      "mlm:accelerator": "amd64"
+    },
+    "readme": {
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/ffdamage_xbd/README.md",
+      "type": "text/markdown",
+      "roles": [
+        "metadata"
+      ],
+      "title": "Model README"
+    }
+  },
+  "links": [
+    {
+      "rel": "cite-as",
+      "href": "https://arxiv.org/abs/2508.10104",
+      "type": "text/html",
+      "title": "DINOv3 (Oquab et al., 2025), encoder"
+    },
+    {
+      "rel": "cite-as",
+      "href": "https://arxiv.org/abs/1911.09296",
+      "type": "text/html",
+      "title": "xBD (Gupta et al., 2019), training data"
+    },
+    {
+      "rel": "license",
+      "href": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode",
+      "type": "text/html",
+      "title": "Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International"
+    },
+    {
+      "rel": "license",
+      "href": "https://github.com/facebookresearch/dinov3/blob/main/LICENSE.md",
+      "type": "text/html",
+      "title": "DINOv3 License"
+    }
+  ]
+}

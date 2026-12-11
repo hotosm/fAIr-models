@@ -64,6 +64,19 @@ def test_fit_trains_only_the_head_and_keeps_the_epoch_with_the_lowest_val_loss(
     assert train.loss_history(result) == ([pytest.approx(np.mean(e)) for e in result.losses], [0.9, 0.8, 0.85, 0.95])
 
 
+@pytest.mark.parametrize(("patience", "epochs_run", "chosen"), [(2, 4, 2), (0, 6, 6)])
+def test_fit_stops_after_patience_epochs_without_a_lower_val_loss(
+    monkeypatch: pytest.MonkeyPatch, patience: int, epochs_run: int, chosen: int
+) -> None:
+    monkeypatch.setattr(train, "device", lambda: torch.device("cpu"))
+    script = iter([1.0, 0.9, 0.8, 0.85, 0.95, 0.9, 0.7])
+    monkeypatch.setattr(train, "validate", lambda model, val, dev: next(script))
+    net, val = cast(BuildingNet, TinyNet()), house_samples(1)
+    result = train.fit(net, house_samples(), val, epochs=6, samples_per_epoch=2, batch_size=2, patience=patience)
+    assert result.chosen == chosen and len(result.losses) == epochs_run
+    assert result.validations == [1.0, 0.9, 0.8, 0.85, 0.95, 0.9, 0.7][: epochs_run + 1]
+
+
 def test_fit_without_val_keeps_the_last_epoch(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(train, "device", lambda: torch.device("cpu"))
     result = train.fit(cast(BuildingNet, TinyNet()), house_samples(), None, epochs=2, samples_per_epoch=2, batch_size=2)

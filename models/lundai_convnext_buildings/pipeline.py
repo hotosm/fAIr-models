@@ -22,6 +22,7 @@ from fair.zenml.metrics import log_loss_history
 MODEL_NAME = "lundai-convnext-buildings"
 DEFAULT_HYPERPARAMETERS: dict[str, Any] = {
     "epochs": 50,
+    "early_stop_patience": 10,
     "samples_per_epoch": 48,
     "batch_size": 8,
     "learning_rate": 2e-4,
@@ -208,6 +209,7 @@ def train_model(
             learning_rate=float(_hp(hyperparameters, "learning_rate")),
             weight_decay=float(_hp(hyperparameters, "weight_decay")),
             l2_to_base=float(_hp(hyperparameters, "l2_to_base")),
+            patience=int(_hp(hyperparameters, "early_stop_patience")),
             on_epoch=on_epoch,
         )
     log_metadata(metadata={"fair/finetune": {"chosen_epoch": result.chosen, "epochs_run": len(result.losses)}})

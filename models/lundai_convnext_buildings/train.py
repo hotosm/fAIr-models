@@ -144,10 +144,13 @@ def fit(
     learning_rate: float = 2e-4,
     weight_decay: float = 1e-4,
     l2_to_base: float = 3e-3,
+    patience: int = 0,
     on_epoch: Callable[[int, float, float | None], None] | None = None,
 ) -> Fit:
     """Train the decoder's output head of `net` on `train` and keep the head of the epoch with the lowest loss on
-    `val` (without `val`, the last epoch's). `on_epoch(epoch, train loss, val loss)` follows each epoch."""
+    `val` (without `val`, the last epoch's). With `val` and `patience` > 0, stop early once `patience` epochs in a row
+    have not lowered the val loss. The learning rate schedule still spans `epochs`. `on_epoch(epoch, train loss, val
+    loss)` follows each epoch."""
     dev = device()
     torch.manual_seed(SEED)
     rng = np.random.default_rng(SEED)
@@ -185,6 +188,8 @@ def fit(
             result.validations.append(value)
         if on_epoch is not None:
             on_epoch(epoch, float(np.mean(losses)), value)
+        if val is not None and patience > 0 and epoch - result.chosen >= patience:
+            break
     head.load_state_dict(best)
     net.requires_grad_(False)
     return result

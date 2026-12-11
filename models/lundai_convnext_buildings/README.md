@@ -101,6 +101,8 @@ IoU 0.5.
   over `epochs` (default 50).
 - **Checkpoint**: the val loss is computed for the base model before training and again after every epoch. The head with the
   lowest val loss is kept, so a fine-tune never ends worse on val than the base model.
+- **Early stopping**: training stops once the val loss has not improved for `early_stop_patience` epochs (default 10; 0
+  turns it off).
 - **Recommendations**: based on the results of Bayesian optimization shown below, the recommended starting points for the
   learning rate and base-L2 strength are 2e-4 and 3e-3, which are the defaults. Tune as needed for your data (e.g. decreasing base-L2 when more data
   is available, or increasing it if more of the model is unfrozen).

@@ -220,6 +220,7 @@
     },
     "mlm:hyperparameters": {
       "training.epochs": 50,
+      "training.early_stop_patience": 10,
       "training.samples_per_epoch": 48,
       "training.batch_size": 8,
       "training.learning_rate": 0.0002,
@@ -252,6 +253,14 @@
         "min": 1,
         "max": 500,
         "description": "Training epochs. Only the decoder's output head is trained. The val loss is checked before training and after every epoch, and the head with the lowest val loss is kept."
+      },
+      {
+        "key": "early_stop_patience",
+        "type": "int",
+        "default": 10,
+        "min": 0,
+        "max": 500,
+        "description": "Stop training once the val loss has not improved for this many epochs; the head with the lowest val loss is kept. 0 turns it off."
       },
       {
         "key": "samples_per_epoch",

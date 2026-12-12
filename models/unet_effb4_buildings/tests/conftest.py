@@ -13,6 +13,8 @@ from rasterio.transform import from_bounds
 CHIP_COUNT = 6
 CHIP_SIZE = 256
 BASE_LON, BASE_LAT, STEP = 85.5, 27.6, 0.001
+# Promotion publishes the split from the chip names, so they must end in real web tiles (z19, near Banepa).
+TILE_X, TILE_Y, TILE_Z = 386688, 220241, 19
 _WEST, _SOUTH = BASE_LON, BASE_LAT
 _EAST, _NORTH = BASE_LON + 3 * STEP, BASE_LAT + 2 * STEP
 _GEOMETRY = {
@@ -31,7 +33,7 @@ def create_toy_data(root: Path) -> dict[str, Path]:
         lat = BASE_LAT + (i // 3) * STEP
         transform = from_bounds(lon, lat, lon + STEP, lat + STEP, CHIP_SIZE, CHIP_SIZE)
         with rasterio.open(
-            chips_dir / f"OAM-{i:04d}-0000-0000.tif",
+            chips_dir / f"OAM-{TILE_X + i % 3}-{TILE_Y - i // 3}-{TILE_Z}.tif",
             "w",
             driver="GTiff",
             width=CHIP_SIZE,
@@ -52,7 +54,7 @@ def create_toy_data(root: Path) -> dict[str, Path]:
         features.append(
             {
                 "type": "Feature",
-                "properties": {"label": 1},
+                "properties": {"building": "yes"},
                 "geometry": {
                     "type": "Polygon",
                     "coordinates": [
@@ -87,6 +89,7 @@ def _build_dataset_stac_item(chips_dir: Path, labels_dir: Path) -> dict[str, Any
             "datetime": "2026-09-30T00:00:00Z",
             "description": "Toy UNet EfficientNet-B4 buildings dataset",
             "label:type": "vector",
+            "label:properties": ["building"],
             "label:tasks": ["segmentation"],
             "label:classes": [{"name": "building", "classes": ["yes"]}],
             "label:description": "Segmentation labels",

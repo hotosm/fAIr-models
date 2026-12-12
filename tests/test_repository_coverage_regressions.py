@@ -396,7 +396,7 @@ def test_config_helpers_cover_edge_cases(monkeypatch: pytest.MonkeyPatch, tmp_pa
 
 def test_base_model_stac_items_publish_onnx_assets() -> None:
     model_roots = {
-        Path("models/dinov3s_buildings/stac-item.json"): "dinov3s_buildings.onnx",
+        Path("models/lundai_convnext_buildings/stac-item.json"): "lundai_convnext_buildings.onnx",
         Path("models/yolo_swag_waste_grid_segmentation/stac-item.json"): "checkpoint_v1_extra_large.onnx",
     }
 

@@ -18,15 +18,15 @@ Catalog: fair-models
 |     Each item = complete model card (weights, code, Docker, MLM spec).
 |     Versioned by contributors, registered via CLI utility.
 |     |
-|     +-- Item: dinov3s-buildings (v1)                    category: semantic-segmentation
+|     +-- Item: lundai-convnext-buildings (v1)            category: instance-segmentation
 |     +-- Item: yolo_swag_waste_grid_segmentation (v1)    category: semantic-segmentation
 |
 +-- Collection: local-models
 |     Finetuned models produced by ZenML pipelines.
 |     Only promoted (production) versions appear here.
 |     |
-|     +-- Item: dinov3s-buildings-finetuned-banepa-v2   (production)
-|     +-- Item: dinov3s-buildings-finetuned-banepa-v1   (deprecated: true)
+|     +-- Item: lundai-convnext-buildings-finetuned-banepa-v2   (production)
+|     +-- Item: lundai-convnext-buildings-finetuned-banepa-v1   (deprecated: true)
 |     +-- Item: yolo-swag-waste-grid-segmentation-finetuned-banepa-v1   (production)
 |
 +-- Collection: datasets
@@ -46,7 +46,7 @@ Catalog: fair-models
 
     ### Base model item
 
-    See [`models/dinov3s_buildings/stac-item.json`](https://github.com/hotosm/fAIr-models/tree/develop/models/dinov3s_buildings/stac-item.json) for a complete example.
+    See [`models/lundai_convnext_buildings/stac-item.json`](https://github.com/hotosm/fAIr-models/tree/develop/models/lundai_convnext_buildings/stac-item.json) for a complete example.
     Every base model under `models/` follows this structure.
 
     Key properties: `mlm:name`, `mlm:architecture`, `mlm:tasks`, `mlm:framework`,
@@ -165,12 +165,12 @@ information to run inference: model weights, inference runtime, input/output spe
 
 ## Identity Model
 
-| Concept          | Example                                  | ZenML                       | STAC                                         |
-| ---------------- | ---------------------------------------- | --------------------------- | -------------------------------------------- |
-| Base model       | `dinov3s-buildings`                      | Not registered in ZenML     | Item in `base-models`                        |
-| Finetuned model  | `dinov3s-buildings-finetuned-banepa`     | ZenML Model (many versions) | Item(s) in `local-models`                    |
-| Specific version | `dinov3s-buildings-finetuned-banepa` v2  | ZenML Model Version 2       | Item `dinov3s-buildings-finetuned-banepa-v2` |
-| Dataset          | `buildings-banepa-semantic-segmentation` | Not registered in ZenML     | Item in `datasets`                           |
+| Concept          | Example                                         | ZenML                       | STAC                                                 |
+| ---------------- | ----------------------------------------------- | --------------------------- | ---------------------------------------------------- |
+| Base model       | `lundai-convnext-buildings`                     | Not registered in ZenML     | Item in `base-models`                                |
+| Finetuned model  | `lundai-convnext-buildings-finetuned-banepa`    | ZenML Model (many versions) | Item(s) in `local-models`                            |
+| Specific version | `lundai-convnext-buildings-finetuned-banepa` v2 | ZenML Model Version 2       | Item `lundai-convnext-buildings-finetuned-banepa-v2` |
+| Dataset          | `buildings-banepa-semantic-segmentation`        | Not registered in ZenML     | Item in `datasets`                                   |
 
 ## Infrastructure
 

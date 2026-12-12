@@ -38,7 +38,7 @@ After `just up`, return to the repo root, register and activate the `k8s` ZenML 
 cd ..
 uv run zenml init
 infra/scripts/register-k8s-stack.sh
-FAIR_LABEL_DOMAIN=fair FAIR_FORCE_CPU=1 FAIR_TRAINING_MEMORY_REQUEST=4Gi FAIR_TRAINING_MEMORY_LIMIT=5Gi just example dinov3s_buildings
+FAIR_LABEL_DOMAIN=fair FAIR_FORCE_CPU=1 FAIR_TRAINING_MEMORY_REQUEST=4Gi FAIR_TRAINING_MEMORY_LIMIT=5Gi just example lundai_convnext_buildings
 ```
 
 These values match CI; [Label domain](#label-domain) explains `FAIR_LABEL_DOMAIN`.

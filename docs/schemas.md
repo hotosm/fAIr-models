@@ -69,11 +69,11 @@ Each item type follows the [STAC Version Extension](https://github.com/stac-exte
 
 ### ID Strategy
 
-| Type        | ID                       | How determined                                                 |
-| ----------- | ------------------------ | -------------------------------------------------------------- |
-| Base model  | Human-readable slug      | `item_id` from the STAC JSON file (e.g. `dinov3s-buildings`)   |
-| Dataset     | Human-readable slug      | `_slugify(title)` or `item_id` from the STAC JSON file         |
-| Local model | ZenML model version UUID | Unique per user/training run, passed as `item_id` on promotion |
+| Type        | ID                       | How determined                                                       |
+| ----------- | ------------------------ | -------------------------------------------------------------------- |
+| Base model  | Human-readable slug      | `item_id` from the STAC JSON file (e.g. `lundai-convnext-buildings`) |
+| Dataset     | Human-readable slug      | `_slugify(title)` or `item_id` from the STAC JSON file               |
+| Local model | ZenML model version UUID | Unique per user/training run, passed as `item_id` on promotion       |
 
 Local models use UUIDs because the same base model and dataset pair can produce different finetuned models across users and training runs.
 
@@ -83,7 +83,7 @@ All three types use the `version` property (string, starting at `"1"`).
 
 Base models and datasets follow the same pattern:
 
-1. On first register: `version: "1"`, item ID is the slug (e.g. `dinov3s-buildings`)
+1. On first register: `version: "1"`, item ID is the slug (e.g. `lundai-convnext-buildings`)
 2. On re-register: previous item is archived as `{slug}-v{N}` with `deprecated: true`, new item keeps the original slug with `version: "{N+1}"`
 3. Archived items link to their successor via `successor-version`; the active item links back via `predecessor-version`
 
@@ -131,6 +131,6 @@ Schemas are registered into PySTAC's `JsonSchemaSTACValidator.schema_cache` at r
 from fair.stac.validators import validate_item
 import pystac
 
-item = pystac.Item.from_file("models/dinov3s_buildings/stac-item.json")
+item = pystac.Item.from_file("models/lundai_convnext_buildings/stac-item.json")
 errors = validate_item(item)
 ```

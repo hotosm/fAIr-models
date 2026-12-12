@@ -64,7 +64,7 @@
     "keywords": ["building", "semantic-segmentation", "polygon"],
     "license": "other",
     "version": "1",
-    "deprecated": false,
+    "deprecated": true,
     "providers": [
       {
         "name": "Kshitij Raj Sharma",

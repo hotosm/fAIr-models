@@ -15,7 +15,7 @@ just example                        # run all examples end-to-end
 Or one model at a time:
 
 ```bash
-just example dinov3s_buildings
+just example lundai_convnext_buildings
 just example yolo_swag_waste_grid_segmentation
 ```
 
@@ -26,7 +26,7 @@ The runner uses STAC `mlm:hyperparameters` defaults. Override any of
 by invoking python directly:
 
 ```bash
-uv run python examples/run.py dinov3s_buildings --epochs 1 --samples-per-epoch 6
+uv run python examples/run.py lundai_convnext_buildings --epochs 1 --samples-per-epoch 6
 ```
 
 ## How it works

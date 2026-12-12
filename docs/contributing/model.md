@@ -10,10 +10,10 @@ platform.
 
 ## Reference Implementations
 
-| Model                | Task                  | Architecture                        | Directory                                                                                                                                  |
-| -------------------- | --------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| DINOv3 buildings     | Semantic segmentation | DINOv3 ViT-S/16 + UperNet (PyTorch) | [`models/dinov3s_buildings/`](https://github.com/hotosm/fAIr-models/tree/develop/models/dinov3s_buildings)                                 |
-| YOLO SWAG waste grid | Semantic segmentation | YOLO26x classifier (ultralytics)    | [`models/yolo_swag_waste_grid_segmentation/`](https://github.com/hotosm/fAIr-models/tree/develop/models/yolo_swag_waste_grid_segmentation) |
+| Model                | Task                  | Architecture                               | Directory                                                                                                                                  |
+| -------------------- | --------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| LundAI buildings     | Instance segmentation | DINOv3 ConvNeXt-T + vector field (PyTorch) | [`models/lundai_convnext_buildings/`](https://github.com/hotosm/fAIr-models/tree/develop/models/lundai_convnext_buildings)                 |
+| YOLO SWAG waste grid | Semantic segmentation | YOLO26x classifier (ultralytics)           | [`models/yolo_swag_waste_grid_segmentation/`](https://github.com/hotosm/fAIr-models/tree/develop/models/yolo_swag_waste_grid_segmentation) |
 
 ## Model Scope
 
@@ -735,7 +735,7 @@ Requirements:
 
 CI builds `--target test` to run tests, then pushes the `runtime` and `inference` images.
 
-See any existing model Dockerfile (e.g. `models/dinov3s_buildings/Dockerfile`)
+See any existing model Dockerfile (e.g. `models/lundai_convnext_buildings/Dockerfile`)
 for the full pattern.
 
 ## Testing
@@ -790,7 +790,7 @@ The shared `models/conftest.py` provides `toy_chips`, `toy_labels` and `base_hyp
     def test_export_onnx(...): ...
     ```
 
-See `models/dinov3s_buildings/tests/` and
+See `models/lundai_convnext_buildings/tests/` and
 `models/yolo_swag_waste_grid_segmentation/tests/` for complete working examples.
 
 Run the tests locally with `just example <your_model>`, which exercises the
@@ -1470,6 +1470,6 @@ When all of these commands return cleanly, the model is ready for a PR. CI re-ru
 
 - [STAC MLM Extension v1.5.1](https://github.com/stac-extensions/mlm): MLM fields spec
 - [MLM Best Practices](https://github.com/stac-extensions/mlm/blob/main/best-practices.md)
-- [DINOv3 buildings model](https://github.com/hotosm/fAIr-models/tree/develop/models/dinov3s_buildings): building segmentation reference
+- [LundAI buildings model](https://github.com/hotosm/fAIr-models/tree/develop/models/lundai_convnext_buildings): building segmentation reference
 - [YOLO SWAG waste grid model](https://github.com/hotosm/fAIr-models/tree/develop/models/yolo_swag_waste_grid_segmentation): waste grid segmentation reference
-- [DINOv3 buildings STAC item](https://github.com/hotosm/fAIr-models/blob/develop/models/dinov3s_buildings/stac-item.json): STAC item template
+- [LundAI buildings STAC item](https://github.com/hotosm/fAIr-models/blob/develop/models/lundai_convnext_buildings/stac-item.json): STAC item template

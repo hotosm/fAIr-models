@@ -41,10 +41,10 @@ See [Getting Started](docs/getting-started.md) for the full guide. For Kubernete
 
 Reference implementations demonstrate the full workflow:
 
-| Example             | Task                  | Model                               | Run                                              |
-| ------------------- | --------------------- | ----------------------------------- | ------------------------------------------------ |
-| Building footprints | Semantic segmentation | DINOv3 ViT-S/16 + UperNet (PyTorch) | `just example dinov3s_buildings`                 |
-| Solid waste grid    | Semantic segmentation | YOLO26x classifier (ultralytics)    | `just example yolo_swag_waste_grid_segmentation` |
+| Example             | Task                  | Model                                      | Run                                              |
+| ------------------- | --------------------- | ------------------------------------------ | ------------------------------------------------ |
+| Building footprints | Instance segmentation | DINOv3 ConvNeXt-T + vector field (PyTorch) | `just example lundai_convnext_buildings`         |
+| Solid waste grid    | Semantic segmentation | YOLO26x classifier (ultralytics)           | `just example yolo_swag_waste_grid_segmentation` |
 
 ## Commands
 

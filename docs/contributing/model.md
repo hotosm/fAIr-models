@@ -818,7 +818,9 @@ fine-tunes it on the sample and publishes the result. A run ends by printing the
 ![fAIr try-now in Advanced mode with a model selected](images/try-advanced.jpg)
 
 A fine-tune on the sample only shows that the pipeline runs. To compare the two models, pass your own
-labels and imagery with the `--labels` and `--imagery` options. `just try --help` lists the other options.
+labels and imagery with the `--labels` and `--imagery` options. A model with several inputs takes
+`--imagery name=URL` once per `mlm:input` name, for example `--imagery 'pre=...' --imagery 'post=...'`.
+`just try --help` lists the other options.
 
 ## stac-item.json
 

@@ -876,3 +876,34 @@ def test_base_model_without_training_runtime_is_valid() -> None:
     schema = json.loads(files("fair.schemas").joinpath("v1.0.0/base-model/schema.json").read_text())
 
     jsonschema.validate(item, schema)
+
+
+def test_local_preview_takes_pre_imagery_from_the_training_dataset() -> None:
+    base = _base_model()
+    base.properties["fair:preview"] = {
+        "center": [85.15, 27.93],
+        "zoom": {"recommended": 18},
+        "imagery": {"url": "https://base-post/{z}/{x}/{y}", "type": "tms"},
+        "pre_imagery": {"url": "https://base-pre/{z}/{x}/{y}", "type": "tms"},
+    }
+    local = build_local_model_item(
+        base_model_item=base,
+        item_id="local-v1",
+        checkpoint_href="https://example.com/finetuned.pt",
+        onnx_href="https://example.com/finetuned.onnx",
+        mlm_hyperparameters={"epochs": 1},
+        keywords=["building"],
+        base_model_href="../base-models/example-unet/example-unet.json",
+        dataset_href="../datasets/ds-1/ds-1.json",
+        version="1",
+        title="Local damage v1",
+        description="Finetuned model.",
+        user_id="osm-42",
+        providers=_PROVIDERS,
+        source_imagery="https://area-post/{z}/{x}/{y}",
+        pre_source_imagery="https://area-pre/{z}/{x}/{y}",
+    )
+
+    preview = local.properties["fair:preview"]
+    assert preview["imagery"]["url"] == "https://area-post/{z}/{x}/{y}"
+    assert preview["pre_imagery"]["url"] == "https://area-pre/{z}/{x}/{y}"

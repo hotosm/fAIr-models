@@ -651,3 +651,78 @@ def test_delete_model(mock_cls, cm):
     remaining = [i for i in cm.list_items("local-models") if i.properties.get("mlm:name") == "unet-finetuned-banepa"]
     assert len(remaining) == 0
     mock_cls.return_value.delete_model.assert_called_once_with("unet-finetuned-banepa")
+
+
+@patch("fair.zenml.promotion.Client")
+def test_publish_previews_the_local_model_on_its_dataset_pre_and_post_imagery(mock_cls, tmp_path):
+    base = _base_model_item()
+    base.properties["fair:preview"] = {
+        "center": [0.5, 0.5],
+        "zoom": {"recommended": 18},
+        "imagery": {"url": "https://base-post/{z}/{x}/{y}", "type": "tms"},
+        "pre_imagery": {"url": "https://base-pre/{z}/{x}/{y}", "type": "tms"},
+    }
+    dataset = _dataset_item()
+    dataset.properties["fair:source_imagery"] = "https://area-post/{z}/{x}/{y}"
+    dataset.add_link(pystac.Link(rel="source", target="https://area-pre/{z}/{x}/{y}", title="Imagery for input pre"))
+    initialize_catalog(str(tmp_path / "catalog.json"))
+    catalog = StacCatalogManager(str(tmp_path / "catalog.json"))
+    catalog.publish_item("base-models", base)
+    catalog.publish_item("datasets", dataset)
+    mv, client = _mock_mv({"epochs": 1})
+    mock_cls.return_value = client
+    client.get_model_version.return_value = mv
+
+    preview = _publish(catalog, version=1).properties["fair:preview"]
+
+    assert preview["imagery"]["url"] == "https://area-post/{z}/{x}/{y}"
+    assert preview["pre_imagery"]["url"] == "https://area-pre/{z}/{x}/{y}"
+
+
+@patch("fair.zenml.promotion.Client")
+def test_publish_keeps_the_base_pre_imagery_when_the_dataset_has_no_post_imagery(mock_cls, tmp_path):
+    base = _base_model_item()
+    base.properties["fair:preview"] = {
+        "center": [0.5, 0.5],
+        "zoom": {"recommended": 18},
+        "imagery": {"url": "https://base-post/{z}/{x}/{y}", "type": "tms"},
+        "pre_imagery": {"url": "https://base-pre/{z}/{x}/{y}", "type": "tms"},
+    }
+    dataset = _dataset_item()
+    dataset.add_link(pystac.Link(rel="source", target="https://area-pre/{z}/{x}/{y}", title="Imagery for input pre"))
+    initialize_catalog(str(tmp_path / "catalog.json"))
+    catalog = StacCatalogManager(str(tmp_path / "catalog.json"))
+    catalog.publish_item("base-models", base)
+    catalog.publish_item("datasets", dataset)
+    mv, client = _mock_mv({"epochs": 1})
+    mock_cls.return_value = client
+    client.get_model_version.return_value = mv
+
+    preview = _publish(catalog, version=1).properties["fair:preview"]
+
+    assert preview["imagery"]["url"] == "https://base-post/{z}/{x}/{y}"
+    assert preview["pre_imagery"]["url"] == "https://base-pre/{z}/{x}/{y}"
+
+
+@patch("fair.zenml.promotion.Client")
+def test_publish_adds_no_pre_imagery_for_a_single_input_model(mock_cls, tmp_path):
+    dataset = _dataset_item()
+    dataset.properties["fair:source_imagery"] = "https://area-post/{z}/{x}/{y}"
+    base = _base_model_item()
+    base.properties["fair:preview"] = {
+        "center": [0.5, 0.5],
+        "zoom": {"recommended": 18},
+        "imagery": {"url": "https://base-post/{z}/{x}/{y}", "type": "tms"},
+    }
+    initialize_catalog(str(tmp_path / "catalog.json"))
+    catalog = StacCatalogManager(str(tmp_path / "catalog.json"))
+    catalog.publish_item("base-models", base)
+    catalog.publish_item("datasets", dataset)
+    mv, client = _mock_mv({"epochs": 1})
+    mock_cls.return_value = client
+    client.get_model_version.return_value = mv
+
+    preview = _publish(catalog, version=1).properties["fair:preview"]
+
+    assert preview["imagery"]["url"] == "https://area-post/{z}/{x}/{y}"
+    assert "pre_imagery" not in preview

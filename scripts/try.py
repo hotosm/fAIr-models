@@ -287,7 +287,7 @@ class TrainingData:
             geometry_type=properties["fair:geometry_type"],
             imagery=imagery,
             zoom=zoom,
-            class_property=properties["label:properties"][0],
+            class_property=",".join(properties["label:properties"]),
             origin="the model's sample",
         )
 

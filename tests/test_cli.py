@@ -394,6 +394,25 @@ def test_dataset_build_own_labels_need_a_license(tmp_path, monkeypatch) -> None:
     assert json.loads((tmp_path / "s" / "stac-item.json").read_text())["properties"]["license"] == "CC-BY-4.0"
 
 
+def test_dataset_build_passes_each_class_property_of_own_labels(tmp_path, monkeypatch) -> None:
+    captured = _capture_materialize(monkeypatch)
+    labels = tmp_path / "labels.geojson"
+    labels.write_text(json.dumps({"type": "FeatureCollection", "features": []}))
+    model = _model_with_preview(tmp_path, ["image"])
+
+    result = runner.invoke(
+        app,
+        [
+            *["dataset", "build", "--from-preview", str(model), "--labels", str(labels)],
+            *["--labels-license", "CC-BY-4.0", "--out", str(tmp_path / "s")],
+            *["--class-property", "building, destroyed:building,building"],
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert captured["class_properties"] == ["building", "destroyed:building"]
+
+
 def test_dataset_build_tms_override_needs_a_single_input_model(tmp_path, monkeypatch) -> None:
     _capture_materialize(monkeypatch)
     model = _model_with_preview(tmp_path, ["post", "pre"])

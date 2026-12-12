@@ -276,8 +276,18 @@ def test_select_labels_keeps_features_inside_the_area_with_only_the_class() -> N
     inside = _feature("Point", [0.5, 0.5], {"class": "major", "id": 3})
     outside = _feature("Point", [5.0, 5.0], {"class": "minor"})
 
-    assert select_labels({"features": [inside, outside]}, _AREA, "point", "class") == [
+    assert select_labels({"features": [inside, outside]}, _AREA, "point", ["class"]) == [
         _feature("Point", [0.5, 0.5], {"class": "major"})
+    ]
+
+
+def test_select_labels_keeps_each_features_own_class_property() -> None:
+    standing = _feature("Point", [0.5, 0.5], {"building": "yes", "name": "a"})
+    destroyed = _feature("Point", [0.4, 0.4], {"destroyed:building": "yes"})
+
+    assert select_labels({"features": [standing, destroyed]}, _AREA, "point", ["building", "destroyed:building"]) == [
+        _feature("Point", [0.5, 0.5], {"building": "yes"}),
+        _feature("Point", [0.4, 0.4], {"destroyed:building": "yes"}),
     ]
 
 
@@ -285,17 +295,17 @@ def test_select_labels_keeps_features_inside_the_area_with_only_the_class() -> N
     ("feature", "message"),
     [
         (_feature("LineString", [[0.1, 0.1], [0.9, 0.9]], {"class": "major"}), "is not a point"),
-        (_feature("Point", [0.5, 0.5], {"kind": "major"}), "no 'class' property"),
+        (_feature("Point", [0.5, 0.5], {"kind": "major"}), "none of the properties"),
     ],
 )
 def test_select_labels_rejects_wrong_geometry_or_missing_class(feature, message) -> None:
     with pytest.raises(ValueError, match=message):
-        select_labels({"features": [feature]}, _AREA, "point", "class")
+        select_labels({"features": [feature]}, _AREA, "point", ["class"])
 
 
 def test_select_labels_fails_when_nothing_is_inside_the_area() -> None:
     with pytest.raises(ValueError, match="no label inside"):
-        select_labels({"features": [_feature("Point", [5.0, 5.0], {"class": "a"})]}, _AREA, "point", "class")
+        select_labels({"features": [_feature("Point", [5.0, 5.0], {"class": "a"})]}, _AREA, "point", ["class"])
 
 
 def test_materialize_dataset_declares_only_the_requested_values_of_each_key(tmp_path, monkeypatch) -> None:

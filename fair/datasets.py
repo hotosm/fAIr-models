@@ -157,9 +157,9 @@ def preview_sample(model_item: dict[str, Any], tiles: int) -> PreviewSample:
 
 
 def select_labels(
-    labels: dict[str, Any], aoi_geometry: dict[str, Any], geometry_type: str, class_property: str
+    labels: dict[str, Any], aoi_geometry: dict[str, Any], geometry_type: str, class_properties: list[str]
 ) -> list[dict[str, Any]]:
-    """Features of `labels` inside the AOI, keeping only `class_property`; raise on a wrong geometry or no class."""
+    """Features of `labels` inside the AOI with only their `class_properties`; raise on a wrong geometry or no class."""
     from shapely.geometry import shape
 
     area = shape(aoi_geometry)
@@ -171,10 +171,11 @@ def select_labels(
             continue
         if geometry["type"] not in GEOMETRY_GEOJSON_TYPES[geometry_type]:
             problems.append(f"feature {position}: {geometry['type']} is not a {geometry_type}")
-        value = (feature.get("properties") or {}).get(class_property)
-        if value is None:
-            problems.append(f"feature {position}: no {class_property!r} property")
-        selected.append({"type": "Feature", "properties": {class_property: value}, "geometry": geometry})
+        properties = feature.get("properties") or {}
+        classes = {name: properties[name] for name in class_properties if properties.get(name) is not None}
+        if not classes:
+            problems.append(f"feature {position}: none of the properties {class_properties}")
+        selected.append({"type": "Feature", "properties": classes, "geometry": geometry})
     if problems:
         raise ValueError("labels do not match the dataset:\n" + "\n".join(problems[:20]))
     if not selected:
@@ -231,7 +232,7 @@ def materialize_dataset(
     osm_tags: Mapping[str, list[str]] | None = None,
     osm_api_url: str | None = None,
     labels: dict[str, Any] | None = None,
-    class_property: str = DEFAULT_CLASS_PROPERTY,
+    class_properties: list[str] | None = None,
 ) -> MaterializedDataset:
     """Download chips per input and labels (own `labels`, else OSM features matching `osm_tags`) for `aoi`."""
     tms_mod, osm_mod = _require_geomltoolkits()
@@ -251,8 +252,8 @@ def materialize_dataset(
         chips_dirs[input_name] = str(target)
 
     if labels is not None:
-        features = select_labels(labels, geometry, geometry_type, class_property)
-        names = [class_property]
+        names = [DEFAULT_CLASS_PROPERTY] if class_properties is None else class_properties
+        features = select_labels(labels, geometry, geometry_type, names)
     else:
         if not osm_tags or osm_api_url is None:
             raise ValueError("OSM labels need osm_tags and the raw-data API URL")

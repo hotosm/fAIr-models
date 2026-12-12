@@ -1286,3 +1286,26 @@ def test_cluster_configured_is_false_without_any_kubernetes_config(monkeypatch: 
     monkeypatch.setattr(config, "load_kube_config", missing)
 
     assert knative_module.cluster_configured() is False
+
+
+def test_promote_leaves_the_zenml_stage_unchanged_when_publishing_fails(monkeypatch, tmp_path) -> None:
+    client = FairClient(
+        stac_api_url="https://stac.example.com",
+        dsn="postgresql://example",
+        config_dir=str(tmp_path / "config"),
+        upload_artifacts=False,
+    )
+    zenml_client = SimpleNamespace(list_model_versions=lambda **_: [SimpleNamespace(id="v1", number=1)])
+    monkeypatch.setattr(client_module, "Client", lambda: zenml_client)
+    monkeypatch.setattr(client, "_get_backend", lambda: None)
+    stage_changes: list[tuple[str, int]] = []
+    monkeypatch.setattr(client_module, "promote_model_version", lambda *args: stage_changes.append(args))
+
+    def refuse(**_: Any) -> None:
+        raise RuntimeError("No 'split_info' artifact found")
+
+    monkeypatch.setattr(client_module, "publish_promoted_model", refuse)
+
+    with pytest.raises(RuntimeError, match="split_info"):
+        client.promote("demo-model", base_model_id="base", dataset_id="dataset")
+    assert stage_changes == []

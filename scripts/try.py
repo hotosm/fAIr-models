@@ -6,8 +6,9 @@
 """Put one model, base and fine-tuned, into a local fAIr try-now page run from fAIr's published images.
 
     just try 86                                   # a pull request
-    just try dinov3s_buildings                    # a model in this checkout
+    just try lundai_convnext_buildings            # a model in this checkout
     just try 86 --labels=area.geojson --imagery='https://.../{z}/{x}/{y}'
+    just try dinov3_damage --labels=area.geojson --imagery='pre=https://...' --imagery='post=https://...'
 
 Without --labels it fine-tunes on the model's sample, which only proves the pipeline runs.
 Tested on Linux only. It runs the pull request's code with access to the Docker socket; read the diff first.
@@ -15,6 +16,7 @@ Tested on Linux only. It runs the pull request's code with access to the Docker 
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 import time
@@ -98,11 +100,16 @@ class FairStack:
         services: dict[str, dict] = {name: {"volumes": volumes} for name in ("api", "worker")}
         # The published frontend image disables sign-in on try-now; runtime config overrides it.
         services["frontend-assets"] = {"environment": {"VITE_DISABLE_AUTH_ON_TRY_FAIR": "false"}}
-        # Browsers resolve *.localhost to the host (RFC 6761), so presigned MinIO links load there.
-        if read_env(FAIR_DIR / ".env").get("AWS_ENDPOINT_URL") == "http://minio:9000":
+        # Browsers resolve *.localhost to the host (RFC 6761), so MinIO and API links load there and in compose.
+        settings = read_env(FAIR_DIR / ".env")
+        if settings.get("AWS_ENDPOINT_URL") == "http://minio:9000":
             services["minio"] = {"networks": {"default": {"aliases": ["minio.localhost"]}}}
             for name in ("api", "worker"):
                 services[name]["environment"] = {"AWS_ENDPOINT_URL": "http://minio.localhost:9000"}
+        if settings.get("API_BASE_URL") == "http://api:8000/api/v1":
+            services["api"]["networks"] = {"default": {"aliases": ["api.localhost"]}}
+            for name in ("api", "worker"):
+                services[name].setdefault("environment", {})["API_BASE_URL"] = "http://api.localhost:8000/api/v1"
         override = FAIR_DIR / "compose.models.json"
         override.write_text(json.dumps({"services": services}))
         run(
@@ -212,6 +219,27 @@ class ModelSource:
         return cls(models_dir, name, f"{models_dir.name} checkout")
 
 
+INPUT_PREFIX = re.compile(r"([a-z0-9_-]+)=(.+)")
+
+
+def imagery_by_input(values: list[str], input_names: list[str]) -> dict[str, str]:
+    """Each `--imagery` value as `{input name: TMS URL}`: a bare URL for a one-input model, else `name=URL` each."""
+    if len(values) == 1 and not INPUT_PREFIX.fullmatch(values[0]):
+        require(len(input_names) == 1, f"the model takes {input_names}; give --imagery name=URL for each")
+        return {input_names[0]: values[0]}
+    named = {}
+    for value in values:
+        match = INPUT_PREFIX.fullmatch(value)
+        if match is None:
+            raise StepError(f"--imagery {value!r} needs the form name=URL when the model takes {input_names}")
+        named[match[1]] = match[2]
+    require(
+        len(named) == len(values) and set(named) == set(input_names),
+        f"--imagery names {sorted(named)} must be the model inputs {input_names}, each once",
+    )
+    return {name: named[name] for name in input_names}
+
+
 def read_features(labels: Path) -> list[dict]:
     require(labels.is_file(), f"no labels file {labels}")
     features = json.loads(labels.read_text())["features"]
@@ -243,8 +271,9 @@ class TrainingData:
         sample = model_directory / "sample"
         item = json.loads((sample / "stac-item.json").read_text())
         properties = item["properties"]
-        if "fair:imagery" in properties:
-            imagery = {name: properties["fair:imagery"][name] for name in input_names}
+        sources = {link.get("title"): link["href"] for link in item["links"] if link["rel"] == "source"}
+        if all(f"Imagery for input {name}" in sources for name in input_names):
+            imagery = {name: sources[f"Imagery for input {name}"] for name in input_names}
         else:
             require(
                 len(input_names) == 1 and "fair:source_imagery" in properties,
@@ -438,9 +467,8 @@ class Trial:
         zoom = self.args.zoom or properties["fair:preview"]["zoom"]["recommended"]
         if not self.args.labels:
             return TrainingData.from_sample(self.source.directory, input_names, zoom)
-        require(len(input_names) == 1, f"the model takes {input_names}; --imagery gives one")
         return TrainingData.from_labels(
-            self.args.labels, {input_names[0]: self.args.imagery}, zoom, self.args.class_property
+            self.args.labels, imagery_by_input(self.args.imagery, input_names), zoom, self.args.class_property
         )
 
     def create_aoi(self, bounds: tuple[float, float, float, float]) -> int:
@@ -517,7 +545,11 @@ def parse_arguments() -> argparse.Namespace:
     parser.add_argument("target", help="fAIr-models PR number, or a model folder under models/")
     parser.add_argument("--model", help="model folder, when the PR changes more than one")
     parser.add_argument("--labels", type=Path, help="GeoJSON labels to fine-tune on; default: the sample")
-    parser.add_argument("--imagery", help="TMS URL with {z}/{x}/{y} for --labels")
+    parser.add_argument(
+        "--imagery",
+        action="append",
+        help="TMS URL with {z}/{x}/{y} for --labels; for a model with several inputs, name=URL once per input",
+    )
     parser.add_argument("--class-property", help="class property in --labels; default: class")
     parser.add_argument("--zoom", type=int, help="zoom for --labels; default: fair:preview")
     parser.add_argument("--category", help="category slug; default: matched from item keywords")

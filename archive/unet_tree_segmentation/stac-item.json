@@ -56,7 +56,7 @@
     "keywords": ["tree", "semantic-segmentation", "polygon"],
     "license": "CC-BY-4.0",
     "version": "1",
-    "deprecated": false,
+    "deprecated": true,
     "providers": [
       {
         "name": "HOT Open Mapping Hub West and Northern Africa",

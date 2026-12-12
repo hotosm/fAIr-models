@@ -98,6 +98,7 @@ include = [
   "README.md",
 ]
 exclude = [
+  "archive/",
   "models/**/tests/",
   "models/**/conftest.py",
   "models/conftest.py",
@@ -141,6 +142,7 @@ docs = [
 [tool.ruff]
 target-version = "py312"
 line-length = 120
+extend-exclude = ["archive"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
@@ -164,6 +166,9 @@ version_scheme = "semver"
 version_provider = "scm"
 update_changelog_on_bump = true
 major_version_zero = true
+
+[tool.ty.src]
+exclude = ["archive"]
 
 [tool.ty.rules]
 unresolved-import = "ignore"

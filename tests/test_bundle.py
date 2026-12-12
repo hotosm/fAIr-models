@@ -185,6 +185,69 @@ def test_imagery_pmtiles_keeps_every_pixel_only_when_lossless(tmp_path: Path, qu
     assert np.array_equal(decoded, pixels) is exact
 
 
+def _imagery(tmp_path: Path, chip_tiles: list[tuple[int, int]], min_zoom: int | None) -> tuple[Reader, dict]:
+    chips_dir = tmp_path / "chips"
+    chips_dir.mkdir()
+    pixels = {(x, y): _chip(chips_dir, x, y, name=f"chip{'x' * i}.tif") for i, (x, y) in enumerate(chip_tiles)}
+    chips = collect_chips([UPath(chips_dir)])
+    tiles = grid_tiles(chip_bounds(chips))
+    assert tiles is not None
+    target = tmp_path / "imagery.pmtiles"
+    write_imagery_pmtiles({tile: chips[chip_id] for tile, chip_id in tiles.items()}, target, "lossless", min_zoom)
+    data = target.read_bytes()
+    return Reader(lambda offset, length: data[offset : offset + length]), pixels
+
+
+def _decoded(reader: Reader, z: int, x: int, y: int) -> np.ndarray:
+    return np.asarray(Image.open(io.BytesIO(reader.get(z, x, y))).convert("RGBA")).astype(int)
+
+
+def test_imagery_overviews_average_each_block_of_four_children_down_to_the_min_zoom(tmp_path: Path) -> None:
+    x, y = X - X % 4, Y - Y % 4
+    block = [(x + dx, y + dy) for dy in (0, 1) for dx in (0, 1)]
+    reader, pixels = _imagery(tmp_path, block, Z - 2)
+
+    rows = [np.hstack([pixels[(x, y)], pixels[(x + 1, y)]]), np.hstack([pixels[(x, y + 1)], pixels[(x + 1, y + 1)]])]
+    mosaic = np.vstack(rows).astype(int)
+    average = (mosaic[0::2, 0::2] + mosaic[1::2, 0::2] + mosaic[0::2, 1::2] + mosaic[1::2, 1::2] + 2) // 4
+    parent = _decoded(reader, Z - 1, x // 2, y // 2)
+    assert np.array_equal(parent[..., :3], average)
+    assert (parent[..., 3] == 255).all()
+    assert not np.array_equal(pixels[(x, y)], pixels[(x + 1, y)])
+    assert reader.get(Z - 2, x // 4, y // 4) is not None
+    assert (reader.header()["min_zoom"], reader.header()["max_zoom"]) == (Z - 2, Z)
+
+
+def test_an_imagery_overview_is_transparent_where_a_child_is_missing(tmp_path: Path) -> None:
+    x, y = X - X % 2, Y - Y % 2
+    reader, _ = _imagery(tmp_path, [(x, y), (x + 1, y), (x, y + 1)], Z - 1)
+
+    alpha = _decoded(reader, Z - 1, x // 2, y // 2)[..., 3]
+    half = alpha.shape[0] // 2
+    assert (alpha[half:, half:] == 0).all()
+    assert (alpha[:half, :half] == 255).all()
+
+
+def test_overviews_refuse_chips_of_different_sizes(tmp_path: Path) -> None:
+    chips_dir = tmp_path / "chips"
+    chips_dir.mkdir()
+    x, y = X - X % 2, Y - Y % 2
+    _chip(chips_dir, x, y)
+    _geotiff(chips_dir / "big.tif", "EPSG:3857", _transform(mercantile.xy_bounds(x + 1, y, Z), 128), size=128)
+    chips = collect_chips([UPath(chips_dir)])
+    tiles = grid_tiles(chip_bounds(chips))
+    assert tiles is not None
+
+    with pytest.raises(ValueError, match="differ in size"):
+        write_imagery_pmtiles({tile: chips[c] for tile, c in tiles.items()}, tmp_path / "i.pmtiles", "high", Z - 1)
+
+
+def test_imagery_without_a_min_zoom_has_only_the_chips_zoom(tmp_path: Path) -> None:
+    reader, _ = _imagery(tmp_path, [(X, Y)], None)
+
+    assert (reader.header()["min_zoom"], reader.header()["max_zoom"]) == (Z, Z)
+
+
 def test_chips_from_several_folders_keep_the_first_file_of_each_name(tmp_path: Path) -> None:
     first, second = tmp_path / "first", tmp_path / "second"
     first.mkdir()
@@ -257,6 +320,19 @@ def test_labels_pmtiles_merges_parquet_and_geojson_into_one_layer(tmp_path: Path
 
 
 @pytest.mark.skipif(shutil.which("tippecanoe") is None and "CI" not in os.environ, reason="tippecanoe is not installed")
+def test_labels_pmtiles_spans_the_min_zoom_to_the_chips_zoom(tmp_path: Path) -> None:
+    points = tmp_path / "points.parquet"
+    write_labels_parquet([_inside(X, Y, "tree")], ["class"], points)
+    target = tmp_path / "labels.pmtiles"
+
+    write_labels_pmtiles([points], Z, target, min_zoom=Z - 5)
+
+    data = target.read_bytes()
+    header = Reader(lambda offset, length: data[offset : offset + length]).header()
+    assert (header["min_zoom"], header["max_zoom"]) == (Z - 5, Z)
+
+
+@pytest.mark.skipif(shutil.which("tippecanoe") is None and "CI" not in os.environ, reason="tippecanoe is not installed")
 def test_write_bundle_writes_one_imagery_file_per_input(tmp_path: Path) -> None:
     chips_dir = tmp_path / "chips"
     chips_dir.mkdir()
@@ -273,6 +349,23 @@ def test_write_bundle_writes_one_imagery_file_per_input(tmp_path: Path) -> None:
     assert all(path.stat().st_size > 0 for path in single.values())
     assert double["imagery_pmtiles_pre"].name == "imagery-pre.pmtiles"
     assert "imagery_pmtiles" not in double
+
+
+@pytest.mark.skipif(shutil.which("tippecanoe") is None and "CI" not in os.environ, reason="tippecanoe is not installed")
+def test_write_bundle_gives_both_pmtiles_the_min_zoom(tmp_path: Path) -> None:
+    chips_dir = tmp_path / "chips"
+    chips_dir.mkdir()
+    _chip(chips_dir, X, Y)
+    out = tmp_path / "bundle"
+    out.mkdir()
+
+    paths = write_bundle(
+        {"image": collect_chips([UPath(chips_dir)])}, [_inside(X, Y, "building")], ["class"], out, min_zoom=Z - 1
+    )
+
+    for key in ("imagery_pmtiles", "labels_pmtiles"):
+        data = paths[key].read_bytes()
+        assert Reader(lambda offset, length, data=data: data[offset : offset + length]).header()["min_zoom"] == Z - 1
 
 
 @pytest.mark.skipif(shutil.which("tippecanoe") is None and "CI" not in os.environ, reason="tippecanoe is not installed")

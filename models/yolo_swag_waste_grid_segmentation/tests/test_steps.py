@@ -7,6 +7,7 @@ split data, train a classifier, evaluate it, then export and use it.
 
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import numpy as np
 from shapely.geometry import shape
@@ -96,16 +97,26 @@ def test_evaluate_model(
         dataset_labels=str(toy_labels),
         hyperparameters=base_hyperparameters,
     )
-    metrics = evaluate_model.entrypoint(
-        trained_model=Path(pretrained_weights).read_bytes(),
-        dataset_chips={"image": str(toy_chips)},
-        dataset_labels=str(toy_labels),
-        hyperparameters=base_hyperparameters,
-        split_info=split_info,
-    )
+    from models.yolo_swag_waste_grid_segmentation import pipeline
+
+    with (
+        patch.object(pipeline, "log_baseline_metrics") as log_baseline,
+        patch.object(pipeline, "_restore_checkpoint", wraps=pipeline._restore_checkpoint) as restore,
+    ):
+        metrics = evaluate_model.entrypoint(
+            trained_model=Path(pretrained_weights).read_bytes(),
+            dataset_chips={"image": str(toy_chips)},
+            dataset_labels=str(toy_labels),
+            hyperparameters=base_hyperparameters,
+            split_info=split_info,
+            base_model_weights=pretrained_weights,
+        )
 
     assert set(metrics) == {"accuracy"}
     assert 0.0 <= metrics["accuracy"] <= 1.0
+    assert log_baseline.call_args.args[0] == metrics
+    assert isinstance(restore.call_args_list[0].args[0], bytes)
+    assert Path(restore.call_args_list[1].args[0]).read_bytes() == Path(pretrained_weights).read_bytes()
 
 
 def test_export_onnx(

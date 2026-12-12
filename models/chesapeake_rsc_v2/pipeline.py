@@ -10,6 +10,7 @@ from zenml import log_metadata, pipeline, step
 from fair.utils.data import resolve_path
 from fair.zenml.instrumentation import log_evaluation_results, mlflow_training_context
 from fair.zenml.materializers import CheckpointBytesMaterializer, ONNXMaterializer
+from fair.zenml.metrics import log_baseline_metrics
 
 from .imagery import chip_paths
 from .inference import postprocess as postprocess
@@ -95,6 +96,7 @@ def evaluate_model(
     dataset_labels: str,
     hyperparameters: dict[str, Any],
     split_info: dict[str, Any],
+    base_model_weights: str,
     class_names: list[str] | None = None,
 ) -> Annotated[dict[str, Any], "metrics"]:
     import torch
@@ -102,18 +104,23 @@ def evaluate_model(
     from .training import IGNORE, load_model
 
     loader = _loader(dataset_chips["image"], dataset_labels, split_info["val_chip_names"], hyperparameters, False)
-    model = load_model(io.BytesIO(trained_model)).eval()
-    tp = predicted = actual = 0
-    with torch.inference_mode():
-        for images, labels in loader:
-            valid = labels != IGNORE
-            pred = (model(images).argmax(dim=1) == 1) & valid
-            road = labels == 1
-            tp += int((pred & road).sum())
-            predicted += int(pred.sum())
-            actual += int(road.sum())
-    metrics = {"road_f1": 2 * tp / max(predicted + actual, 1), "road_iou": tp / max(predicted + actual - tp, 1)}
+
+    def score(model: Any) -> dict[str, Any]:
+        model.eval()
+        tp = predicted = actual = 0
+        with torch.inference_mode():
+            for images, labels in loader:
+                valid = labels != IGNORE
+                pred = (model(images).argmax(dim=1) == 1) & valid
+                road = labels == 1
+                tp += int((pred & road).sum())
+                predicted += int(pred.sum())
+                actual += int(road.sum())
+        return {"road_f1": 2 * tp / max(predicted + actual, 1), "road_iou": tp / max(predicted + actual - tp, 1)}
+
+    metrics = score(load_model(io.BytesIO(trained_model)))
     log_evaluation_results(metrics)
+    log_baseline_metrics(score(load_model(resolve_path(base_model_weights))))
     return metrics
 
 
@@ -176,6 +183,7 @@ def training_pipeline(
         dataset_labels=dataset_labels,
         hyperparameters=hyperparameters,
         split_info=info,
+        base_model_weights=base_model_weights,
     )
     export_onnx(trained_model=trained)
 

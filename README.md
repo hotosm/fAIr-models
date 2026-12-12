@@ -2,6 +2,9 @@
 
 [![codecov](https://codecov.io/gh/hotosm/fAIr-models/branch/develop/graph/badge.svg)](https://codecov.io/gh/hotosm/fAIr-models)
 
+> [!WARNING]
+> This Repo is going through heavy changes , Kindly expect develop branch to change !
+
 Model registry and ML pipeline orchestration for [fAIr](https://github.com/hotosm/fAIr).
 
 **`fair-py-ops`** is the Python package for building [ZenML](https://zenml.io/) pipelines, validating [STAC](https://stacspec.org/) items, and testing locally. `models/` holds the base models, one directory each.
@@ -41,10 +44,10 @@ See [Getting Started](docs/getting-started.md) for the full guide. For Kubernete
 
 Reference implementations demonstrate the full workflow:
 
-| Example             | Task                  | Model                               | Run                                              |
-| ------------------- | --------------------- | ----------------------------------- | ------------------------------------------------ |
-| Building footprints | Semantic segmentation | DINOv3 ViT-S/16 + UperNet (PyTorch) | `just example dinov3s_buildings`                 |
-| Solid waste grid    | Semantic segmentation | YOLO26x classifier (ultralytics)    | `just example yolo_swag_waste_grid_segmentation` |
+| Example             | Task                  | Model                                      | Run                                              |
+| ------------------- | --------------------- | ------------------------------------------ | ------------------------------------------------ |
+| Building footprints | Instance segmentation | DINOv3 ConvNeXt-T + vector field (PyTorch) | `just example lundai_convnext_buildings`         |
+| Solid waste grid    | Semantic segmentation | YOLO26x classifier (ultralytics)           | `just example yolo_swag_waste_grid_segmentation` |
 
 ## Commands
 

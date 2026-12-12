@@ -37,10 +37,10 @@ icon: lucide/rocket
 Example pipelines demonstrate the full workflow: register a base model,
 finetune on sample data, promote the best version, and run inference.
 
-| Example                                          | Task                  | Model                               |
-| ------------------------------------------------ | --------------------- | ----------------------------------- |
-| `just example dinov3s_buildings`                 | Semantic segmentation | DINOv3 ViT-S/16 + UperNet (PyTorch) |
-| `just example yolo_swag_waste_grid_segmentation` | Semantic segmentation | YOLO26x classifier (ultralytics)    |
+| Example                                          | Task                  | Model                                      |
+| ------------------------------------------------ | --------------------- | ------------------------------------------ |
+| `just example lundai_convnext_buildings`         | Instance segmentation | DINOv3 ConvNeXt-T + vector field (PyTorch) |
+| `just example yolo_swag_waste_grid_segmentation` | Semantic segmentation | YOLO26x classifier (ultralytics)           |
 
 ### Run All Pipelines
 
@@ -61,7 +61,7 @@ orchestrator.
     AWS_SECRET_ACCESS_KEY=minioadmin \
     FAIR_STAC_API_URL=http://localhost:8082 \
     FAIR_DSN=postgresql://postgres:postgres@localhost:5432/fair_models \
-        uv run python examples/run.py dinov3s_buildings
+        uv run python examples/run.py lundai_convnext_buildings
     ```
 
 ### Verifying Results

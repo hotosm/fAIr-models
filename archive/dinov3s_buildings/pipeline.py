@@ -11,7 +11,7 @@ from fair.stac.inputs import IMAGE_INPUT
 from fair.utils.data import resolve_directory
 from fair.zenml.instrumentation import log_evaluation_results, mlflow_training_context
 from fair.zenml.materializers import ONNXMaterializer
-from fair.zenml.metrics import log_loss_history
+from fair.zenml.metrics import log_baseline_metrics, log_loss_history
 
 MODEL_NAME = "dinov3s-buildings"
 BACKBONE_KEY = "terratorch_dinov3_vits16"
@@ -110,6 +110,16 @@ def split_dataset(
     return info
 
 
+def _load_net(checkpoint: str) -> Any:
+    from dinov3_hot.config import load_config
+    from dinov3_hot.model import DinoV3HotLit
+    from huggingface_hub import hf_hub_download
+
+    encoder_ckpt = hf_hub_download(repo_id=load_config(None).hf_ckpt_repo, filename=ENCODER_FILENAME)
+    # Encoder weights are frozen and absent from the Lightning ckpt; re-inject via ckpt_path.
+    return DinoV3HotLit.load_from_checkpoint(checkpoint, map_location="cpu", ckpt_path=str(encoder_ckpt)).net
+
+
 @step
 def train_model(
     dataset_chips: dict[str, str],
@@ -126,9 +136,7 @@ def train_model(
     from dinov3_hot.config import load_config
     from dinov3_hot.dataset import read_loss_history
     from dinov3_hot.finetune import finetune
-    from dinov3_hot.model import DinoV3HotLit
     from dinov3_hot.paths import download_checkpoint, resolve_labels_geojson
-    from huggingface_hub import hf_hub_download
 
     cfg = load_config(None)
     cfg.backbone = BACKBONE_KEY
@@ -147,7 +155,6 @@ def train_model(
     chips_dir = resolve_directory(dataset_chips[IMAGE_INPUT], "*.tif*")
     labels_geojson = resolve_labels_geojson(Path(resolve_directory(dataset_labels, "*.geojson")))
     pretrained = download_checkpoint(base_model_weights)
-    encoder_ckpt = hf_hub_download(repo_id=cfg.hf_ckpt_repo, filename=cfg.hf_ckpt_file)
     out_dir = Path(tempfile.mkdtemp()) / "ft"
 
     train_chips_dir = Path(tempfile.mkdtemp()) / "train_chips"
@@ -188,8 +195,7 @@ def train_model(
         best_ckpt = str(pretrained)
         log_metadata(metadata={"fair/finetune_reverted_to_baseline": True, "fair/finetune_delta": delta})
 
-    # Encoder weights are frozen and absent from the Lightning ckpt; re-inject via ckpt_path.
-    return DinoV3HotLit.load_from_checkpoint(best_ckpt, map_location="cpu", ckpt_path=str(encoder_ckpt)).net
+    return _load_net(best_ckpt)
 
 
 @step
@@ -199,12 +205,13 @@ def evaluate_model(
     dataset_labels: str,
     hyperparameters: dict[str, Any],
     split_info: dict[str, Any],
+    base_model_weights: str,
     num_classes: int = 2,
     class_names: list[str] | None = None,
 ) -> Annotated[dict[str, Any], "metrics"]:
     """Burn GT polygons, then delegate to `dinov3_hot.evaluation.evaluate` on the spatial val set."""
     from dinov3_hot.evaluation import evaluate as eval_run
-    from dinov3_hot.paths import resolve_labels_geojson
+    from dinov3_hot.paths import download_checkpoint, resolve_labels_geojson
     from geomltoolkits.raster.burn import burn_labels
 
     chips_dir = resolve_directory(dataset_chips[IMAGE_INPUT], "*.tif*")
@@ -217,15 +224,19 @@ def evaluate_model(
         burn_value=255,
     )
 
-    metrics = eval_run(
-        trained_model,
-        chips_dir,
-        masks_dir,
-        split_info["val_chip_names"],
-        mean=split_info["norm_mean"],
-        std=split_info["norm_std"],
-    )
+    def score(net: Any) -> dict[str, Any]:
+        return eval_run(
+            net,
+            chips_dir,
+            masks_dir,
+            split_info["val_chip_names"],
+            mean=split_info["norm_mean"],
+            std=split_info["norm_std"],
+        )
+
+    metrics = score(trained_model)
     log_evaluation_results(metrics)
+    log_baseline_metrics(score(_load_net(str(download_checkpoint(base_model_weights)))))
     return metrics
 
 
@@ -337,6 +348,7 @@ def training_pipeline(
         dataset_labels=dataset_labels,
         hyperparameters=hyperparameters,
         split_info=split_info,
+        base_model_weights=base_model_weights,
         num_classes=num_classes,
     )
     tune_postprocess(

@@ -10,10 +10,10 @@ platform.
 
 ## Reference Implementations
 
-| Model                | Task                  | Architecture                        | Directory                                                                                                                                  |
-| -------------------- | --------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| DINOv3 buildings     | Semantic segmentation | DINOv3 ViT-S/16 + UperNet (PyTorch) | [`models/dinov3s_buildings/`](https://github.com/hotosm/fAIr-models/tree/develop/models/dinov3s_buildings)                                 |
-| YOLO SWAG waste grid | Semantic segmentation | YOLO26x classifier (ultralytics)    | [`models/yolo_swag_waste_grid_segmentation/`](https://github.com/hotosm/fAIr-models/tree/develop/models/yolo_swag_waste_grid_segmentation) |
+| Model                | Task                  | Architecture                               | Directory                                                                                                                                  |
+| -------------------- | --------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| LundAI buildings     | Instance segmentation | DINOv3 ConvNeXt-T + vector field (PyTorch) | [`models/lundai_convnext_buildings/`](https://github.com/hotosm/fAIr-models/tree/develop/models/lundai_convnext_buildings)                 |
+| YOLO SWAG waste grid | Semantic segmentation | YOLO26x classifier (ultralytics)           | [`models/yolo_swag_waste_grid_segmentation/`](https://github.com/hotosm/fAIr-models/tree/develop/models/yolo_swag_waste_grid_segmentation) |
 
 ## Model Scope
 
@@ -344,7 +344,10 @@ steps reconstruct the same split.
             dataset_chips, dataset_labels, base_model_weights,
             hyperparameters, split_info, num_classes,
         )
-        evaluate_model(trained, dataset_chips, dataset_labels, hyperparameters, split_info)
+        evaluate_model(
+            trained, dataset_chips, dataset_labels,
+            hyperparameters, split_info, base_model_weights, num_classes,
+        )
         export_onnx(trained_model=trained, hyperparameters=hyperparameters)
     ```
 
@@ -457,14 +460,22 @@ def evaluate_model(
     dataset_labels: str,
     hyperparameters: dict[str, Any],
     split_info: dict[str, Any],
+    base_model_weights: str,
+    num_classes: int,
 ) -> Annotated[dict[str, Any], "metrics"]:
     val_loader = build_loader(
         dataset_chips["image"], dataset_labels, split_info, split="val"
     )
     metrics = compute_metrics(trained_model, val_loader)
     log_evaluation_results(metrics)
+    log_baseline_metrics(compute_metrics(build_model(base_model_weights, num_classes), val_loader))
     return metrics
 ```
+
+The step also scores `base_model_weights` on the same val split and logs the
+result with `fair.zenml.metrics.log_baseline_metrics`. Publishing copies it
+to the local model as `fair:baseline_metrics`, so users can see how much the
+fine-tuning changed each metric. It must include every key in `fair:metrics_spec`.
 
 !!! warning "Metric keys must match `fair:metrics_spec`"
 
@@ -724,7 +735,7 @@ Requirements:
 
 CI builds `--target test` to run tests, then pushes the `runtime` and `inference` images.
 
-See any existing model Dockerfile (e.g. `models/dinov3s_buildings/Dockerfile`)
+See any existing model Dockerfile (e.g. `models/lundai_convnext_buildings/Dockerfile`)
 for the full pattern.
 
 ## Testing
@@ -779,7 +790,7 @@ The shared `models/conftest.py` provides `toy_chips`, `toy_labels` and `base_hyp
     def test_export_onnx(...): ...
     ```
 
-See `models/dinov3s_buildings/tests/` and
+See `models/lundai_convnext_buildings/tests/` and
 `models/yolo_swag_waste_grid_segmentation/tests/` for complete working examples.
 
 Run the tests locally with `just example <your_model>`, which exercises the
@@ -807,7 +818,9 @@ fine-tunes it on the sample and publishes the result. A run ends by printing the
 ![fAIr try-now in Advanced mode with a model selected](images/try-advanced.jpg)
 
 A fine-tune on the sample only shows that the pipeline runs. To compare the two models, pass your own
-labels and imagery with the `--labels` and `--imagery` options. `just try --help` lists the other options.
+labels and imagery with the `--labels` and `--imagery` options. A model with several inputs takes
+`--imagery name=URL` once per `mlm:input` name, for example `--imagery 'pre=...' --imagery 'post=...'`.
+`just try --help` lists the other options.
 
 ## stac-item.json
 
@@ -1459,6 +1472,6 @@ When all of these commands return cleanly, the model is ready for a PR. CI re-ru
 
 - [STAC MLM Extension v1.5.1](https://github.com/stac-extensions/mlm): MLM fields spec
 - [MLM Best Practices](https://github.com/stac-extensions/mlm/blob/main/best-practices.md)
-- [DINOv3 buildings model](https://github.com/hotosm/fAIr-models/tree/develop/models/dinov3s_buildings): building segmentation reference
+- [LundAI buildings model](https://github.com/hotosm/fAIr-models/tree/develop/models/lundai_convnext_buildings): building segmentation reference
 - [YOLO SWAG waste grid model](https://github.com/hotosm/fAIr-models/tree/develop/models/yolo_swag_waste_grid_segmentation): waste grid segmentation reference
-- [DINOv3 buildings STAC item](https://github.com/hotosm/fAIr-models/blob/develop/models/dinov3s_buildings/stac-item.json): STAC item template
+- [LundAI buildings STAC item](https://github.com/hotosm/fAIr-models/blob/develop/models/lundai_convnext_buildings/stac-item.json): STAC item template

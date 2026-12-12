@@ -8,6 +8,7 @@ are no-ops via models/conftest.py.
 import io
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import numpy as np
 import pytest
@@ -116,16 +117,25 @@ def test_evaluate_model(
         split_info=split_info,
         num_classes=1,
     )
-    metrics = evaluate_model.entrypoint(
-        trained_model=model_bytes,
-        dataset_chips={"image": str(toy_chips)},
-        dataset_labels=str(toy_labels),
-        hyperparameters=base_hyperparameters,
-        split_info=split_info,
-    )
+    from models.deepforest_tree import pipeline
+
+    with (
+        patch.object(pipeline, "log_baseline_metrics") as log_baseline,
+        patch.object(pipeline, "_restore_model", wraps=pipeline._restore_model) as restore,
+    ):
+        metrics = evaluate_model.entrypoint(
+            trained_model=model_bytes,
+            dataset_chips={"image": str(toy_chips)},
+            dataset_labels=str(toy_labels),
+            hyperparameters=base_hyperparameters,
+            split_info=split_info,
+            base_model_weights=base_weights,
+        )
 
     assert set(metrics) == {"precision", "recall", "f1"}
     assert all(0.0 <= value <= 1.0 for value in metrics.values())
+    assert set(log_baseline.call_args.args[0]) == set(metrics)
+    assert [call.args[0] for call in restore.call_args_list] == [model_bytes, Path(base_weights).read_bytes()]
 
 
 def test_export_onnx(random_checkpoint: bytes, base_hyperparameters: dict[str, Any]) -> None:

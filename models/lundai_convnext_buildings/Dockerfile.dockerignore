@@ -1,0 +1,8 @@
+*
+!models/__init__.py
+!models/lundai_convnext_buildings/
+!models/conftest.py
+!models/test_integration.py
+models/lundai_convnext_buildings/artifacts/
+models/lundai_convnext_buildings/**/__pycache__/
+models/lundai_convnext_buildings/sample/

@@ -16,12 +16,12 @@ assert _spec is not None and _spec.loader is not None
 validate_stac_items = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(validate_stac_items)
 
-_MODEL = Path(__file__).parent.parent / "models" / "dinov3s_buildings"
+_MODEL = Path(__file__).parent.parent / "models" / "lundai_convnext_buildings"
 
 
 @pytest.fixture
 def model_dir(tmp_path: Path) -> Path:
-    target = tmp_path / "dinov3s_buildings"
+    target = tmp_path / "lundai_convnext_buildings"
     shutil.copytree(_MODEL / "sample", target / "sample")
     shutil.copy(_MODEL / "stac-item.json", target / "stac-item.json")
     return target

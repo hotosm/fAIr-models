@@ -99,9 +99,10 @@ def _fake_toolkits(monkeypatch, osm_features: list[dict] | None = None) -> None:
         (nested / "OAM-1-2-19.tif").write_bytes(b"tif")
         return str(nested)
 
-    async def fake_download_osm(*, filters, **kwargs):
+    async def fake_download_osm(*, filters, use_st_within, **kwargs):
         if osm_features is None:
             raise AssertionError("own labels must not query OSM")
+        assert use_st_within is False, "OSM labels must include features crossing the dataset area's edge"
         join_or = filters["tags"]["polygon"]["join_or"]
         return {"features": [feat for feat in osm_features if _matches_join_or(feat["properties"]["tags"], join_or)]}
 

@@ -6,9 +6,11 @@ from annotated_types import Ge
 from zenml.client import Client
 from zenml.enums import ModelStages
 
+from fair.datasets import PRE_INPUT
 from fair.stac.backend import StacBackend
 from fair.stac.builders import build_local_model_item
 from fair.stac.constants import BASE_MODELS_COLLECTION, DATASETS_COLLECTION, LOCAL_MODELS_COLLECTION
+from fair.stac.inputs import input_imagery_title
 from fair.stac.splits import split_areas
 from fair.stac.validators import (
     geometry_keywords,
@@ -299,6 +301,10 @@ def publish_promoted_model(
     dataset_item = catalog_manager.get_item(DATASETS_COLLECTION, dataset_item_id)
     dataset_title: str = dataset_item.properties.get("title", dataset_item_id)
     dataset_source_imagery: str | None = dataset_item.properties.get("fair:source_imagery")
+    dataset_pre_imagery = next(
+        (link.get_href() for link in dataset_item.get_links("source") if link.title == input_imagery_title(PRE_INPUT)),
+        None,
+    )
     resolved_geometry = geometry
     if resolved_geometry is None:
         resolved_geometry = dataset_item.geometry
@@ -365,6 +371,7 @@ def publish_promoted_model(
         split_info=split_info,
         training_metrics_href=training_metrics_href,
         source_imagery=dataset_source_imagery,
+        pre_source_imagery=dataset_pre_imagery,
         splits_href=splits_href,
         gsd=dataset_item.properties.get("gsd"),
     )

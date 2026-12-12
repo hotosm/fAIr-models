@@ -561,6 +561,7 @@ def _compose_local_preview(
     bbox: list[float],
     source_imagery: str | None,
     thumbnail_href: str | None,
+    pre_source_imagery: str | None = None,
 ) -> dict[str, Any] | None:
     """Compose the local fair:preview from the base preview and the training AOI.
 
@@ -579,6 +580,8 @@ def _compose_local_preview(
         # The dataset imagery replaces the base sample, so do not inherit the base's
         # imagery name/attribution which would mislabel the new tiles.
         preview["imagery"] = {"url": source_imagery, "type": "tms"}
+    if source_imagery is not None and pre_source_imagery is not None:
+        preview["pre_imagery"] = {"url": pre_source_imagery, "type": "tms"}
 
     if "zoom" not in preview and "fair:recommended_zoom" in base_props:
         preview["zoom"] = {"recommended": base_props["fair:recommended_zoom"]}
@@ -635,6 +638,7 @@ def build_local_model_item(
     source_imagery: str | None = None,
     splits_href: str | None = None,
     gsd: float | None = None,
+    pre_source_imagery: str | None = None,
 ) -> pystac.Item:
     _validate_providers(providers)
     geom = geometry if geometry is not None else base_model_item.geometry
@@ -698,7 +702,7 @@ def build_local_model_item(
 
     # The dataset's imagery is used because the chips were cut from it.
     properties["fair:coverage"] = coverage_from_bbox(bbox)
-    preview = _compose_local_preview(base_props, bbox, source_imagery, thumbnail_href)
+    preview = _compose_local_preview(base_props, bbox, source_imagery, thumbnail_href, pre_source_imagery)
     if preview is not None:
         properties["fair:preview"] = preview
 

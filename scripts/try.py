@@ -6,7 +6,7 @@
 """Put one model, base and fine-tuned, into a local fAIr try-now page run from fAIr's published images.
 
     just try 86                                   # a pull request
-    just try dinov3s_buildings                    # a model in this checkout
+    just try lundai_convnext_buildings            # a model in this checkout
     just try 86 --labels=area.geojson --imagery='https://.../{z}/{x}/{y}'
 
 Without --labels it fine-tunes on the model's sample, which only proves the pipeline runs.

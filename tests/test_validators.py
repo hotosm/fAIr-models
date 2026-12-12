@@ -23,7 +23,7 @@ from fair.stac.validators import (
     validate_predictions_geojson,
 )
 
-_DINOV3_STAC_ITEM = Path(__file__).parents[1] / "models" / "dinov3s_buildings" / "stac-item.json"
+_LUNDAI_STAC_ITEM = Path(__file__).parents[1] / "models" / "lundai_convnext_buildings" / "stac-item.json"
 
 _MLM_INPUT = [
     {
@@ -608,7 +608,7 @@ class TestValidatePredictionsGeojson:
 
 
 def _model_with_prediction_variables() -> pystac.Item:
-    return pystac.Item.from_file(str(_DINOV3_STAC_ITEM))
+    return pystac.Item.from_file(str(_LUNDAI_STAC_ITEM))
 
 
 def _polygon_predictions(*properties: dict) -> dict:
@@ -1031,7 +1031,7 @@ def test_osm_tags_map_each_key_to_a_list_of_values(tags, valid):
     assert any("fair:osm_tags must map" in e for e in errors) is not valid
 
 
-_BASE_MODEL_ITEM = Path(__file__).parents[1] / "models" / "dinov3s_buildings" / "stac-item.json"
+_BASE_MODEL_ITEM = Path(__file__).parents[1] / "models" / "lundai_convnext_buildings" / "stac-item.json"
 
 
 def _model_declaring(resources: dict[str, str]) -> pystac.Item:

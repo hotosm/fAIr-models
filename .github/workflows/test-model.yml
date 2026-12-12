@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       model:
-        description: "Model dir under models/ (e.g. dinov3s_buildings)"
+        description: "Model dir under models/ (e.g. lundai_convnext_buildings)"
         required: true
         type: string
       pr:

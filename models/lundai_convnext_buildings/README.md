@@ -95,7 +95,7 @@ IoU 0.5.
 - **Targets**: the same as for v1.1-a, drawn on the 256 px maps. The perimeter falls from 1 on the outline to 0 at 1 px from
   it. The interior is the part of the building that is at least 0.5 px inside its outline and not on the perimeter.
 - **Loss**: fine-tuning uses the same loss as the base model (see [Pretraining](#pretraining)) with an extra term of L2
-  regularization *toward the base model weights*, which will be referred to as base-L2: `l2_to_base` (default 3e-3) times
+  regularization _toward the base model weights_, which will be referred to as base-L2: `l2_to_base` (default 3e-3) times
   the sum of the squared changes to the head's weights and bias. The val loss leaves it out.
 - **Optimiser**: AdamW with weight decay 1e-4 (toward zero). The default learning rate is 2e-4 with a cosine decay to 0
   over `epochs` (default 50).
@@ -112,13 +112,14 @@ IoU 0.5.
   is available, or increasing it if more of the model is unfrozen).
 
 #### Hyperparameter testing
+
 Using Bayesian optimization we tested 50 learning-rate and L2 combinations on four held-out projects using the
 `v1.1` checkpoint. Each combination was evaluated at 50, 100 and 200 target polygons per project. Each project was scored on
 the remaining evaluation tiles. The optimized metric was mean PQ over the projects with each polygon budget assigned its own
-BO task. 
+BO task.
 
 The plots show the fitted multi-task Gaussian process mean (left; 1 task per plot) and the best measured mean project PQ
-through each iteration of Bayesian optimisation (right). The markers identify the best measured setting, the highest 
+through each iteration of Bayesian optimisation (right). The markers identify the best measured setting, the highest
 predicted mean and the setting with the highest lower bound of the pointwise 95% posterior interval.
 
 ![Bayesian optimisation with 50 polygons per project](plots/best-pq-p50.png)
@@ -128,33 +129,35 @@ predicted mean and the setting with the highest lower bound of the pointwise 95%
 ![Bayesian optimisation with 200 polygons per project](plots/best-pq-p200.png)
 
 #### How much of the decoder to train
+
 At the recommended learning rate and base-L2 coefficient we compared four decoder depths using the same starting weights,
 seed, project splits, source replay and checkpoint selection rule. Each entry is mean project PQ from one fine-tune per
 project at that depth and budget. The extra layers are the last one or two convolutions on the main path of the decoder’s
 final upsampling block.
 
-| Trainable layers | 50 polygons | 100 polygons | 200 polygons |
-| --- | ---: | ---: | ---: |
-| Output head | 0.53848 | **0.54070** | **0.54108** |
-| Head + 1 convolution | 0.53825 | 0.53738 | 0.54035 |
-| Head + 2 convolutions | **0.53910** | 0.53648 | 0.53798 |
-| Whole decoder | 0.53305 | 0.52533 | 0.51928 |
+| Trainable layers      | 50 polygons | 100 polygons | 200 polygons |
+| --------------------- | ----------: | -----------: | -----------: |
+| Output head           |     0.53848 |  **0.54070** |  **0.54108** |
+| Head + 1 convolution  |     0.53825 |      0.53738 |      0.54035 |
+| Head + 2 convolutions | **0.53910** |      0.53648 |      0.53798 |
+| Whole decoder         |     0.53305 |      0.52533 |      0.51928 |
 
 Head-only training scored highest at 100 and 200 polygons. At 50 polygons, adding two convolutions gained about 0.0006 PQ
 over the head alone, which is likely a fluke. Training the whole decoder scored lowest at every budget.
 
 #### Tuning the inference parameters
+
 Tuning was tested on four Tasking Manager projects that are in neither the LundAI dataset nor
 hotosm/vhr-building-segmentation, using the base model without fine-tuning. Each project's pool of at most 1000
 buildings was split into train and val by `split_dataset`, and PQ was scored on the project's other tiles. The oracle
 tunes on those test tiles directly and shows the most these four parameters can gain.
 
-| Project | Default | Tuned | Oracle |
-| --- | ---: | ---: | ---: |
-| 38946 (Burundi, camp, blurry satellite) | 0.499 | 0.512 | 0.514 |
-| 4605 (Bangladesh, Rohingya camp, drone) | 0.449 | 0.449 | 0.463 |
-| 7519 (Liberia, dense market, drone) | 0.489 | 0.489 | 0.493 |
-| 8697 (Malawi, satellite) | 0.535 | 0.535 | 0.545 |
+| Project                                 | Default | Tuned | Oracle |
+| --------------------------------------- | ------: | ----: | -----: |
+| 38946 (Burundi, camp, blurry satellite) |   0.499 | 0.512 |  0.514 |
+| 4605 (Bangladesh, Rohingya camp, drone) |   0.449 | 0.449 |  0.463 |
+| 7519 (Liberia, dense market, drone)     |   0.489 | 0.489 |  0.493 |
+| 8697 (Malawi, satellite)                |   0.535 | 0.535 |  0.545 |
 
 Tuning helped on the blurry satellite imagery and kept the defaults elsewhere, so the defaults are close to the best
 values. It takes 1-3 minutes on CPU.

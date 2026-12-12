@@ -101,6 +101,12 @@ IoU 0.5.
   over `epochs` (default 50).
 - **Checkpoint**: the val loss is computed for the base model before training and again after every epoch. The head with the
   lowest val loss is kept, so a fine-tune never ends worse on val than the base model.
+- **Early stopping**: training stops once the val loss has not improved for `early_stop_patience` epochs (default 10; 0
+  turns it off).
+- **Inference parameters**: after training, Optuna fits `confidence_threshold`, `border_threshold`, `flow_steps` and
+  `flow_min_px` to the train chips (`tune_postprocess_trials`, default 30; 0 skips it), with a small penalty for moving
+  away from the defaults. The result is kept only if it beats the defaults on the val chips, and is returned as
+  `recommended_inference_params`.
 - **Recommendations**: based on the results of Bayesian optimization shown below, the recommended starting points for the
   learning rate and base-L2 strength are 2e-4 and 3e-3, which are the defaults. Tune as needed for your data (e.g. decreasing base-L2 when more data
   is available, or increasing it if more of the model is unfrozen).
@@ -137,10 +143,26 @@ final upsampling block.
 Head-only training scored highest at 100 and 200 polygons. At 50 polygons, adding two convolutions gained about 0.0006 PQ
 over the head alone, which is likely a fluke. Training the whole decoder scored lowest at every budget.
 
+#### Tuning the inference parameters
+Tuning was tested on four Tasking Manager projects that are in neither the LundAI dataset nor
+hotosm/vhr-building-segmentation, using the base model without fine-tuning. Each project's pool of at most 1000
+buildings was split into train and val by `split_dataset`, and PQ was scored on the project's other tiles. The oracle
+tunes on those test tiles directly and shows the most these four parameters can gain.
+
+| Project | Default | Tuned | Oracle |
+| --- | ---: | ---: | ---: |
+| 38946 (Burundi, camp, blurry satellite) | 0.499 | 0.512 | 0.514 |
+| 4605 (Bangladesh, Rohingya camp, drone) | 0.449 | 0.449 | 0.463 |
+| 7519 (Liberia, dense market, drone) | 0.489 | 0.489 | 0.493 |
+| 8697 (Malawi, satellite) | 0.535 | 0.535 | 0.545 |
+
+Tuning helped on the blurry satellite imagery and kept the defaults elsewhere, so the defaults are close to the best
+values. It takes 1-3 minutes on CPU.
+
 The gain from fine-tuning is usually small, because the base model already covers a wide range of imagery, so try it
 zero-shot first. Every training step runs the frozen encoder, so a CUDA GPU is recommended. A GPU is used when present, and
-`FAIR_FORCE_CPU=1` keeps training on the CPU. Fine-tuning does not refit the inference parameters below. If a fine-tuned model
-finds too many or too few buildings, adjust `confidence_threshold` first.
+`FAIR_FORCE_CPU=1` keeps training on the CPU. The defaults below are those of the base model; a fine-tuned model's tuned
+settings are its `recommended_inference_params`.
 
 To try it locally, run `just setup` and `just build lundai_convnext_buildings`, then
 `FAIR_CI=1 just example lundai_convnext_buildings`. This registers the model and its sample dataset (`sample/`), runs a short

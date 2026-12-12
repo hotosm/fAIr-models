@@ -220,6 +220,7 @@
     },
     "mlm:hyperparameters": {
       "training.epochs": 50,
+      "training.early_stop_patience": 10,
       "training.samples_per_epoch": 48,
       "training.batch_size": 8,
       "training.learning_rate": 0.0002,
@@ -228,6 +229,7 @@
       "training.val_ratio": 0.2,
       "training.split_seed": 42,
       "training.block_size": 4,
+      "training.tune_postprocess_trials": 30,
       "inference.confidence_threshold": 0.68,
       "inference.border_threshold": 0.01,
       "inference.flow_steps": 104,
@@ -252,6 +254,14 @@
         "min": 1,
         "max": 500,
         "description": "Training epochs. Only the decoder's output head is trained. The val loss is checked before training and after every epoch, and the head with the lowest val loss is kept."
+      },
+      {
+        "key": "early_stop_patience",
+        "type": "int",
+        "default": 10,
+        "min": 0,
+        "max": 500,
+        "description": "Stop training once the val loss has not improved for this many epochs; the head with the lowest val loss is kept. 0 turns it off."
       },
       {
         "key": "samples_per_epoch",
@@ -316,6 +326,14 @@
         "min": 1,
         "max": 32,
         "description": "Advanced: rarely needs changing. Side length, in OAM tiles, of the spatial blocks that keep neighbouring chips together. Larger blocks separate train and val more strongly."
+      },
+      {
+        "key": "tune_postprocess_trials",
+        "type": "int",
+        "default": 30,
+        "min": 0,
+        "max": 500,
+        "description": "Optuna trials run after training to fit confidence_threshold, border_threshold, flow_steps and flow_min_px to the train chips. The result is kept only if it beats the defaults on the val chips, and is returned as recommended_inference_params. 0 skips it."
       },
       {
         "key": "confidence_threshold",

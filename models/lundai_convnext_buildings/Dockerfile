@@ -17,6 +17,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     opencv-python-headless==5.0.0.93 \
     shapely==2.1.2 \
     affine==2.4.0 \
+    optuna==5.1.0 \
     "fair-py-ops[k8s,serve]==${FAIR_PY_OPS_VERSION}"
 
 FROM python:3.13.13-slim-trixie AS runtime

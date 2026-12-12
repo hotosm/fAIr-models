@@ -22,6 +22,7 @@ from fair.zenml.metrics import log_loss_history
 MODEL_NAME = "lundai-convnext-buildings"
 DEFAULT_HYPERPARAMETERS: dict[str, Any] = {
     "epochs": 50,
+    "early_stop_patience": 10,
     "samples_per_epoch": 48,
     "batch_size": 8,
     "learning_rate": 2e-4,
@@ -30,6 +31,7 @@ DEFAULT_HYPERPARAMETERS: dict[str, Any] = {
     "val_ratio": 0.2,
     "split_seed": 42,
     "block_size": 4,
+    "tune_postprocess_trials": 30,
 }
 
 
@@ -208,6 +210,7 @@ def train_model(
             learning_rate=float(_hp(hyperparameters, "learning_rate")),
             weight_decay=float(_hp(hyperparameters, "weight_decay")),
             l2_to_base=float(_hp(hyperparameters, "l2_to_base")),
+            patience=int(_hp(hyperparameters, "early_stop_patience")),
             on_epoch=on_epoch,
         )
     log_metadata(metadata={"fair/finetune": {"chosen_epoch": result.chosen, "epochs_run": len(result.losses)}})
@@ -236,6 +239,33 @@ def evaluate_model(
     )
     log_evaluation_results(metrics)
     return metrics
+
+
+@step
+def tune_postprocess(
+    trained_model: Any,
+    dataset_chips: dict[str, str],
+    dataset_labels: str,
+    hyperparameters: dict[str, Any],
+    split_info: dict[str, Any],
+) -> Annotated[dict[str, Any], "recommended_inference_params"]:
+    """The inference parameters fitted to the train chips with Optuna and kept only if they beat the defaults on val
+    (tune.py)."""
+    from . import data, train, tune
+
+    chips_dir = Path(resolve_directory(dataset_chips[IMAGE_INPUT], "*.tif*"))
+    labels = data.Labels(data.read_labels(data.labels_file(Path(resolve_directory(dataset_labels, "*.geojson")))))
+    result = tune.tune(
+        train.torch_runner(trained_model),
+        chips_dir,
+        split_info["train_chip_names"],
+        split_info["val_chip_names"],
+        labels,
+        n_trials=int(_hp(hyperparameters, "tune_postprocess_trials")),
+        seed=int(split_info["seed"]),
+    )
+    log_metadata(metadata={"fair/tune_postprocess": result})
+    return result["best_params"]
 
 
 @step(output_materializers={"onnx_model": ONNXMaterializer})
@@ -293,6 +323,13 @@ def training_pipeline(
         hyperparameters=hyperparameters,
         split_info=split_info,
         num_classes=num_classes,
+    )
+    tune_postprocess(
+        trained_model=trained,
+        dataset_chips=dataset_chips,
+        dataset_labels=dataset_labels,
+        hyperparameters=hyperparameters,
+        split_info=split_info,
     )
     export_onnx(trained_model=trained, hyperparameters=hyperparameters, num_classes=num_classes)
 

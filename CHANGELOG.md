@@ -12,6 +12,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - add ZenML integration for model promotion and STAC catalog synchronization
 - implement STAC catalog management and builders for datasets and models
 
+## v0.4.0 (2026-12-13)
+
+### Feat
+
+- **dinov3_damage**: serve the DINOv3 ViT-S/16 damage model
+- **datasets**: accept labels with the class in several properties
+- **models**: tune lundai_convnext_buildings inference parameters after fine-tuning
+- **models**: stop lundai_convnext_buildings fine-tuning early when the val loss stops improving
+- **models**: add base-L2 regularization and set lr to 2e-4
+- **models**: add lundai_convnext_buildings building instance segmentation model
+
+### Fix
+
+- **promotion**: read the dataset pre imagery link without resolving the catalog root
+- **ci**: include scripts and tests paths in workflow triggers
+- **try**: fix try now port pass from arg
+- **preview**: fixes previrew imagery on source to include in stac
+- **trim**: archieved readmnes
+- **models**: output one polygon per building in lundai_convnext_buildings
+- **conftest**: update filename suffix in create_toy_data function
+- **bump**: fixes all baseline scores in the models
+- **readme**: remove unet_tree_segmentation model entry
+
+### Refactor
+
+- **archieve**: archieve old models
+
 ## v0.3.41 (2026-12-08)
 
 ### Fix

@@ -18,7 +18,7 @@ Extends the [MLM Extension](https://stac-extensions.github.io/mlm/v1.5.1/schema.
 | Required properties    | `title`, `description`, `mlm:name`, `mlm:architecture`, `mlm:tasks`, `mlm:framework`, `mlm:framework_version`, `mlm:pretrained`, `mlm:input`, `mlm:output`, `mlm:hyperparameters`, `keywords`, `version`, `license`, `providers`; `fair:metrics_spec` and `fair:split_spec` only with `mlm:training` |
 | Recommended properties | `fair:hyperparameters_spec` (declares types, bounds, and defaults for every key in `mlm:hyperparameters`, see [Contributing a Model](contributing/model.md#hyperparameters))                                                                                                                         |
 | Required assets        | `source-code` and `mlm:inference`, plus `checkpoint` if the item has `mlm:training`, or `model` if it doesn't                                                                                                                                                                                        |
-| Optional assets        | `mlm:training` (a base model without it is inference-only and cannot be finetuned)                                                                                                                                                                                                                   |
+| Optional assets        | `mlm:training` (a base model without it is inference-only and cannot be fine-tuned); `splits`, an `application/geo+json` file of train, validate and test areas (see [splits](contributing/model.md#split_dataset))                                                                                  |
 
 ## Dataset
 

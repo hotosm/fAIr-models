@@ -20,7 +20,7 @@ TRAINING_HYPERPARAMETERS = training_params(
 def pretrained_weights() -> str:
     from huggingface_hub import hf_hub_download
 
-    return hf_hub_download(repo_id="hotosm/earthquake-damage-assessment-model", filename="model.ckpt")
+    return hf_hub_download(repo_id="hotosm/earthquake-damage-assessment-model", filename="model_vits16.ckpt")
 
 
 @pytest.fixture
@@ -160,7 +160,8 @@ def test_train_model_ships_the_fine_tuned_checkpoint_only_when_val_f1_improves(
     pretrained.write_bytes(b"pretrained")
     fine_tuned.write_bytes(b"fine-tuned")
     result = SimpleNamespace(delta=delta, best_ckpt=fine_tuned, to_dict=dict)
-    monkeypatch.setattr(fewshot_damage, "fit_damage_windows", lambda *args, **kwargs: result)
+    calls = []
+    monkeypatch.setattr(fewshot_damage, "fit_damage_windows", lambda *args, **kwargs: calls.append(kwargs) or result)
 
     checkpoint = train_model.entrypoint(
         dataset_chips={"post": str(toy_chips), "pre": str(toy_pre_chips)},
@@ -172,21 +173,48 @@ def test_train_model_ships_the_fine_tuned_checkpoint_only_when_val_f1_improves(
     )
 
     assert checkpoint == ships.encode()
+    assert calls[0]["monitor"] == "destroyed_f1"
 
 
-def test_preprocess_returns_one_normalised_chip(toy_chips: Path) -> None:
+def test_preprocess_normalises_the_chip_as_served(toy_chips: Path, tmp_path: Path) -> None:
     import numpy as np
+    import rasterio
     from dda.config import DINOV3_MEAN, DINOV3_STD
 
     from models.dinov3_damage.pipeline import preprocess
 
-    tensor = preprocess(next(toy_chips.glob("OAM-*.tif")))
+    with rasterio.open(next(toy_chips.glob("OAM-*.tif"))) as src:
+        profile = src.profile
+    values = (255, 128, 0)
+    bands = [np.full((profile["height"], profile["width"]), v, dtype=profile["dtype"]) for v in values]
+    chip = tmp_path / "bands.tif"
+    with rasterio.open(chip, "w", **{**profile, "count": 3}) as dst:
+        dst.write(np.stack(bands))
+    tensor = preprocess(chip)
 
     assert tensor.shape == (1, 3, 256, 256)
     assert tensor.dtype == np.float32
-    for channel, (mean, std) in enumerate(zip(DINOV3_MEAN, DINOV3_STD, strict=True)):
-        assert tensor[0, channel].max() == pytest.approx((1.0 - mean) / std, abs=1e-5)
-        assert tensor[0, channel].min() == pytest.approx((1 / 255 - mean) / std, abs=1e-5)
+    for channel, (value, mean, std) in enumerate(zip(values, DINOV3_MEAN, DINOV3_STD, strict=True)):
+        np.testing.assert_allclose(tensor[0, channel], (value / 255 - mean) / std, atol=1e-5)
+
+
+def test_training_windows_carry_the_chip_pixels_as_served(
+    toy_chips: Path, toy_labels: Path, toy_pre_chips: Path, split_info: dict[str, Any]
+) -> None:
+    import numpy as np
+    import rasterio
+    from dda.pipeline.chip_windows import parse_chip_name
+
+    from models.dinov3_damage.pipeline import _damage_windows
+
+    name = split_info["train_chip_names"][0]
+    windows = _damage_windows({"post": str(toy_chips), "pre": str(toy_pre_chips)}, str(toy_labels), [name])
+    with rasterio.open(toy_chips / name) as src:
+        chip = src.read([1, 2, 3])
+
+    x, y, _ = parse_chip_name(name)
+    top, left = (y % 2) * chip.shape[1], (x % 2) * chip.shape[2]
+    assert np.array_equal(windows[0]["post"][:, top : top + chip.shape[1], left : left + chip.shape[2]], chip)
 
 
 def test_evaluate_model(

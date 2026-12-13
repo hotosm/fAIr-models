@@ -12,83 +12,241 @@
   ],
   "id": "dinov3-damage",
   "geometry": {
-    "type": "Polygon",
+    "type": "MultiPolygon",
     "coordinates": [
       [
-        [-180, -90],
-        [180, -90],
-        [180, 90],
-        [-180, 90],
-        [-180, -90]
+        [
+          [-90.8833, 14.3597],
+          [-90.8042, 14.3597],
+          [-90.8042, 14.4976],
+          [-90.8833, 14.4976],
+          [-90.8833, 14.3597]
+        ]
+      ],
+      [
+        [
+          [-99.2286, 19.2462],
+          [-99.139, 19.2462],
+          [-99.139, 19.4239],
+          [-99.2286, 19.4239],
+          [-99.2286, 19.2462]
+        ]
+      ],
+      [
+        [
+          [-154.9327, 19.4227],
+          [-154.8445, 19.4227],
+          [-154.8445, 19.5155],
+          [-154.9327, 19.5155],
+          [-154.9327, 19.4227]
+        ]
+      ],
+      [
+        [
+          [-95.6798, 29.4413],
+          [-95.3383, 29.4413],
+          [-95.3383, 30.0587],
+          [-95.6798, 30.0587],
+          [-95.6798, 29.4413]
+        ]
+      ],
+      [
+        [
+          [-118.9855, 34.0293],
+          [-118.9399, 34.0293],
+          [-118.9399, 34.0124],
+          [-118.7108, 34.0124],
+          [-118.7108, 34.1908],
+          [-118.7677, 34.1908],
+          [-118.7677, 34.2321],
+          [-118.9855, 34.2321],
+          [-118.9855, 34.0293]
+        ]
+      ],
+      [
+        [
+          [-97.5448, 35.3027],
+          [-97.4199, 35.3027],
+          [-97.4199, 35.3536],
+          [-97.5448, 35.3536],
+          [-97.5448, 35.3027]
+        ]
+      ],
+      [
+        [
+          [-96.3878, 36.5013],
+          [-96.3878, 34.6871],
+          [-92.3073, 34.6871],
+          [-92.3073, 36.5013],
+          [-96.3878, 36.5013]
+        ]
+      ],
+      [
+        [
+          [-94.5612, 37.0827],
+          [-94.5612, 37.0478],
+          [-94.427, 37.0478],
+          [-94.427, 37.0827],
+          [-94.5612, 37.0827]
+        ]
+      ],
+      [
+        [
+          [-122.7834, 38.4046],
+          [-122.6381, 38.4046],
+          [-122.6381, 38.5636],
+          [-122.7834, 38.5636],
+          [-122.7834, 38.4046]
+        ]
+      ],
+      [
+        [
+          [138.6994, -34.5324],
+          [138.9175, -34.5324],
+          [138.9175, -34.2345],
+          [138.6994, -34.2345],
+          [138.6994, -34.5324]
+        ]
+      ],
+      [
+        [
+          [105.8059, -6.772],
+          [105.8662, -6.772],
+          [105.8662, -6.2213],
+          [105.8059, -6.2213],
+          [105.8059, -6.772]
+        ]
+      ],
+      [
+        [
+          [119.7949, -0.7031],
+          [119.7949, -0.9944],
+          [119.9286, -0.9944],
+          [119.9286, -0.7031],
+          [119.7949, -0.7031]
+        ]
+      ],
+      [
+        [
+          [-74.1613, 18.6581],
+          [-74.1613, 18.1755],
+          [-73.527, 18.1755],
+          [-73.527, 18.6581],
+          [-74.1613, 18.6581]
+        ]
+      ],
+      [
+        [
+          [83.2703, 26.4869],
+          [83.5684, 26.4869],
+          [83.5684, 26.9697],
+          [83.2703, 26.9697],
+          [83.2703, 26.4869]
+        ]
+      ],
+      [
+        [
+          [-85.7821, 30.0731],
+          [-85.6094, 30.0731],
+          [-85.6094, 30.3228],
+          [-85.7821, 30.3228],
+          [-85.7821, 30.0731]
+        ]
+      ],
+      [
+        [
+          [-87.5568, 33.1631],
+          [-87.3961, 33.1631],
+          [-87.3961, 33.2725],
+          [-87.5568, 33.2725],
+          [-87.5568, 33.1631]
+        ]
+      ],
+      [
+        [
+          [-79.0573, 34.8936],
+          [-79.0573, 33.5813],
+          [-77.8365, 33.5813],
+          [-77.8365, 34.8936],
+          [-79.0573, 34.8936]
+        ]
+      ],
+      [
+        [
+          [-8.307, 40.0249],
+          [-8.307, 39.7773],
+          [-8.0815, 39.7773],
+          [-8.0815, 40.0249],
+          [-8.307, 40.0249]
+        ]
       ]
     ]
   },
-  "bbox": [-180, -90, 180, 90],
+  "bbox": [-154.9327, -34.5324, 138.9175, 40.0249],
   "properties": {
-    "datetime": "2026-10-13T00:00:00Z",
-    "created": "2026-10-13T00:00:00Z",
-    "updated": "2026-10-13T00:00:00Z",
+    "datetime": "2026-12-11T00:00:00Z",
+    "created": "2026-12-11T00:00:00Z",
+    "updated": "2026-12-11T00:00:00Z",
     "title": "DINO Building Damage",
-    "description": "Frozen DINOv3-ViT-L/16 (SAT-493M) siamese encoder with a UperNet decoder that grades each building footprint as no damage, minor damage, major damage or destroyed by comparing pre-event and post-event RGB imagery. The decoder and heads were trained on the xBD (xView2) building damage dataset. Footprints come from OpenStreetMap or from a GeoJSON passed at prediction time. By default (strict_head), fine-tuning adapts only the localization and damage heads to the labelled buildings of one event.",
+    "description": "Frozen DINOv3 ViT-S/16 siamese encoder with a UperNet decoder that grades each building footprint as no damage, minor damage, major damage or destroyed by comparing pre-event and post-event RGB imagery. The decoder and heads were trained on the xBD (xView2) building damage dataset. Footprints come from OpenStreetMap or from a GeoJSON passed at prediction time. Fine-tuning adapts only the localization and damage heads to the labelled buildings of one event. The fair:metrics scores come from the xBD test split, which shares disaster events with the training data, so expect lower scores on a new event.",
     "mlm:name": "dinov3-damage",
-    "mlm:architecture": "ViT-L/16 siamese + UperNet",
-    "mlm:total_parameters": 328668080,
-    "fair:flops": 1649267956224,
+    "mlm:architecture": "ViT-S/16 siamese + UperNet",
+    "mlm:total_parameters": 32502928,
+    "fair:flops": 254576530464,
     "mlm:tasks": ["semantic-segmentation"],
     "mlm:framework": "PyTorch",
     "mlm:framework_version": "2.7.1",
     "mlm:pretrained": true,
-    "mlm:pretrained_source": "https://arxiv.org/abs/1911.09296",
+    "mlm:pretrained_source": "DINOv3 LVD-1689M (encoder), xBD (decoder and heads)",
     "mlm:accelerator": "amd64",
     "mlm:accelerator_count": 1,
     "fair:pinned": false,
     "fair:min_scale": 0,
-    "fair:node_pool": "ml-big8",
     "fair:cpu_request": "1",
-    "fair:cpu_limit": "4",
-    "fair:memory_request": "4Gi",
-    "fair:memory_limit": "8Gi",
+    "fair:cpu_limit": "2",
+    "fair:memory_request": "2Gi",
+    "fair:memory_limit": "3Gi",
     "fair:recommended_zoom": 18,
     "gsd": 0.55,
     "fair:preview": {
-      "center": [95.9845, 21.8835],
+      "center": [85.14936, 27.92352],
       "zoom": {
         "recommended": 18
       },
       "imagery": {
-        "url": "https://titiler.hotosm.org/cog/tiles/WebMercatorQuad/{z}/{x}/{y}@1x?url=https%3A%2F%2Fmaxar-opendata.s3.amazonaws.com%2Fevents%2FEarthquake-Myanmar-March-2025%2Fard%2F46%2F122000133123%2F2025-03-31%2F1030010110C88400-visual.tif",
+        "url": "https://api.imagery.hotosm.org/raster/collections/openaerialmap/tiles/WebMercatorQuad/{z}/{x}/{y}?assets=visual&ids=6a9fc8629626406760102f7d",
         "type": "tms",
-        "name": "Maxar post-earthquake, 31 March 2025",
-        "attribution": "Maxar Open Data Program, CC BY-NC 4.0"
+        "name": "Vantor WorldView-2, 8 September 2026 (OpenAerialMap)",
+        "attribution": "Vantor, CC BY-NC 4.0"
       },
       "pre_imagery": {
-        "url": "https://titiler.hotosm.org/cog/tiles/WebMercatorQuad/{z}/{x}/{y}@1x?url=https%3A%2F%2Fmaxar-opendata.s3.amazonaws.com%2Fevents%2FEarthquake-Myanmar-March-2025%2Fard%2F46%2F122000133123%2F2025-03-23%2F103001010FCDBB00-visual.tif",
+        "url": "https://api.imagery.hotosm.org/raster/collections/openaerialmap/tiles/WebMercatorQuad/{z}/{x}/{y}?assets=visual&ids=6a92f09910691da75dd828c3",
         "type": "tms",
-        "name": "Maxar pre-earthquake, 23 March 2025",
-        "attribution": "Maxar Open Data Program, CC BY-NC 4.0"
+        "name": "Vantor Legion-6, 5 February 2026 (OpenAerialMap)",
+        "attribution": "Vantor, CC BY-NC 4.0"
       },
       "place": {
-        "name": "Sagaing",
-        "country": "Myanmar",
-        "country_code": "MM"
+        "name": "Trishuli, Bidur",
+        "country": "Nepal",
+        "country_code": "NP"
       }
     },
     "keywords": ["building", "semantic-segmentation", "polygon"],
     "license": "other",
-    "version": "1",
+    "version": "2",
     "deprecated": false,
     "providers": [
       {
         "name": "Kshitij Raj Sharma",
         "roles": ["processor"],
         "url": "https://github.com/hotosm/dda",
-        "description": "Author of the dda damage model recipe (siamese decoder, few-shot head tuning, per-building pooling)."
+        "description": "Author of the dda damage model (siamese decoder, few-shot head tuning, per-building pooling)."
       },
       {
         "name": "Facebook Research",
         "roles": ["licensor"],
         "url": "https://arxiv.org/abs/2508.10104",
-        "description": "DINOv3-ViT-L/16 encoder, used frozen."
+        "description": "DINOv3 ViT-S/16 encoder (LVD-1689M), used frozen."
       },
       {
         "name": "HOTOSM",
@@ -101,22 +259,22 @@
       {
         "key": "dmg_macro_f1",
         "name": "Damage macro F1",
-        "description": "Mean of the per-class damage F1 scores over building pixels of the val windows, for the classes the labels contain."
+        "description": "Mean of the per-class damage F1 scores over building pixels of the held-out images, for each class labelled or predicted in them."
       },
       {
         "key": "dmg_f1",
         "name": "Damage F1 (harmonic)",
-        "description": "Harmonic mean of the per-class damage F1 scores for the classes the labels contain, the xBD damage score."
+        "description": "Harmonic mean of the same per-class F1 scores, the xBD damage score; one class at zero brings it to zero."
       },
       {
         "key": "destroyed_f1",
         "name": "Destroyed F1",
-        "description": "F1 of the destroyed class against all other classes over building pixels of the val windows."
+        "description": "F1 of the destroyed class against all other classes over building pixels of the held-out images."
       },
       {
         "key": "loc_iou",
         "name": "Localization IoU",
-        "description": "Building versus background pixel IoU of the localization head."
+        "description": "Building versus background pixel IoU of the localization head over the held-out images."
       }
     ],
     "mlm:input": [
@@ -218,7 +376,10 @@
             "title": "No damage",
             "value": 0,
             "color_hint": "43a047",
-            "description": "No visible damage."
+            "description": "No visible damage.",
+            "fair:osm_tags": {
+              "building": ["*"]
+            }
           },
           {
             "name": "minor-damage",
@@ -239,7 +400,10 @@
             "title": "Destroyed",
             "value": 3,
             "color_hint": "e53935",
-            "description": "Destroyed."
+            "description": "Destroyed.",
+            "fair:osm_tags": {
+              "destroyed:building": ["*"]
+            }
           }
         ],
         "post_processing_function": {
@@ -335,13 +499,23 @@
     "mlm:hyperparameters": {
       "training.epochs": 10,
       "training.batch_size": 2,
-      "training.learning_rate": 0.0001,
+      "training.learning_rate": 0.001,
       "training.early_stop_patience": 3,
-      "training.strict_head": true,
       "training.val_ratio": 0.3,
       "training.split_seed": 42,
       "inference.confidence_threshold": 0.0,
       "inference.buildings_geojson_uri": ""
+    },
+    "fair:metrics": {
+      "dmg_macro_f1": 0.7553,
+      "dmg_f1": 0.7119,
+      "destroyed_f1": 0.8679,
+      "loc_iou": 0.6728
+    },
+    "fair:split": {
+      "train_count": 6177,
+      "val_count": 933,
+      "test_count": 933
     },
     "fair:split_spec": {
       "strategy": "spatial",
@@ -369,7 +543,7 @@
       {
         "key": "learning_rate",
         "type": "float",
-        "default": 0.0001,
+        "default": 0.001,
         "min": 1e-7,
         "max": 1.0,
         "description": "Learning rate of the trainable heads"
@@ -380,13 +554,7 @@
         "default": 3,
         "min": 1,
         "max": 50,
-        "description": "Epochs without a val damage macro F1 gain before training stops"
-      },
-      {
-        "key": "strict_head",
-        "type": "bool",
-        "default": true,
-        "description": "Train only the localization and damage heads. False also trains the decoder, which needs many more labelled buildings."
+        "description": "Stop training once the val destroyed F1 has not improved for this many epochs"
       },
       {
         "key": "val_ratio",
@@ -421,8 +589,14 @@
     ]
   },
   "assets": {
+    "splits": {
+      "href": "https://huggingface.co/hotosm/earthquake-damage-assessment-model/resolve/main/xbd_splits.geojson",
+      "type": "application/geo+json",
+      "title": "xBD train, validation and test areas, one feature per split and event",
+      "roles": ["metadata"]
+    },
     "checkpoint": {
-      "href": "https://huggingface.co/hotosm/earthquake-damage-assessment-model/resolve/main/model.ckpt",
+      "href": "https://huggingface.co/hotosm/earthquake-damage-assessment-model/resolve/main/model_vits16.ckpt",
       "title": "Pretrained Lightning checkpoint (decoder and heads trained on xBD)",
       "type": "application/octet-stream; framework=pytorch",
       "roles": ["mlm:model", "mlm:weights"],
@@ -440,7 +614,7 @@
       ]
     },
     "model": {
-      "href": "https://huggingface.co/hotosm/earthquake-damage-assessment-model/resolve/main/model.onnx",
+      "href": "https://huggingface.co/hotosm/earthquake-damage-assessment-model/resolve/main/model_vits16.onnx",
       "title": "Portable ONNX inference model",
       "type": "application/octet-stream; framework=onnx",
       "roles": ["mlm:model", "mlm:compiled"],
@@ -502,13 +676,19 @@
       "rel": "cite-as",
       "href": "https://arxiv.org/abs/2508.10104",
       "type": "text/html",
-      "title": "DINOv3 (Siméoni et al., 2025), encoder"
+      "title": "DINOv3 encoder"
     },
     {
       "rel": "cite-as",
       "href": "https://github.com/hotosm/dda",
       "type": "text/html",
-      "title": "dda (Kshitij Raj Sharma), damage decoder, few-shot tuning and per-building pooling"
+      "title": "dda damage decoder, few-shot tuning and per-building pooling"
+    },
+    {
+      "rel": "cite-as",
+      "href": "https://arxiv.org/abs/1911.09296",
+      "type": "text/html",
+      "title": "xBD dataset, decoder and heads"
     }
   ]
 }

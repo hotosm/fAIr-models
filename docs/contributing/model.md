@@ -142,9 +142,9 @@ uv run --extra serve --extra bundle fair dataset build \
 Labels come from OSM, filtered by the model classes'
 [`fair:osm_tags`](#fairosm_tags). To use other labels, add `--labels
 labels.geojson --labels-license <SPDX>`; each feature names its class in a
-`class` property, such as `"class": "waste"`. Labels that keep the class in other
-properties take `--class-property` with a comma-separated list, such as
-`building,destroyed:building`; each feature needs at least one of them.
+`class` property, such as `"class": "waste"`. Labels with the class in other
+properties take `--class-property`, comma-separated for several, such as
+`building,destroyed:building`; each feature needs at least one.
 `fair dataset build --help` lists the other options.
 
 The folder holds `stac-item.json`, one Cloud Optimized GeoTIFF per input named
@@ -1396,7 +1396,7 @@ Before opening a PR, make sure:
     - [ ] A trainable model ships `sample/`, built with `fair dataset build --from-preview`
     - [ ] A trainable model's PR description gives one area to compare a fine-tune with the
           base model: a link to a labels GeoJSON whose features name their class in a `class`
-          property or the properties given to `--class-property` (see
+          property, or in properties the description names (see
           [Sample Dataset](#sample-dataset)), a TMS URL with `{z}/{x}/{y}` for
           each model input (for example pre and post imagery), and the zoom to train and predict
           at. Pick an area the base model didn't train on, with every object the model detects

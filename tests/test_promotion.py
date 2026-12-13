@@ -679,6 +679,41 @@ def test_publish_previews_the_local_model_on_its_dataset_pre_and_post_imagery(mo
     assert preview["pre_imagery"]["url"] == "https://area-pre/{z}/{x}/{y}"
 
 
+class _ApiCatalog(StacCatalogManager):
+    """Returns items as a STAC API does: parsed from JSON, with a root link to the API."""
+
+    def get_item(self, collection_id: str, item_id: str) -> pystac.Item:
+        item = super().get_item(collection_id, item_id).to_dict()
+        item["links"] = [link for link in item["links"] if link["rel"] != "root"]
+        item["links"].append({"rel": "root", "href": "http://127.0.0.1:9/stac/", "type": "application/json"})
+        return pystac.Item.from_dict(item)
+
+
+@patch("fair.zenml.promotion.Client")
+def test_publish_reads_the_dataset_pre_imagery_without_fetching_the_catalog_root(mock_cls, tmp_path):
+    base = _base_model_item()
+    base.properties["fair:preview"] = {
+        "center": [0.5, 0.5],
+        "zoom": {"recommended": 18},
+        "imagery": {"url": "https://base-post/{z}/{x}/{y}", "type": "tms"},
+        "pre_imagery": {"url": "https://base-pre/{z}/{x}/{y}", "type": "tms"},
+    }
+    dataset = _dataset_item()
+    dataset.properties["fair:source_imagery"] = "https://area-post/{z}/{x}/{y}"
+    dataset.add_link(pystac.Link(rel="source", target="https://area-pre/{z}/{x}/{y}", title="Imagery for input pre"))
+    initialize_catalog(str(tmp_path / "catalog.json"))
+    catalog = _ApiCatalog(str(tmp_path / "catalog.json"))
+    catalog.publish_item("base-models", base)
+    catalog.publish_item("datasets", dataset)
+    mv, client = _mock_mv({"epochs": 1})
+    mock_cls.return_value = client
+    client.get_model_version.return_value = mv
+
+    preview = _publish(catalog, version=1).properties["fair:preview"]
+
+    assert preview["pre_imagery"]["url"] == "https://area-pre/{z}/{x}/{y}"
+
+
 @patch("fair.zenml.promotion.Client")
 def test_publish_keeps_the_base_pre_imagery_when_the_dataset_has_no_post_imagery(mock_cls, tmp_path):
     base = _base_model_item()

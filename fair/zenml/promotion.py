@@ -302,7 +302,11 @@ def publish_promoted_model(
     dataset_title: str = dataset_item.properties.get("title", dataset_item_id)
     dataset_source_imagery: str | None = dataset_item.properties.get("fair:source_imagery")
     dataset_pre_imagery = next(
-        (link.get_href() for link in dataset_item.get_links("source") if link.title == input_imagery_title(PRE_INPUT)),
+        (
+            link.get_href(transform_href=False)
+            for link in dataset_item.get_links("source")
+            if link.title == input_imagery_title(PRE_INPUT)
+        ),
         None,
     )
     resolved_geometry = geometry

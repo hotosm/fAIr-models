@@ -132,6 +132,20 @@
                       "minLength": 1
                     }
                   }
+                },
+                "splits": {
+                  "description": "GeoJSON FeatureCollection whose features each carry an ml-aoi:split property (train, validate or test); a split can have several features. ML-AOI v0.2.0: https://github.com/stac-extensions/ml-aoi/tree/v0.2.0",
+                  "type": "object",
+                  "required": ["href", "type"],
+                  "properties": {
+                    "href": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "type": {
+                      "const": "application/geo+json"
+                    }
+                  }
                 }
               }
             }

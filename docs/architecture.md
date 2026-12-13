@@ -20,6 +20,7 @@ Catalog: fair-models
 |     |
 |     +-- Item: lundai-convnext-buildings (v1)            category: instance-segmentation
 |     +-- Item: yolo_swag_waste_grid_segmentation (v1)    category: semantic-segmentation
+|     +-- Item: dinov3-damage (v2)                        category: semantic-segmentation
 |
 +-- Collection: local-models
 |     Finetuned models produced by ZenML pipelines.

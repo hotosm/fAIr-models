@@ -123,9 +123,9 @@ def dataset_build(
         Path | None,
         typer.Option(exists=True, dir_okay=False, help="Own labels GeoJSON with a class per feature"),
     ] = None,
-    class_property: Annotated[str, typer.Option(help="Property of --labels that holds the class")] = (
-        DEFAULT_CLASS_PROPERTY
-    ),
+    class_property: Annotated[
+        str, typer.Option(help="Property of --labels that holds the class; comma-separated when there are several")
+    ] = DEFAULT_CLASS_PROPERTY,
     labels_license: Annotated[str | None, typer.Option(help="SPDX license of --labels")] = None,
 ) -> None:
     """Download chips + labels (OSM or --labels) for an area and write an editable draft STAC item."""
@@ -192,7 +192,7 @@ def dataset_build(
         osm_tags=tag_filter,
         osm_api_url=osm_api,
         labels=own_labels,
-        class_property=class_property,
+        class_properties=list(dict.fromkeys(name.strip() for name in class_property.split(",") if name.strip())),
     )
 
     item = build_dataset_item(

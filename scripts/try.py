@@ -287,7 +287,7 @@ class TrainingData:
             geometry_type=properties["fair:geometry_type"],
             imagery=imagery,
             zoom=zoom,
-            class_property=properties["label:properties"][0],
+            class_property=",".join(properties["label:properties"]),
             origin="the model's sample",
         )
 
@@ -550,7 +550,9 @@ def parse_arguments() -> argparse.Namespace:
         action="append",
         help="TMS URL with {z}/{x}/{y} for --labels; for a model with several inputs, name=URL once per input",
     )
-    parser.add_argument("--class-property", help="class property in --labels; default: class")
+    parser.add_argument(
+        "--class-property", help="class property in --labels, comma-separated for several; default: class"
+    )
     parser.add_argument("--zoom", type=int, help="zoom for --labels; default: fair:preview")
     parser.add_argument("--category", help="category slug; default: matched from item keywords")
     parser.add_argument(

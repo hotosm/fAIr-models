@@ -336,6 +336,9 @@
             "type": "object",
             "required": ["pre_processing_function"],
             "properties": {
+              "fair:optional": {
+                "type": "boolean"
+              },
               "pre_processing_function": {
                 "type": "object",
                 "required": ["format", "expression"],

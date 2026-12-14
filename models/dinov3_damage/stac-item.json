@@ -188,7 +188,7 @@
     "created": "2026-12-11T00:00:00Z",
     "updated": "2026-12-11T00:00:00Z",
     "title": "DINO Building Damage",
-    "description": "Frozen DINOv3 ViT-S/16 siamese encoder with a UperNet decoder that grades each building footprint as no damage, minor damage, major damage or destroyed by comparing pre-event and post-event RGB imagery. The decoder and heads were trained on the xBD (xView2) building damage dataset. Footprints come from OpenStreetMap or from a GeoJSON passed at prediction time. Fine-tuning adapts only the localization and damage heads to the labelled buildings of one event. The fair:metrics scores come from the xBD test split, which shares disaster events with the training data, so expect lower scores on a new event.",
+    "description": "Frozen DINOv3 ViT-S/16 siamese encoder with a UperNet decoder that grades each building footprint as no damage, minor damage, major damage or destroyed from post-event RGB imagery, compared with pre-event imagery when it is given. The decoder and heads were trained on the xBD (xView2) building damage dataset. Footprints come from OpenStreetMap or from a GeoJSON passed at prediction time. Fine-tuning adapts only the localization and damage heads to the labelled buildings of one event. The fair:metrics scores come from the xBD test split, which shares disaster events with the training data, so expect lower scores on a new event.",
     "mlm:name": "dinov3-damage",
     "mlm:architecture": "ViT-S/16 siamese + UperNet",
     "mlm:total_parameters": 32502928,
@@ -280,7 +280,7 @@
     "mlm:input": [
       {
         "name": "post",
-        "description": "Post-event RGB window of 2x2 dataset chips.",
+        "description": "Imagery after the event",
         "bands": [
           {
             "name": "red"
@@ -321,7 +321,8 @@
       },
       {
         "name": "pre",
-        "description": "Pre-event RGB window on the post-event grid.",
+        "description": "Imagery before the event",
+        "fair:optional": true,
         "bands": [
           {
             "name": "red"
@@ -455,7 +456,7 @@
             "title": "No data",
             "value": -1,
             "color_hint": "9e9e9e",
-            "description": "Less than 90% of the footprint has both pre- and post-event imagery.",
+            "description": "Less than 90% of the footprint is imaged in the post-event imagery and, when given, the pre-event imagery.",
             "nodata": true
           }
         ],

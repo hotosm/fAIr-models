@@ -73,6 +73,13 @@ Each image a model reads is one `mlm:input`, named with lowercase letters,
 digits, `_` or `-`: `image` for a single image, `post` and `pre` for a pair.
 A dataset holds each input's chips in the asset `chips-<input name>`, and the
 pipelines receive `dataset_chips` and `input_images` as `{input name: path}`.
+MLM's [Model Input Object](https://github.com/stac-extensions/mlm/blob/v1.5.1/README.md#model-input-object)
+has no field for an input a prediction may leave out, so fAIr adds
+`fair:optional`. An input with `"fair:optional": true` may be left out of a
+prediction: `input_images` then lacks it, and `predict` must work without it.
+The first input is always required.
+Each input's `description` labels its imagery tab in the fAIr picker, so keep
+it to a few words; the map swipe shows input names.
 
 ### Output Requirements
 
@@ -546,7 +553,7 @@ def export_onnx(
 ### Inference flow
 
 Inference runs on ONNX via a single `predict(session, input_images, params)`
-function, where `input_images` maps each `mlm:input` name to a directory of
+function, where `input_images` maps each `mlm:input` name that has imagery to a directory of
 that input's chips. The same function powers three paths:
 
 | Path                     | Entrypoint                                                     | Runtime                         |
@@ -821,7 +828,7 @@ fine-tunes it on the sample and publishes the result. A run ends by printing the
 
 A fine-tune on the sample only shows that the pipeline runs. To compare the two models, pass your own
 labels and imagery with the `--labels` and `--imagery` options. A model with several inputs takes
-`--imagery name=URL` once per `mlm:input` name, for example `--imagery 'pre=...' --imagery 'post=...'`.
+`--imagery name=URL` once per `mlm:input` name it has imagery for, for example `--imagery 'pre=...' --imagery 'post=...'`.
 `just try --help` lists the other options.
 
 ## stac-item.json

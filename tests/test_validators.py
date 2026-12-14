@@ -24,6 +24,7 @@ from fair.stac.validators import (
 )
 
 _LUNDAI_STAC_ITEM = Path(__file__).parents[1] / "models" / "lundai_convnext_buildings" / "stac-item.json"
+_DAMAGE_STAC_ITEM = Path(__file__).parents[1] / "models" / "dinov3_damage" / "stac-item.json"
 
 _MLM_INPUT = [
     {
@@ -187,6 +188,24 @@ def test_a_local_model_keeps_a_free_text_input_name(schema: str):
     model.properties["mlm:input"] = [{"name": "RGB chips"}]
     model.stac_extensions = [*model.stac_extensions, schema]
     assert not any("input name" in error for error in validate_item(model))
+
+
+def _damage_model_with_optional_pre(value: object) -> pystac.Item:
+    model = pystac.Item.from_file(str(_DAMAGE_STAC_ITEM))
+    model.properties["mlm:input"][1]["fair:optional"] = value
+    return model
+
+
+def test_fair_optional_on_an_input_must_be_a_boolean():
+    assert any(
+        "'yes' is not of type 'boolean'" in error for error in validate_item(_damage_model_with_optional_pre("yes"))
+    )
+
+
+def test_fair_optional_on_the_first_input_is_rejected():
+    model = pystac.Item.from_file(str(_DAMAGE_STAC_ITEM))
+    model.properties["mlm:input"][0]["fair:optional"] = True
+    assert "the first mlm:input can't be fair:optional" in validate_item(model)
 
 
 def test_input_names_must_be_unique():

@@ -1,5 +1,5 @@
-"""dinov3-damage: frozen DINOv3 ViT-S/16 siamese model that grades building damage from pre- and post-event
-imagery, delegating training and inference to the `dda` package."""
+"""dinov3-damage: frozen DINOv3 ViT-S/16 siamese model that grades building damage from post-event imagery,
+compared with pre-event imagery when given, delegating training and inference to the `dda` package."""
 
 import json
 import tempfile
@@ -35,20 +35,20 @@ def _dda_config() -> Any:
 
 
 def predict(session: Any, input_images: dict[str, str], params: dict[str, Any]) -> dict[str, Any]:
-    """Damage per building footprint over the area the post-event chips cover; the footprints come from
-    `buildings_geojson_uri`, or from OpenStreetMap when it is empty."""
+    """Damage per building footprint over the area the post-event chips cover, compared with the pre-event
+    chips when given; the footprints come from `buildings_geojson_uri`, or from OpenStreetMap when it is empty."""
     from dda.onnx_infer import predict_damage_onnx
     from dda.pipeline.chip_windows import area_inputs
     from dda.pool import filter_by_confidence
 
-    if missing := [name for name in (POST_INPUT, PRE_INPUT) if name not in input_images]:
-        raise ValueError(f"imagery for input(s) {missing} is required")
+    if POST_INPUT not in input_images:
+        raise ValueError(f"imagery for input {POST_INPUT!r} is required")
     config = _dda_config()
     config.osm_tag_families = OSM_FOOTPRINT_FAMILIES
     with tempfile.TemporaryDirectory() as work_dir:
         post_raster, pre_raster, buildings = area_inputs(
             resolve_directory(input_images[POST_INPUT], "*.tif*"),
-            resolve_directory(input_images[PRE_INPUT], "*.tif*"),
+            resolve_directory(input_images[PRE_INPUT], "*.tif*") if PRE_INPUT in input_images else None,
             params.get("buildings_geojson_uri") or None,
             Path(work_dir),
             config,

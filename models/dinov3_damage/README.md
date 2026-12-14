@@ -1,6 +1,6 @@
 # dinov3-damage
 
-Grades each building footprint as `no-damage`, `minor-damage`, `major-damage` or `destroyed` from pre-event and post-event RGB imagery. It is meant for a first damage map after a disaster, for mappers to review and correct in OpenStreetMap. It isn't meant for decisions about a single building without that review. It needs imagery of about 0.5 m per pixel (zoom 18) of the same area from before and after the event. It is trained on 19 fires, floods, storms, earthquakes, tsunamis and volcanic eruptions, 11 of them in the United States. The weights and the sample imagery are for non-commercial use only (see [License](#license)).
+Grades each building footprint as `no-damage`, `minor-damage`, `major-damage` or `destroyed` from post-event RGB imagery, compared with pre-event imagery when it is given. It is meant for a first damage map after a disaster, for mappers to review and correct in OpenStreetMap. It isn't meant for decisions about a single building without that review. It needs post-event imagery of about 0.5 m per pixel (zoom 18). Pre-event imagery of the same area is optional for prediction and required for fine-tuning. It is trained on 19 fires, floods, storms, earthquakes, tsunamis and volcanic eruptions, 11 of them in the United States. The weights and the sample imagery are for non-commercial use only (see [License](#license)).
 
 ![The base model on the sample area in the Trishuli valley, Nepal: buildings on the debris flow and along the river graded destroyed in red, most others no-damage in green, some intact roofs graded minor-damage in yellow, a few major-damage in orange](https://huggingface.co/hotosm/earthquake-damage-assessment-model/resolve/main/images/trishuli-prediction.jpg)
 
@@ -10,7 +10,7 @@ The base model on the sample area. Imagery: Vantor, CC BY-NC 4.0, from OpenAeria
 
 A frozen DINOv3 ViT-S/16 encoder runs a siamese pass over both images, a UperNet decoder fuses them, and two heads predict building localization and damage on the xBD Joint Damage Scale. Each building footprint gets one class and the mean probability of that class over its pixels. The model has 32.5M parameters and needs 255 GFLOPs per 512 px window. Training, inference and pooling come from the [dda](https://github.com/hotosm/dda) package; this directory connects them to fAIr.
 
-The model takes two inputs: `post`, the post-event RGB chips (dataset asset `chips-post`), and `pre`, the pre-event chips of the same tiles (`chips-pre`). Both are scaled to 0 to 1 and normalized with the ImageNet mean and standard deviation, and are not stretched or color corrected. Prediction mosaics the chips of each input, reprojects the pre mosaic onto the post grid and slides a 512 px window with a 384 px stride over the area. The output is a GeoJSON `FeatureCollection` of footprint polygons in EPSG:4326 with `damage_class`, `confidence` and `osm_id`.
+The model takes two inputs: `post`, the post-event RGB chips (dataset asset `chips-post`), and `pre`, the optional pre-event chips of the same tiles (`chips-pre`). Without `pre`, the post chips stand in for it, as in training, where each pair has a 30% chance per step of its pre image being replaced by the post image. Both are scaled to 0 to 1 and normalized with the ImageNet mean and standard deviation, and are not stretched or color corrected. Prediction mosaics the chips of each input, reprojects the pre mosaic onto the post grid and slides a 512 px window with a 384 px stride over the area. The output is a GeoJSON `FeatureCollection` of footprint polygons in EPSG:4326 with `damage_class`, `confidence` and `osm_id`.
 
 ## Pretrained source
 
@@ -20,15 +20,15 @@ The encoder is Meta's DINOv3 ViT-S/16, pretrained on LVD-1689M web images. The d
 
 ## Training on fAIr
 
-A dataset for this model carries `chips-post`, `chips-pre` and polygon labels. A label matches a class by its name (`no-damage`, `minor-damage`, `major-damage`, `destroyed`) or by OpenStreetMap tag: `building=*` is no damage and `destroyed:building=*` is destroyed. Map other tags with `class_map`, described in [Contributing a model](https://hotosm.github.io/fAIr-models/contributing/model/). `split_dataset` groups chips into 2 x 2 tile blocks, one 512 px window each. It keeps the blocks that touch a label and assigns whole blocks to train or validation, stratified by the damage classes each block holds. `train_model` tunes only the localization and damage heads, keeps the epoch with the best validation destroyed F1 and returns the base checkpoint when no epoch beats it. Training stops after `early_stop_patience` epochs without a gain; the defaults are in the item's `fair:hyperparameters_spec`.
+A dataset for this model carries `chips-post`, `chips-pre` and polygon labels; fine-tuning needs both images. A label matches a class by its name (`no-damage`, `minor-damage`, `major-damage`, `destroyed`) or by OpenStreetMap tag: `building=*` is no damage and `destroyed:building=*` is destroyed. Map other tags with `class_map`, described in [Contributing a model](https://hotosm.github.io/fAIr-models/contributing/model/). `split_dataset` groups chips into 2 x 2 tile blocks, one 512 px window each. It keeps the blocks that touch a label and assigns whole blocks to train or validation, stratified by the damage classes each block holds. `train_model` tunes only the localization and damage heads, keeps the epoch with the best validation destroyed F1 and returns the base checkpoint when no epoch beats it. Training stops after `early_stop_patience` epochs without a gain; the defaults are in the item's `fair:hyperparameters_spec`.
 
 ## Prediction
 
-`buildings_geojson_uri` names a GeoJSON of the footprints to grade; left empty, the model grades the OpenStreetMap `building=*` and `destroyed:building=*` footprints in the area. `confidence_threshold` drops buildings below that confidence and keeps no-data buildings. A footprint with less than 90% of its pixels imaged in both pre and post comes back as `no-data` (class -1) with a null confidence.
+`buildings_geojson_uri` names a GeoJSON of the footprints to grade; left empty, the model grades the OpenStreetMap `building=*` and `destroyed:building=*` footprints in the area. `confidence_threshold` drops buildings below that confidence and keeps no-data buildings. A footprint with less than 90% of its pixels imaged in post, and in pre when it is given, comes back as `no-data` (class -1) with a null confidence.
 
 ## Accuracy
 
-On the 933 xBD test pairs, kept out of training and model selection and scored per building pixel over 512 px windows, the base model has a damage macro F1 of 0.755, a harmonic damage F1 (the xBD damage score) of 0.712 and a destroyed F1 of 0.868. The test split shares disaster events with the training data, so expect lower scores on a new event.
+On the 933 xBD test pairs, kept out of training and model selection and scored per building pixel over 512 px windows, the base model has a damage macro F1 of 0.755, a harmonic damage F1 (the xBD damage score) of 0.712 and a destroyed F1 of 0.868. The test split shares disaster events with the training data, so expect lower scores on a new event. These scores are with pre imagery; accuracy without it isn't measured.
 
 ![Per-class F1 on the xBD test split: no-damage 0.94 for ViT-S/16 and 0.95 for ViT-L/16, minor-damage 0.50 and 0.52, major-damage 0.71 and 0.74, destroyed 0.87 and 0.88](https://huggingface.co/hotosm/earthquake-damage-assessment-model/resolve/main/images/per-class-f1.png)
 
@@ -54,11 +54,11 @@ Minor and major damage are the weakest classes; treat them as a prompt for a clo
 
 Most of the training data and 775 of the 933 test image pairs come from the United States, so expect lower accuracy on other building types and landscapes.
 
-The model grades the difference between the two images, so a pre and post pair from different sensors or seasons can read as damage on intact buildings.
+With pre imagery the model grades the difference between the two images, so a pre and post pair from different sensors or seasons can read as damage on intact buildings.
 
 Cloud and haze in either image can be graded as damage, because the model doesn't have a cloud class. Pick cloud-free imagery for both dates.
 
-Pre and post imagery must be aligned closely enough that a footprint covers the same building in both. The model reprojects the pre image onto the post grid at its georeferenced position and doesn't correct an offset between them.
+Pre imagery, when given, must be aligned with post closely enough that a footprint covers the same building in both. The model reprojects the pre image onto the post grid at its georeferenced position and doesn't correct an offset between them.
 
 With few labels or cloudy imagery a fine-tune may not beat the base model; training then returns the base checkpoint.
 

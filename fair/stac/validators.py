@@ -102,6 +102,9 @@ def _validate_input_names(item: pystac.Item) -> list[str]:
     ]
     if duplicates := sorted({name for name in names if names.count(name) > 1}):
         errors.append(f"input names must be unique, repeated: {', '.join(duplicates)}")
+    # Predictions always send the first input; the backend records it as the primary one.
+    if (entries := item.properties.get("mlm:input")) and entries[0].get("fair:optional"):
+        errors.append("the first mlm:input can't be fair:optional")
     return errors
 
 

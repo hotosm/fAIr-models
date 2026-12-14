@@ -97,8 +97,6 @@ Because the target is accumulations of small objects, use the finest zoom level 
 | `confidence_threshold` |   `0.7` | Required threshold for assigning `waste`: raise it to reduce false positives, or lower it to find more candidate cells.   |
 | `cell_size_m`          |   `5.0` | Inference-grid edge length in metres, from 3 to 10. Smaller cells give a denser output grid and require more model calls. |
 
-A prediction covers at most 12,000 grid cells: about 0.11 km² at 3 m, 0.30 km² at 5 m and 1.2 km² at 10 m. A larger area fails with an error naming the limit. On a 2-CPU serving pod, prediction takes about 15.9 ms per cell once the tiles are downloaded, so 12,000 cells take about 190 s and leave time for the tile download within the 300 s default request timeout. Offline prediction has the same limit.
-
 ## Citation
 
 If you use this model or its pretrained weights, cite [_Open-access model for detecting openly dumped dispersed municipal solid waste from crowdsourced UAV imagery in Sub-Saharan Africa_](https://doi.org/10.1016/j.compenvurbsys.2026.102517).

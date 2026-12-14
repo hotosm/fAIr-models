@@ -10,8 +10,6 @@ from .grid import build_grid_gdf, build_mosaic, pick_utm_crs, read_cell_array_fr
 MODEL_INPUT_SIZE = 128
 CELL_SIZE_M = 5.0
 CLASS_NAMES = ("background", "waste")
-# 15.9 ms per cell on 2 CPUs (CI step "Benchmark inference image"): about 190 s, leaving time for tile download.
-MAX_CELLS = 12_000
 
 
 def preprocess(image_path: Any, chip_size: int = MODEL_INPUT_SIZE) -> Any:
@@ -91,13 +89,6 @@ def predict(
                 x1, y1 = to_target.transform(east, north)
                 aoi = box(min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1))
                 grid = grid[grid.intersects(aoi)]
-            if len(grid) > MAX_CELLS:
-                max_area_km2 = MAX_CELLS * cell_size_m**2 / 1e6
-                msg = (
-                    f"The area has {len(grid)} grid cells of {cell_size_m:g} m; the limit is {MAX_CELLS} cells, "
-                    f"about {max_area_km2:.2f} km2 at this cell size. Select a smaller area."
-                )
-                raise ValueError(msg)
             utm_to_mosaic = Transformer.from_crs(target_crs, mosaic_crs, always_xy=True)
             to_wgs84 = Transformer.from_crs(target_crs, "EPSG:4326", always_xy=True)
 

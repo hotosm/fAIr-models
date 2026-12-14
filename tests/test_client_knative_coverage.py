@@ -614,6 +614,7 @@ def test_knative_helpers_and_service_upsert(monkeypatch) -> None:
         == "https://model-name.predict.fair.example.com/predict"
     )
     assert knative_module._serving_module("models.x.pipeline:run") == "models.x.predict"
+    assert knative_module._serving_module("lac_models.bogota_trees:predict") == "lac_models.bogota_trees"
     with pytest.raises(ValueError):
         knative_module._serving_module("pkg.module")
 

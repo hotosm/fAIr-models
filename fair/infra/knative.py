@@ -104,11 +104,14 @@ def probe_service_health(
 
 
 def _serving_module(entrypoint: str) -> str:
-    """The `predict` module beside the entrypoint's pipeline module: `models.x.pipeline:run` -> `models.x.predict`."""
+    """`models.x.pipeline:run` -> `models.x.predict`; an external entrypoint keeps its own module."""
     if ":" not in entrypoint:
         msg = f"Invalid mlm:entrypoint '{entrypoint}', expected 'module.path:function'"
         raise ValueError(msg)
-    return f"{entrypoint.rsplit(':', 1)[0].rsplit('.', 1)[0]}.predict"
+    module = entrypoint.rsplit(":", 1)[0]
+    if module.startswith("models."):
+        return f"{module.rpartition('.')[0]}.predict"
+    return module
 
 
 def _service_name(item: pystac.Item) -> str:

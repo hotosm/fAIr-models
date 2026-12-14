@@ -875,6 +875,31 @@ class TestDeriveLocationProps:
         assert "fair:preview_place" not in props
         assert "fair:coverage" in props
 
+    def test_far_point_yields_country_without_a_place(self) -> None:
+        from fair.stac.location import derive_location_props
+
+        props = derive_location_props({"fair:preview": {"center": [85.135, 27.89]}}, [85.13, 27.88, 85.14, 27.90])
+        assert "fair:preview_place" not in props
+        assert props["fair:preview_country"] == "Nepal"
+
+
+class TestPlaceFromCenter:
+    def test_names_no_city_far_from_the_point(self) -> None:
+        from fair.stac.location import place_from_center
+
+        # Trishuli valley; the nearest listed city, Kirtipur, is 27 km away.
+        assert place_from_center(85.135, 27.89) == {"country": "Nepal", "country_code": "NP"}
+
+    def test_drops_stray_combining_marks(self) -> None:
+        from fair.stac.location import place_from_center
+
+        assert place_from_center(85.276, 27.679)["name"] == "Kirtipur"
+
+    def test_keeps_letters_with_accents(self) -> None:
+        from fair.stac.location import place_from_center
+
+        assert place_from_center(85.314, 27.677)["name"] == "Pātan"
+
 
 def test_base_model_without_training_runtime_is_valid() -> None:
     item = json.loads((Path(__file__).parents[1] / "models/lundai_convnext_buildings/stac-item.json").read_text())

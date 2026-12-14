@@ -96,6 +96,14 @@ def test_base_l2_keeps_the_head_near_the_base_model(monkeypatch: pytest.MonkeyPa
     assert 0 < moved(10.0) < moved(0.0)
 
 
+def test_bfloat16_only_on_gpus_that_run_it_natively(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(torch.cuda, "is_bf16_supported", lambda including_emulation=True: including_emulation)
+    assert not train.bfloat16(torch.device("cuda"))
+    monkeypatch.setattr(torch.cuda, "is_bf16_supported", lambda including_emulation=True: True)
+    assert train.bfloat16(torch.device("cuda"))
+    assert not train.bfloat16(torch.device("cpu"))
+
+
 def test_distance_to_base() -> None:
     a, b = torch.tensor([1.0, 2.0]), torch.tensor([[3.0]])
     assert train.distance_to_base([a + 1, b - 2], [a, b]).item() == 2 + 4

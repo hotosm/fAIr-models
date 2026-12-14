@@ -34,6 +34,9 @@ cd fAIr-models
 just setup
 ```
 
+Coding agents read [`AGENTS.md`](https://github.com/hotosm/fAIr-models/blob/develop/AGENTS.md) and the skills in
+[`.agents/skills/`](https://github.com/hotosm/fAIr-models/tree/develop/.agents/skills).
+
 ## Code Standards
 
 !!! tip
@@ -56,7 +59,7 @@ just setup
    just validate
    ```
 
-4. Open a PR against `develop` with a clear description
+4. Open a PR against `develop` and fill in the pull request template
 5. CI will run lint, typecheck, tests, STAC validation, and model validation
 6. Maintainers will review and provide feedback
 

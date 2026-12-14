@@ -12,6 +12,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - add ZenML integration for model promotion and STAC catalog synchronization
 - implement STAC catalog management and builders for datasets and models
 
+## v0.6.1 (2026-12-15)
+
+### Fix
+
+- **deps**: add pyyaml to the core dependencies so the fair CLI starts
+- **knative**: serve external entrypoints from their own module
+- **promotion**: require baseline metrics before publishing a local model
+- **examples**: run the locally built image in just example
+- **waste**: license the weights AGPL-3.0-only, as an Ultralytics YOLO fine-tune
+- **waste**: open the preview at zoom 22, the training resolution
+
 ## v0.6.0 (2026-12-14)
 
 ### Feat

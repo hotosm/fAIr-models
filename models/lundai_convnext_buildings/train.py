@@ -50,6 +50,11 @@ def device() -> torch.device:
     return torch.device("cpu")
 
 
+def bfloat16(dev: torch.device) -> bool:
+    """Whether to autocast to bfloat16: only on GPUs that run it natively; cuDNN on a T4 lacks some of its kernels."""
+    return dev.type == "cuda" and torch.cuda.is_bf16_supported(including_emulation=False)
+
+
 def samples(chips_dir: Path, names: Sequence[str], labels: data.Labels) -> Samples:
     """The 256 px windows of the chips `names` side by side, the last of a side padded, with their targets."""
     images, maps, valid = [], [], []
@@ -127,7 +132,7 @@ def validate(net: BuildingNet, val: Samples, dev: torch.device) -> float:
     total = 0.0
     for first in range(0, len(val.images), VAL_BATCH):
         x, maps, valid = to_device(val, slice(first, first + VAL_BATCH), dev)
-        with torch.autocast(dev.type, torch.bfloat16, enabled=dev.type == "cuda"):
+        with torch.autocast(dev.type, torch.bfloat16, enabled=bfloat16(dev)):
             logits = net(x)
         total += float(loss_fn(logits.float(), maps, valid)) * len(x)
     net.train()
@@ -171,7 +176,7 @@ def fit(
         losses = []
         for _ in range(steps):
             x, maps, valid = augment(*to_device(train, rng.integers(len(train.images), size=batch_size), dev), rng)
-            with torch.autocast(dev.type, torch.bfloat16, enabled=dev.type == "cuda"):
+            with torch.autocast(dev.type, torch.bfloat16, enabled=bfloat16(dev)):
                 logits = net(x)
             loss = loss_fn(logits.float(), maps, valid) + l2_to_base * distance_to_base(parameters, base)
             optimizer.zero_grad(set_to_none=True)

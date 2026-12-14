@@ -49,7 +49,7 @@ RUN --mount=type=cache,target=/python/.cache/uv \
     uv venv && uv pip install \
     "fair-py-ops[serve]==${FAIR_PY_OPS_VERSION}" \
     -r /tmp/requirements-inference.txt
-COPY models/chesapeake_rsc_v2/__init__.py models/chesapeake_rsc_v2/pipeline.py models/chesapeake_rsc_v2/imagery.py models/chesapeake_rsc_v2/inference.py models/chesapeake_rsc_v2/centerlines.py /app/models/chesapeake_rsc_v2/
+COPY models/chesapeake_rsc_v2/__init__.py models/chesapeake_rsc_v2/predict.py models/chesapeake_rsc_v2/imagery.py models/chesapeake_rsc_v2/inference.py models/chesapeake_rsc_v2/centerlines.py /app/models/chesapeake_rsc_v2/
 
 # Serving runtime.
 FROM gcr.io/distroless/python3-debian12:nonroot AS inference

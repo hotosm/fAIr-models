@@ -169,7 +169,7 @@ jobs:
 
           python3 scripts/smoke_test_inference_image.py \
             --image "${{ matrix.name }}:inference" \
-            --model-module "models.${{ matrix.name }}.pipeline" \
+            --model-module "models.${{ matrix.name }}.predict" \
             --model-uri "$BASELINE_URI" \
             --stac-item "${{ matrix.path }}/stac-item.json" \
             --predict-timeout 18000 \
@@ -184,7 +184,7 @@ jobs:
         run: |
           python3 scripts/smoke_test_inference_image.py \
             --image "${{ matrix.name }}:inference" \
-            --model-module "models.${{ matrix.name }}.pipeline" \
+            --model-module "models.${{ matrix.name }}.predict" \
             --model-uri "/workspace/ci-artifacts/${{ matrix.name }}.onnx" \
             --stac-item "${{ matrix.path }}/stac-item.json" \
             --image-uri "https://tiles.openaerialmap.org/62d85d11d8499800053796c1/0/62d85d11d8499800053796c2/{z}/{x}/{y}" \
@@ -213,7 +213,7 @@ jobs:
           mkdir -p ci-artifacts
           docker run --rm --cpus "$CPUS" --memory "$MEMORY" --user "$(id -u):$(id -g)" -e HOME=/tmp \
             -v "$PWD:/workspace" -w /workspace --entrypoint /app/.venv/bin/python "${{ matrix.name }}:inference" \
-            scripts/benchmark_inference.py time --model-module "models.${{ matrix.name }}.pipeline" \
+            scripts/benchmark_inference.py time --model-module "models.${{ matrix.name }}.predict" \
             --model-uri "$MODEL_URI" --stac-item "$ITEM" --sample "$SAMPLE" --output "$RESULT"
           echo "### ${{ matrix.name }} inference benchmark ($CPUS CPU, $MEMORY)" >> "$GITHUB_STEP_SUMMARY"
           uv run --no-project --python 3.13 \

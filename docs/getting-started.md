@@ -29,8 +29,12 @@ icon: lucide/rocket
 === ":lucide-package: Use as a library"
 
     ```bash title="Add to your project"
-    uv add fair-py-ops
+    uv add "fair-py-ops[pipeline]"
     ```
+
+    The `pipeline` extra brings ZenML and mlflow, which `FairClient`, the
+    pipelines and the `fair` commands that register, train or read the catalog
+    need. Model serving images install `fair-py-ops[serve]` without them.
 
 ## Running the Example Pipelines
 

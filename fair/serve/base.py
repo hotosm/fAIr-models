@@ -1,5 +1,6 @@
 """Model-agnostic ONNX serving app: `POST /predict` takes `model_uri`, `imagery` ({input name: tile URL}, or `image_uri`
-for an `image` input), `bbox`, `zoom` and `params`, and runs `predict` of the pipeline module named by MODEL_MODULE."""
+for an `image` input), `bbox`, `zoom` and `params`, and runs `predict` of the model's `predict.py` module, named
+by MODEL_MODULE."""
 
 import asyncio
 import functools
@@ -83,7 +84,7 @@ def _load_pipeline() -> Any:
         raise ServeConfigError(f"{MODEL_MODULE_ENV} environment variable is not set")
     module = importlib.import_module(module_name)
     if not hasattr(module, "predict"):
-        raise ServeConfigError(f"Pipeline module '{module_name}' does not export predict()")
+        raise ServeConfigError(f"Module '{module_name}' does not export predict()")
     return module
 
 

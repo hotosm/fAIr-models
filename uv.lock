@@ -951,13 +951,11 @@ dependencies = [
     { name = "aiohttp" },
     { name = "httpx" },
     { name = "mercantile" },
-    { name = "mlflow" },
     { name = "onnxruntime" },
     { name = "pystac", extra = ["validation"] },
     { name = "reverse-geocode" },
     { name = "typer" },
     { name = "universal-pathlib" },
-    { name = "zenml" },
 ]
 
 [package.optional-dependencies]
@@ -972,11 +970,16 @@ bundle = [
 ]
 k8s = [
     { name = "kubernetes" },
+    { name = "mlflow" },
     { name = "opentelemetry-proto" },
     { name = "pypgstac", extra = ["psycopg"] },
     { name = "pystac-client" },
     { name = "shapely" },
     { name = "zenml", extra = ["connectors-aws", "connectors-kubernetes", "s3fs", "server"] },
+]
+pipeline = [
+    { name = "mlflow" },
+    { name = "zenml" },
 ]
 serve = [
     { name = "geomltoolkits" },
@@ -988,6 +991,7 @@ serve = [
 ]
 test = [
     { name = "kubernetes" },
+    { name = "mlflow" },
     { name = "pytest" },
     { name = "pytest-cov" },
     { name = "zenml", extra = ["server"] },
@@ -1036,7 +1040,9 @@ requires-dist = [
     { name = "mercantile", specifier = ">=1.2.1" },
     { name = "mercantile", marker = "extra == 'bundle'", specifier = ">=1.2.1" },
     { name = "mercantile", marker = "extra == 'serve'", specifier = ">=1.2.1" },
-    { name = "mlflow", specifier = ">=2.1.1,<4" },
+    { name = "mlflow", marker = "extra == 'k8s'", specifier = ">=2.1.1,<4" },
+    { name = "mlflow", marker = "extra == 'pipeline'", specifier = ">=2.1.1,<4" },
+    { name = "mlflow", marker = "extra == 'test'", specifier = ">=2.1.1,<4" },
     { name = "onnxruntime", specifier = ">=1.24.4,<1.29" },
     { name = "opentelemetry-proto", marker = "extra == 'k8s'", specifier = ">=1.25.0" },
     { name = "pillow", marker = "extra == 'bundle'", specifier = ">=11" },
@@ -1056,11 +1062,13 @@ requires-dist = [
     { name = "typer", specifier = ">=0.23.1" },
     { name = "universal-pathlib", specifier = ">=0.3.10" },
     { name = "uvicorn", extras = ["standard"], marker = "extra == 'serve'", specifier = ">=0.34" },
-    { name = "zenml", specifier = "==0.94.2" },
+    { name = "zenml", marker = "extra == 'k8s'", specifier = "==0.94.2" },
+    { name = "zenml", marker = "extra == 'pipeline'", specifier = "==0.94.2" },
+    { name = "zenml", marker = "extra == 'test'", specifier = "==0.94.2" },
     { name = "zenml", extras = ["connectors-aws", "connectors-kubernetes", "s3fs", "server"], marker = "extra == 'k8s'", specifier = "==0.94.2" },
     { name = "zenml", extras = ["server"], marker = "extra == 'test'", specifier = "==0.94.2" },
 ]
-provides-extras = ["bundle", "k8s", "serve", "test"]
+provides-extras = ["bundle", "k8s", "pipeline", "serve", "test"]
 
 [package.metadata.requires-dev]
 ci = [

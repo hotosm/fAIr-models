@@ -613,13 +613,15 @@ def test_knative_helpers_and_service_upsert(monkeypatch) -> None:
         knative_module.public_predict_url("Model_Name", "fair.example.com")
         == "https://model-name.predict.fair.example.com/predict"
     )
-    assert knative_module._module_from_entrypoint("pkg.module:run") == "pkg.module"
+    assert knative_module._serving_module("models.x.pipeline:run") == "models.x.predict"
     with pytest.raises(ValueError):
-        knative_module._module_from_entrypoint("pkg.module")
+        knative_module._serving_module("pkg.module")
 
     manifest = knative_module.build_knative_manifest(_build_base_model_item())
     assert manifest["metadata"]["name"] == "dinov3s-buildings"
     assert manifest["spec"]["template"]["spec"]["containers"][0]["image"] == "https://example.com/model.onnx"
+    env = manifest["spec"]["template"]["spec"]["containers"][0]["env"]
+    assert {"name": "MODEL_MODULE", "value": "models.resnet.predict"} in env
 
     missing_inference = _build_item("missing-inference")
     missing_inference.add_asset(

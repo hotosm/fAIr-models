@@ -5,7 +5,7 @@ from typing import Any
 import numpy as np
 import pytest
 
-from models.dinov3_damage.pipeline import predict
+from models.dinov3_damage.predict import predict
 
 
 class _DestroyedSession:

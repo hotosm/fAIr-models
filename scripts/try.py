@@ -435,7 +435,7 @@ class Trial:
             "-p",
             f"{gateway}::8080",
             "-e",
-            f"MODEL_MODULE=models.{self.source.name}.pipeline",
+            f"MODEL_MODULE=models.{self.source.name}.predict",
             self.images["mlm:inference"],
             "fair.serve.base:create_app",
             "--factory",

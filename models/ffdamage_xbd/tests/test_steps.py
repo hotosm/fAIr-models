@@ -99,6 +99,8 @@ def test_evaluate_model(
         dataset_labels=str(toy_labels),
         hyperparameters=hp,
         split_info=info,
+        base_model_weights=tiny_weights,
+        num_classes=2,
     )
     assert set(metrics) >= {
         "building_recall",
@@ -222,6 +224,8 @@ def test_frames_pipeline(
         dataset_labels=str(labels),
         hyperparameters=hp,
         split_info=info,
+        base_model_weights=tiny_merged_weights,
+        num_classes=2,
     )
     assert 0.0 <= metrics["building_recall"] <= 1.0
     session = ort.InferenceSession(export_onnx.entrypoint(trained_model=model, hyperparameters=hp))
@@ -290,3 +294,76 @@ def test_training_labels(tmp_path: Path) -> None:
     assert max(p[0] for p in ring) - min(p[0] for p in ring) == pytest.approx(200.0)  # 10 m / 0.05 m per px
     with pytest.raises(ValueError, match="gsd_m"):
         _training_labels(src, {})
+
+
+def test_tune_cutoffs(
+    toy_chips: Path, toy_labels: Path, base_hyperparameters: dict[str, Any], tiny_weights: str
+) -> None:
+    """Recommended cutoffs are inference keys within their spec ranges; with fewer than MIN_DAMAGED_FOR_CUTOFF damaged
+    labels damage_threshold keeps its default (absent from the recommendation)."""
+    from models.ffdamage_xbd.pipeline import tune_cutoffs
+
+    hp = {**base_hyperparameters, **TINY_HP}
+    info = _split(toy_chips, toy_labels, hp)
+    model = _train(toy_chips, toy_labels, hp, tiny_weights, info)
+    params = tune_cutoffs.entrypoint(
+        trained_model=model,
+        dataset_chips={"image": str(toy_chips)},
+        dataset_labels=str(toy_labels),
+        hyperparameters=hp,
+        split_info=info,
+    )
+    assert set(params) <= {"confidence_threshold", "damage_threshold"}
+    assert "damage_threshold" not in params  # 24 toy buildings, 12 damaged at most
+    for value in params.values():
+        assert 0.0 <= value <= 1.0
+
+
+def test_calibrate_only(
+    toy_chips: Path, toy_labels: Path, base_hyperparameters: dict[str, Any], tiny_weights: str
+) -> None:
+    """epochs = 0 returns the base weights unchanged, with the requested GSD in the meta."""
+    import torch
+    from ffdamage.checkpoint import load_full
+
+    hp = {**base_hyperparameters, **TINY_HP, "epochs": 0, "gsd_m": 0.25}
+    info = _split(toy_chips, toy_labels, hp)
+    model = _train(toy_chips, toy_labels, hp, tiny_weights, info)
+    base, _ = load_full(tiny_weights)
+    for (n, p), (_, q) in zip(model.state_dict().items(), base.state_dict().items(), strict=True):
+        assert torch.equal(p.cpu(), q.cpu()), n
+    assert model.ffdamage_meta["gsd_m"] == 0.25
+
+
+def test_damage_cutoff() -> None:
+    """Highest cutoff reaching the recall target; out of reach -> flag every found building; too few -> None."""
+    from models.ffdamage_xbd.pipeline import MIN_DAMAGED_FOR_CUTOFF, damage_cutoff
+
+    n = 40
+    p_found = [0.9] * 20 + [0.6] * 10 + [0.2] * 6  # 36 of 40 damaged found
+    cutoff, info = damage_cutoff(p_found, n, 0.75)  # needs 30 -> the 30th highest is 0.6
+    assert cutoff == 0.6 and info["target_reached"] and info["damaged_recall"] == 0.75
+    cutoff, info = damage_cutoff(p_found, n, 0.95)  # needs 38 > 36 found -> flag all found
+    assert cutoff == 0.2 and not info["target_reached"] and info["damaged_recall"] == 0.9
+    assert info["recall_ceiling"] == 0.9
+    cutoff, info = damage_cutoff([0.123456] * 30, n, 0.5)
+    assert cutoff == 0.1234  # rounded down so the boundary building stays flagged
+    cutoff, info = damage_cutoff([0.9] * 5, MIN_DAMAGED_FOR_CUTOFF - 1, 0.8)
+    assert cutoff is None and info["kept_default"]
+    assert damage_cutoff([0.9] * 30, n, 0.0)[0] is None
+
+
+def test_predict_module_imports_no_zenml() -> None:
+    """Live serving imports predict.py alone (no ZenML / mlflow); it re-exports through pipeline.py."""
+    import ast
+
+    import models.ffdamage_xbd.pipeline as pipeline
+    import models.ffdamage_xbd.predict as serving
+
+    src = Path(serving.__file__).read_text()
+    names = {a.name for n in ast.walk(ast.parse(src)) if isinstance(n, ast.Import) for a in n.names}
+    names |= {n.module or "" for n in ast.walk(ast.parse(src)) if isinstance(n, ast.ImportFrom)}
+    assert not {
+        m for m in names if m.split(".")[0] in {"zenml", "mlflow"} or m.startswith(("fair.zenml", "fair.client"))
+    }
+    assert pipeline.predict is serving.predict

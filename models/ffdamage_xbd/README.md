@@ -20,7 +20,8 @@ installs the package from a pinned git tag.
 The model was trained on satellite imagery at about 0.5 m ground sampling distance. Chips are resampled internally to
 that resolution, so OpenAerialMap chips up to zoom 19 are accepted. Zoom 18 is recommended at mid latitudes, where one
 pixel is close to 0.5 m. The base model is not trained on drone imagery; for drone mosaics, fine-tune a local model
-with `gsd_m` set to the drone resolution (see Fine-tuning). Georeferenced RGB GeoTIFF chips are mosaicked before
+with `gsd_m` set to the drone resolution (see Fine-tuning). At drone resolution a large roof can give several points; set
+`saddle_threshold` to 0.5 to merge points that the confidence map joins without a dip between them. Georeferenced RGB GeoTIFF chips are mosaicked before
 prediction.
 
 ### Raw images (drone frames)
@@ -66,9 +67,31 @@ chips are resampled to during fine-tuning. The local model stores it in its ONNX
 resolution, so a model fine-tuned on drone mosaics with `gsd_m` around 0.1 keeps working at that resolution. Unless `images.json` gives a split, the split is a seeded random split of chips (or images)
 with at least one chip on each side, so validation figures are optimistic for a new area when neighbouring chips share
 buildings. `evaluate_model` reports building recall, damaged recall, precision, duplicates per building and inspections
-per damaged building found, all at the score cutoff that maximises F1 on the validation split. That cutoff is returned
-as `score_threshold` and is the suggested value for `confidence_threshold` after fine-tuning. When the validation
-labels contain no damaged building, damaged recall is reported as 0 and says nothing about the model.
+per damaged building found, all at the score cutoff that maximises F1 on the validation split (`score_threshold`), for
+the fine-tuned model and, as baseline metrics, for the base model on the same split. When the validation labels contain
+no damaged building, damaged recall is reported as 0 and says nothing about the model.
+
+`epochs` 0 skips training: the base model is exported unchanged (at the given `gsd_m`) and the labels are used only to
+evaluate it and to set the cutoffs below. This is the cheapest way to adapt the model to a new event.
+
+## Cutoffs
+
+Two cutoffs decide what a mapper sees: `confidence_threshold` (is there a building) and `damage_threshold` (is it
+damaged). The base model's defaults, .306 and .5, were chosen on xBD and are not tuned for any other event. After
+training (or with `epochs` 0), the `tune_cutoffs` step fits both on the user's labels and returns them as
+`recommended_inference_params`, which become the local model's default inference settings:
+
+- `confidence_threshold`: the cutoff that maximises building F1.
+- `damage_threshold`: the highest cutoff on `p_damaged` that still flags `damage_recall_target` (default .8) of the
+  labelled damaged buildings. If the detector finds fewer than that, every damaged building it finds is flagged and the
+  target is reported as missed. With fewer than 20 damaged labels, the default .5 is kept.
+
+The cutoffs are fitted on the validation split, or on all labels when `epochs` is 0. The step logs damaged recall,
+precision and inspections per damaged building found at the chosen cutoffs; read the inspection cost next to recall, since a low
+damage cutoff buys recall by flagging many intact buildings. The recall target holds on the labels used to fit it, not
+as a guarantee on the rest of the area: labels a mapper picked by hand (often the obvious damage) give an optimistic
+cutoff. For a cutoff that can be trusted on a new event, label a random sample of the area, ideally 100 or more
+predicted points, rather than hand-picked buildings.
 
 ## Limits
 

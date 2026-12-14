@@ -1,7 +1,8 @@
 """ffdamage-xbd: footprint-free, post-event building damage points (DINOv3 ConvNeXt-L + LoRA + CenterNet head), with
-the model logic in the pinned `ffdamage` package; heavy imports stay inside functions so the onnxruntime-only
-inference image can import `predict`."""
+the model logic in the pinned `ffdamage` package. Serving code lives in predict.py (no ZenML / mlflow); heavy imports
+stay inside functions."""
 
+import math
 import os
 import tempfile
 from pathlib import Path
@@ -13,107 +14,29 @@ from fair.stac.inputs import IMAGE_INPUT
 from fair.utils.data import resolve_directory, resolve_path
 from fair.zenml.instrumentation import log_evaluation_results, mlflow_training_context
 from fair.zenml.materializers import ONNXMaterializer
-from fair.zenml.metrics import log_loss_history
+from fair.zenml.metrics import log_baseline_metrics, log_loss_history
 
-MODEL_NAME = "ffdamage-xbd"
-CHIP_SUFFIXES = {".tif", ".tiff"}
-FRAME_SUFFIXES = {".jpg", ".jpeg", ".png", ".tif", ".tiff"}
-# Raw (non-georeferenced) images, e.g. drone frames: the image directory holds `images.json` =
-# {file name: {"gsd_m": native m/px, optional "split": "train" | "val", optional "corners": [[lon, lat] x 4] of pixel
-# corners (0,0), (W,0), (W,H), (0,H)}}; labels are polygons in native pixel coordinates with property "image".
-FRAMES_FILE = "images.json"
-CLASS_UNDAMAGED, CLASS_DAMAGED = 1, 2
-CLASS_LABELS = {CLASS_UNDAMAGED: "undamaged", CLASS_DAMAGED: "damaged"}
+from .predict import (
+    CLASS_DAMAGED,
+    CLASS_UNDAMAGED,
+    DEFAULT_GSD_M,
+    DEFAULT_INFERENCE_PARAMS,
+    FRAMES_FILE,
+    GSD_METADATA_KEY,
+    chip_paths,
+    resolve_inputs,
+)
+from .predict import postprocess as postprocess
+from .predict import predict as predict
+from .predict import preprocess as preprocess
+
 LABEL_PROPERTY = "label"  # class value fAIr writes on every training label (fair.stac.label_classes)
 DAMAGED_PROPERTY = "damaged"  # what ffdamage reads: true / false / null
 POINT_LABEL_M = 10.0  # side of the square a point label trains as
-DEFAULT_GSD_M = 0.5
-DEFAULT_MEAN = (0.485, 0.456, 0.406)
-DEFAULT_INFERENCE_PARAMS: dict[str, Any] = {
-    "confidence_threshold": 0.306,
-    "damage_threshold": 0.5,
-    "window": 1024,
-    "overlap": 128,
-}
-
-
-def _meta(params: dict[str, Any]) -> dict[str, Any]:
-    return {
-        "gsd_m": float(params.get("gsd_m", DEFAULT_GSD_M)),
-        "mean": list(DEFAULT_MEAN),
-        "stride": 8,
-        "source_run": MODEL_NAME,
-    }
-
-
-def predict(session: Any, input_images: dict[str, str], params: dict[str, Any]) -> dict[str, Any]:
-    """Module-level predict for `fair.serve.base`: ffdamage predict_geotiffs / predict_frames in the fAIr schema."""
-    from ffdamage.serve import predict_geotiffs
-
-    p = {**DEFAULT_INFERENCE_PARAMS, **(params or {})}
-    chips_dir, frames = _resolve_inputs(input_images[IMAGE_INPUT])
-    chips = _chip_paths(chips_dir, frames)
-    if not chips:
-        raise FileNotFoundError(f"no input images found at {input_images[IMAGE_INPUT]}")
-    if "gsd_m" not in p:
-        p["gsd_m"] = _session_gsd(session)
-    meta = {**_meta(p), "score_threshold": float(p["confidence_threshold"])}
-    run_params = {
-        "score_threshold": float(p["confidence_threshold"]),
-        "damage_threshold": float(p["damage_threshold"]),
-        "window": int(p["window"]),
-        "overlap": int(p["overlap"]),
-    }
-    if frames is not None:
-        from ffdamage.serve import predict_frames
-
-        if float(p.get("input_gsd_m") or 0) > 0:
-            run_params["input_gsd_m"] = float(p["input_gsd_m"])
-        collection = predict_frames(session, [str(c) for c in chips], meta, run_params, frames)
-    else:
-        collection = predict_geotiffs(session, [str(c) for c in chips], meta, run_params)
-    for feature in collection["features"]:
-        props = feature["properties"]
-        value = CLASS_DAMAGED if props["damaged"] else CLASS_UNDAMAGED
-        feature["properties"] = {
-            "class": value,
-            "confidence": props["score"],
-            "p_damaged": props["p_damaged"],
-            **{k: props[k] for k in ("image", "px", "py") if k in props},
-        }
-    return collection
-
-
-GSD_METADATA_KEY = "ffdamage_gsd_m"
-
-
-def _session_gsd(session: Any) -> float:
-    """Model GSD stored in the ONNX metadata by `export_onnx` (local models fine-tuned at another `gsd_m`)."""
-    try:
-        return float(session.get_modelmeta().custom_metadata_map.get(GSD_METADATA_KEY, DEFAULT_GSD_M))
-    except (AttributeError, TypeError, ValueError):
-        return DEFAULT_GSD_M
-
-
-def preprocess(image_path: Any, params: dict[str, Any] | None = None) -> Any:
-    """Chip -> float32 (1, 3, H, W) in [0, 1] at the model GSD; normalisation is inside the ONNX graph."""
-    import numpy as np
-    from ffdamage.geo import gsd_of, read_tile, resample_to_gsd
-
-    img, transform, crs = read_tile(image_path)
-    dst = float((params or {}).get("gsd_m", DEFAULT_GSD_M))
-    img, _ = resample_to_gsd(img, transform, gsd_of(transform, crs, img.shape[:2]), dst)
-    return (img.astype(np.float32) / 255.0).transpose(2, 0, 1)[None]
-
-
-def postprocess(raw_output: Any, params: dict[str, Any] | None = None) -> Any:
-    """ONNX outputs `(heat, offset, damage)` of one window -> points in window pixels (px, py, score, p_damaged)."""
-    import numpy as np
-    from ffdamage.decode import decode_points
-
-    p = {**DEFAULT_INFERENCE_PARAMS, **(params or {})}
-    heat, offset, damage = (np.asarray(a)[0] for a in raw_output[:3])
-    return decode_points(heat, offset, damage, score_threshold=float(p["confidence_threshold"]))
+DEFAULT_DAMAGE_RECALL_TARGET = 0.8
+# Below this many damaged buildings in the tuning labels, damage_threshold keeps its default: a recall target set on
+# fewer buildings moves with every single label.
+MIN_DAMAGED_FOR_CUTOFF = 20
 
 
 def _device() -> str:
@@ -198,26 +121,6 @@ def _training_labels(labels_path: Path, frames: dict[str, Any] | None) -> Path:
     return out
 
 
-def _resolve_inputs(href: str) -> tuple[Path, dict[str, Any] | None]:
-    """(local image directory, frames metadata or None). With `images.json` next to the images the inputs are raw
-    frames (any of FRAME_SUFFIXES); otherwise georeferenced GeoTIFF chips."""
-    import json
-
-    try:
-        meta_dir = resolve_directory(href, FRAMES_FILE)
-    except FileNotFoundError:
-        meta_dir = None
-    if meta_dir is not None and (meta_dir / FRAMES_FILE).is_file():
-        root = resolve_directory(href, "*")
-        return root, json.loads((root / FRAMES_FILE).read_text())
-    return resolve_directory(href, "*.tif*"), None
-
-
-def _chip_paths(chips_dir: Path, frames: dict[str, Any] | None = None) -> list[Path]:
-    suffixes = FRAME_SUFFIXES if frames is not None else CHIP_SUFFIXES
-    return sorted(p for p in chips_dir.iterdir() if p.suffix.lower() in suffixes)
-
-
 def _dataset(
     chips_dir: Path,
     frames: dict[str, Any] | None,
@@ -263,8 +166,8 @@ def split_dataset(
     whose `images.json` gives every image a "split" ("train" / "val") keep that split (e.g. a spatial hold-out)."""
     import random
 
-    chips_dir, frames = _resolve_inputs(dataset_chips[IMAGE_INPUT])
-    names = [p.name for p in _chip_paths(chips_dir, frames)]
+    chips_dir, frames = resolve_inputs(dataset_chips[IMAGE_INPUT])
+    names = [p.name for p in chip_paths(chips_dir, frames)]
     if len(names) < 2:
         raise ValueError(f"need at least 2 images to split, found {len(names)} at {dataset_chips[IMAGE_INPUT]}")
     seed = int(hyperparameters.get("split_seed", 42))
@@ -315,17 +218,23 @@ def train_model(
     dataset_id: str | None = None,
 ) -> Annotated[Any, "trained_model_artifact"]:
     """Fine-tune on the train split with `ffdamage.train.train`, starting from the full checkpoint. lora_rank > 0
-    adds fresh LoRA adapters to the frozen encoder (thesis recipe: 16, needs a GPU); 0 trains pyramid + heads."""
+    adds fresh LoRA adapters to the frozen encoder (thesis recipe: 16, needs a GPU); 0 trains pyramid + heads.
+    epochs = 0 returns the base model unchanged (calibrate only: `tune_cutoffs` then fits the cutoffs to the labels)."""
     import mlflow
     from ffdamage.checkpoint import load_full
     from ffdamage.lora import enable_lora
     from ffdamage.train import train
 
-    chips_dir, frames = _resolve_inputs(dataset_chips[IMAGE_INPUT])
+    chips_dir, frames = resolve_inputs(dataset_chips[IMAGE_INPUT])
     model, meta = load_full(str(_local_weights(base_model_weights)))
     # `gsd_m`: resolution the local model is fine-tuned (and later served) at, e.g. 0.10 for drone imagery
     gsd_m = float(hyperparameters.get("gsd_m", meta.get("gsd_m", DEFAULT_GSD_M)))
     meta = {**meta, "gsd_m": gsd_m}
+    if int(hyperparameters.get("epochs", 12)) == 0:
+        log_metadata(metadata={"fair/finetune": {"mode": "calibrate_only", "epochs_run": 0}})
+        model = model.cpu().eval()
+        model.ffdamage_meta = meta
+        return model
     lora_rank = int(hyperparameters.get("lora_rank", 0))
     if lora_rank > 0:
         enable_lora(model, lora_rank)
@@ -360,31 +269,28 @@ def train_model(
     return model
 
 
-@step
-def evaluate_model(
-    trained_model: Any,
-    dataset_chips: dict[str, str],
-    dataset_labels: str,
-    hyperparameters: dict[str, Any],
-    split_info: dict[str, Any],
-    class_names: list[str] | None = None,
-) -> Annotated[dict[str, Any], "metrics"]:
-    """Building-level metrics on the val split at the score cutoff that maximises val F1 (`score_threshold`)."""
-    from ffdamage.metrics import building_metrics, choose_score_threshold
+def _predict_split(
+    model: Any, dataset_chips: dict[str, str], dataset_labels: str, names: list[str], hyperparameters: dict[str, Any]
+) -> tuple[Any, Any, Any]:
+    """(predictions, ground-truth table, image table) of `model` on the chips `names`, at the model's GSD."""
     from ffdamage.train import predict_dataset
 
-    chips_dir, frames = _resolve_inputs(dataset_chips[IMAGE_INPUT])
-    val_ds = _dataset(
-        chips_dir, frames, dataset_labels, split_info["val_chip_names"], _gsd_of_model(trained_model), hyperparameters
-    )
-    images, gt = val_ds.gt_table()
+    chips_dir, frames = resolve_inputs(dataset_chips[IMAGE_INPUT])
+    ds = _dataset(chips_dir, frames, dataset_labels, names, _gsd_of_model(model), hyperparameters)
+    images, gt = ds.gt_table()
     device = _device()
-    pred = predict_dataset(trained_model.to(device).eval(), val_ds, device=device, batch_size=1)
-    trained_model.cpu()
+    pred = predict_dataset(model.to(device).eval(), ds, device=device, batch_size=1)
+    model.cpu()
+    return pred, gt, images
+
+
+def _building_metrics(pred: Any, gt: Any, images: Any, damage_threshold: float) -> dict[str, float]:
+    """fair:metrics_spec metrics at the detection cutoff that maximises F1 on these labels (`score_threshold`)."""
+    from ffdamage.metrics import building_metrics, choose_score_threshold
 
     cutoff = choose_score_threshold(pred, gt, images) if len(pred) else 0.0
-    m = building_metrics(pred, gt, images, cutoff, damage_threshold=float(hyperparameters.get("damage_threshold", 0.5)))
-    metrics = {
+    m = building_metrics(pred, gt, images, cutoff, damage_threshold=damage_threshold)
+    return {
         "building_recall": round(_finite(m["recall"]), 4),
         "damaged_recall": round(_finite(m["damaged_recall"]), 4),
         "precision": round(_finite(m["precision"]), 4),
@@ -392,9 +298,109 @@ def evaluate_model(
         "inspections_per_damaged": round(_finite(m["inspections_per_damaged"]), 4),
         "score_threshold": round(float(cutoff), 4),
     }
-    log_metadata(metadata={"fair/recommended_inference_params": {"confidence_threshold": metrics["score_threshold"]}})
+
+
+def damage_cutoff(p_found: Any, n_damaged: int, target: float) -> tuple[float | None, dict[str, Any]]:
+    """Highest p_damaged cutoff that flags at least `target` of the `n_damaged` labelled damaged buildings, given the
+    p_damaged of the damaged buildings the detector found (`p_found`). Damaged buildings the detector missed count
+    against recall and no cutoff recovers them: when `target` is out of reach the cutoff flags every found one.
+    None (keep the default) below MIN_DAMAGED_FOR_CUTOFF damaged buildings or when none was found."""
+    import numpy as np
+
+    ps = np.sort(np.asarray(p_found, dtype=float))[::-1]
+    info: dict[str, Any] = {"n_damaged": int(n_damaged), "n_damaged_found": len(ps), "target": float(target)}
+    info["recall_ceiling"] = round(len(ps) / n_damaged, 4) if n_damaged else 0.0
+    if n_damaged < MIN_DAMAGED_FOR_CUTOFF or len(ps) == 0 or target <= 0:
+        info["kept_default"] = True
+        return None, info
+    need = max(1, math.ceil(target * n_damaged - 1e-9))
+    cutoff = float(ps[min(need, len(ps)) - 1])
+    cutoff = math.floor(cutoff * 1e4) / 1e4  # rounded down, so every building at the boundary stays flagged
+    info.update(
+        kept_default=False,
+        target_reached=len(ps) >= need,
+        damaged_recall=round(float((ps >= cutoff).sum()) / n_damaged, 4),
+    )
+    return cutoff, info
+
+
+@step
+def evaluate_model(
+    trained_model: Any,
+    dataset_chips: dict[str, str],
+    dataset_labels: str,
+    hyperparameters: dict[str, Any],
+    split_info: dict[str, Any],
+    base_model_weights: str = "",
+    num_classes: int = 2,
+    class_names: list[str] | None = None,
+) -> Annotated[dict[str, Any], "metrics"]:
+    """Building-level metrics on the val split at the score cutoff that maximises val F1 (`score_threshold`) and the
+    default damage threshold, for the fine-tuned model and, as its baseline, the base model."""
+    from ffdamage.checkpoint import load_full
+
+    damage_threshold = float(hyperparameters.get("damage_threshold", DEFAULT_INFERENCE_PARAMS["damage_threshold"]))
+    names = split_info["val_chip_names"]
+    metrics = _building_metrics(
+        *_predict_split(trained_model, dataset_chips, dataset_labels, names, hyperparameters), damage_threshold
+    )
     log_evaluation_results(metrics)
+    if base_model_weights:
+        base, base_meta = load_full(str(_local_weights(base_model_weights)))
+        base.ffdamage_meta = base_meta
+        log_baseline_metrics(
+            _building_metrics(
+                *_predict_split(base, dataset_chips, dataset_labels, names, hyperparameters), damage_threshold
+            )
+        )
     return metrics
+
+
+@step
+def tune_cutoffs(
+    trained_model: Any,
+    dataset_chips: dict[str, str],
+    dataset_labels: str,
+    hyperparameters: dict[str, Any],
+    split_info: dict[str, Any],
+) -> Annotated[dict[str, Any], "recommended_inference_params"]:
+    """Cutoffs fitted to the user's labels, which promotion makes the local model's defaults:
+    `confidence_threshold` = the detection cutoff with the best F1, `damage_threshold` = the highest p_damaged cutoff
+    that flags `damage_recall_target` of the labelled damaged buildings (recall first; the inspection cost it implies
+    is logged next to it). Fitted on the val chips, or on all chips when epochs = 0 (calibrate only: no chip was
+    trained on). The labels are the areas the user chose, not a random sample, so the cutoffs are calibrated for those
+    areas and carry no guarantee elsewhere."""
+    import numpy as np
+    from ffdamage.metrics import building_metrics, choose_score_threshold, match_points
+
+    names = list(split_info["val_chip_names"])
+    if int(hyperparameters.get("epochs", 12)) == 0:
+        names = sorted({*split_info["train_chip_names"], *names})
+    pred, gt, images = _predict_split(trained_model, dataset_chips, dataset_labels, names, hyperparameters)
+    target = float(hyperparameters.get("damage_recall_target", DEFAULT_DAMAGE_RECALL_TARGET))
+    if len(pred) == 0:
+        log_metadata(metadata={"fair/tune_cutoffs": {"chips": len(names), "kept_default": True, "points": 0}})
+        return {}
+    conf = float(choose_score_threshold(pred, gt, images))
+    conf = math.floor(conf * 1e4) / 1e4
+    kept = pred[pred.score >= conf].reset_index(drop=True)
+    gt_pred = np.asarray(match_points(kept, gt, images).gt_pred)
+    damaged = gt["damaged"].to_numpy(dtype=float) == 1
+    found = damaged & (gt_pred >= 0)
+    dmg, info = damage_cutoff(kept["p_damaged"].to_numpy()[gt_pred[found]], int(damaged.sum()), target)
+    recommended: dict[str, Any] = {"confidence_threshold": conf}
+    if dmg is not None:
+        recommended["damage_threshold"] = dmg
+    used = recommended.get("damage_threshold", DEFAULT_INFERENCE_PARAMS["damage_threshold"])
+    m = building_metrics(pred, gt, images, conf, damage_threshold=used)
+    info.update(
+        chips=len(names),
+        recommended=recommended,
+        inspections_per_damaged=round(_finite(m["inspections_per_damaged"]), 4),
+        precision=round(_finite(m["precision"]), 4),
+    )
+    log_metadata(metadata={"fair/tune_cutoffs": info})
+    return recommended
 
 
 @step(output_materializers={"onnx_model": ONNXMaterializer})
@@ -453,6 +459,15 @@ def training_pipeline(
         num_classes=num_classes,
     )
     evaluate_model(
+        trained_model=trained_model,
+        dataset_chips=dataset_chips,
+        dataset_labels=dataset_labels,
+        hyperparameters=hyperparameters,
+        split_info=split_info,
+        base_model_weights=base_model_weights,
+        num_classes=num_classes,
+    )
+    tune_cutoffs(
         trained_model=trained_model,
         dataset_chips=dataset_chips,
         dataset_labels=dataset_labels,

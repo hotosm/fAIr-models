@@ -1,10 +1,12 @@
+ARG FAIR_PY_OPS_VERSION=0.3.41
+
 # Builder stage: training + batch dependencies (GPU torch; the wheels bundle the CUDA runtime, CPU fallback in CI).
 FROM ghcr.io/astral-sh/uv:0.11.8-python3.13-trixie-slim AS builder
 ENV UV_SYSTEM_PYTHON=1 UV_LINK_MODE=copy
-ARG FAIR_PY_OPS_VERSION=0.3.36
+ARG FAIR_PY_OPS_VERSION
 # Model code: the ffdamage package, pinned to a release tag.
 ARG FFDAMAGE_REPO=https://github.com/MikyLanfra/ffdamage.git
-ARG FFDAMAGE_REF=v0.1.0
+ARG FFDAMAGE_REF=v0.1.1
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential libgdal-dev git ca-certificates \
@@ -44,7 +46,7 @@ ENTRYPOINT ["/usr/local/bin/python"]
 
 # Test stage: pytest extras for CI.
 FROM runtime AS test
-ARG FAIR_PY_OPS_VERSION=0.3.36
+ARG FAIR_PY_OPS_VERSION
 COPY --from=ghcr.io/astral-sh/uv:0.11.8 /uv /usr/local/bin/uv
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv pip install --system "fair-py-ops[test]==${FAIR_PY_OPS_VERSION}"
@@ -52,9 +54,9 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 # Inference builder: distroless-ready CPU venv (ONNX serving, no torch).
 FROM ghcr.io/astral-sh/uv:0.11.8-trixie-slim AS inference-builder
 ENV UV_PYTHON_INSTALL_DIR=/python UV_PYTHON_PREFERENCE=only-managed
-ARG FAIR_PY_OPS_VERSION=0.3.36
+ARG FAIR_PY_OPS_VERSION
 ARG FFDAMAGE_REPO=https://github.com/MikyLanfra/ffdamage.git
-ARG FFDAMAGE_REF=v0.1.0
+ARG FFDAMAGE_REF=v0.1.1
 RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 RUN uv python install 3.13
@@ -64,7 +66,7 @@ RUN --mount=type=cache,target=/python/.cache/uv \
     "fair-py-ops[serve]==${FAIR_PY_OPS_VERSION}" \
     onnxruntime==1.28.0 \
     "ffdamage[serve] @ git+${FFDAMAGE_REPO}@${FFDAMAGE_REF}"
-COPY models/ffdamage_xbd/pipeline.py /app/models/ffdamage_xbd/pipeline.py
+COPY models/ffdamage_xbd/predict.py /app/models/ffdamage_xbd/predict.py
 
 # Inference stage: distroless live-serving runtime.
 FROM gcr.io/distroless/python3-debian12:nonroot AS inference

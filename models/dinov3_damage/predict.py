@@ -4,6 +4,7 @@ import json
 import tempfile
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 from fair.utils.data import resolve_directory
 
@@ -32,13 +33,18 @@ def predict(session: Any, input_images: dict[str, str], params: dict[str, Any]) 
 
     if POST_INPUT not in input_images:
         raise ValueError(f"imagery for input {POST_INPUT!r} is required")
+    buildings_uri = params.get("buildings_geojson_uri") or None
+    if buildings_uri is not None:
+        parsed = urlparse(buildings_uri)
+        if parsed.scheme != "https" or not parsed.netloc:
+            raise ValueError(f"buildings_geojson_uri must be an https:// URL, got {buildings_uri!r}")
     config = dda_config()
     config.osm_tag_families = OSM_FOOTPRINT_FAMILIES
     with tempfile.TemporaryDirectory() as work_dir:
         post_raster, pre_raster, buildings = area_inputs(
             resolve_directory(input_images[POST_INPUT], "*.tif*"),
             resolve_directory(input_images[PRE_INPUT], "*.tif*") if PRE_INPUT in input_images else None,
-            params.get("buildings_geojson_uri") or None,
+            buildings_uri,
             Path(work_dir),
             config,
         )

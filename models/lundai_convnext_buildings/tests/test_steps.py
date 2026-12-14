@@ -123,19 +123,35 @@ def test_trained_model_runs_after_unpickling_in_a_fresh_process(trained: Any, tm
     assert result.returncode == 0, result.stderr[-2000:]
 
 
-def test_evaluate_model(trained: Any, toy_chips: Path, toy_labels: Path, split_info: dict[str, Any]) -> None:
-    from models.lundai_convnext_buildings.pipeline import evaluate_model
+def test_evaluate_model(
+    trained: Any,
+    toy_chips: Path,
+    toy_labels: Path,
+    split_info: dict[str, Any],
+    pretrained_weights: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from models.lundai_convnext_buildings import pipeline
 
-    metrics = evaluate_model.entrypoint(
+    baseline: list[dict[str, float]] = []
+    downloaded: list[str] = []
+    download = pipeline._download_checkpoint
+    monkeypatch.setattr(pipeline, "log_baseline_metrics", baseline.append)
+    monkeypatch.setattr(pipeline, "_download_checkpoint", lambda url: downloaded.append(url) or download(url))
+    metrics = pipeline.evaluate_model.entrypoint(
         trained_model=trained,
         dataset_chips={"image": str(toy_chips)},
         dataset_labels=str(toy_labels),
         hyperparameters={},
         split_info=split_info,
+        base_model_weights=pretrained_weights,
         num_classes=2,
     )
     assert set(metrics) == METRICS
     assert all(0.0 <= v <= 1.0 for v in metrics.values())
+    assert downloaded == [pretrained_weights]
+    assert set(baseline[0]) == METRICS
+    assert all(0.0 <= v <= 1.0 for v in baseline[0].values())
 
 
 def test_export_onnx(trained: Any) -> None:

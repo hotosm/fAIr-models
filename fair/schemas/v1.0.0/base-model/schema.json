@@ -35,6 +35,7 @@
                     "mlm:input",
                     "mlm:output",
                     "mlm:hyperparameters",
+                    "fair:preview",
                     "keywords",
                     "version",
                     "license",
@@ -237,7 +238,7 @@
             },
             "zoom": {
               "type": "object",
-              "required": ["recommended"],
+              "required": ["recommended", "min", "max"],
               "properties": {
                 "recommended": {
                   "type": "integer",

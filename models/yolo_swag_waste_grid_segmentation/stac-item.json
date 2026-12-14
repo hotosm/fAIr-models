@@ -27,7 +27,7 @@
   "properties": {
     "datetime": "2024-01-01T00:00:00Z",
     "created": "2026-07-20T00:00:00Z",
-    "updated": "2026-07-20T00:00:00Z",
+    "updated": "2026-12-14T00:00:00Z",
     "title": "Solid Waste Detection",
     "description": "A grid-based semantic-segmentation model that classifies square UAV-imagery grid cells as background or waste. The classifier is pretrained on 60 globally distributed OpenAerialMap scenes.",
     "mlm:name": "yolo-swag-waste-grid-segmentation",
@@ -170,16 +170,9 @@
       "training.epochs": 20,
       "training.batch_size": 4,
       "training.learning_rate": 0.001,
-      "training.weight_decay": 0.0001,
-      "training.optimizer": "AdamW",
       "training.val_ratio": 0.1,
       "training.test_ratio": 0.1,
-      "training.split_seed": 42,
-      "training.scheduler": "cosine",
-      "training.freeze_layers": 10,
       "training.waste_overlap_threshold": 0.8,
-      "training.cell_size_m": 5.0,
-      "training.sample_fraction": 1.0,
       "inference.confidence_threshold": 0.7,
       "inference.cell_size_m": 5
     },
@@ -215,21 +208,6 @@
         "description": "Optimizer learning rate"
       },
       {
-        "key": "weight_decay",
-        "type": "float",
-        "default": 0.0001,
-        "min": 0.0,
-        "max": 1.0,
-        "description": "L2 regularization weight decay"
-      },
-      {
-        "key": "optimizer",
-        "type": "str",
-        "default": "AdamW",
-        "values": ["AdamW", "Adam", "SGD"],
-        "description": "Optimizer algorithm"
-      },
-      {
         "key": "val_ratio",
         "type": "float",
         "default": 0.1,
@@ -244,28 +222,6 @@
         "min": 0.05,
         "max": 0.5,
         "description": "Target fraction of source label-polygon groups held out for final evaluation"
-      },
-      {
-        "key": "split_seed",
-        "type": "int",
-        "default": 42,
-        "min": 0,
-        "max": 2147483647,
-        "description": "Random seed for reproducible train, validation, and test splitting"
-      },
-      {
-        "key": "scheduler",
-        "type": "str",
-        "default": "cosine",
-        "values": ["cosine", "none"],
-        "description": "Learning rate scheduler applied per epoch"
-      },
-      {
-        "key": "freeze_layers",
-        "type": "int",
-        "default": 10,
-        "min": 0,
-        "description": "Number of first YOLO layers to freeze during finetuning; use 0 to freeze none"
       },
       {
         "key": "confidence_threshold",
@@ -289,15 +245,7 @@
         "default": 5.0,
         "min": 3.0,
         "max": 10.0,
-        "description": "Edge length, in meters, for inference grid cells; training uses training.cell_size_m"
-      },
-      {
-        "key": "sample_fraction",
-        "type": "float",
-        "default": 1.0,
-        "min": 0.001,
-        "max": 1.0,
-        "description": "Fraction of chip files used during training (an evenly distributed deterministic subset; <1.0 enables fast smoke and CI runs)"
+        "description": "Edge length, in meters, of the inference grid cells; training defaults to 5 m cells"
       }
     ]
   },

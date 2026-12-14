@@ -74,10 +74,9 @@ digits, `_` or `-`: `image` for a single image, `post` and `pre` for a pair.
 A dataset holds each input's chips in the asset `chips-<input name>`, and the
 pipelines receive `dataset_chips` and `input_images` as `{input name: path}`.
 MLM's [Model Input Object](https://github.com/stac-extensions/mlm/blob/v1.5.1/README.md#model-input-object)
-doesn't define a field for an input a prediction may leave out, so fAIr adds
-`fair:optional`. An input with `"fair:optional": true` may be left out of a
-prediction: `input_images` then lacks it, and `predict` must work without it.
-The first input is always required.
+doesn't define a field for an optional input. A prediction may leave out an
+input marked `"fair:optional": true`: `input_images` then lacks it, and
+`predict` must work without it. The first input is always required.
 Each input's `description` labels its imagery tab in the fAIr picker, so keep
 it to a few words; the map swipe shows input names.
 
@@ -363,7 +362,7 @@ steps reconstruct the same split.
 #### split_dataset
 
 Single source of truth for how data is divided into train/val. Read
-`val_ratio` and `split_seed` from `hyperparameters`, run the model's splitting
+`val_ratio`, and `split_seed` where declared, from `hyperparameters`, run the model's splitting
 strategy, log metadata, and return a `split_info` dict for downstream
 steps. CI enforces its presence via AST parsing.
 
@@ -991,12 +990,12 @@ The split strategy depends on the task type:
 
 Contributors can define custom split strategies as long as they document the
 approach in `description` and implement the corresponding `split_dataset`
-step. The `val_ratio` and `split_seed` hyperparameters allow users to
+step. `val_ratio`, and `split_seed` where the model declares it, let users
 override the defaults at finetuning time.
 
 ### fair:preview
 
-The optional `fair:preview` object carries the standardized preview metadata the
+The `fair:preview` object carries the standardized preview metadata the
 try-now page uses to center the map, pick a zoom, and load the right imagery.
 Set it to the place and imagery where the model performs best;
 `fair dataset build --from-preview` builds the [sample dataset](#sample-dataset)
@@ -1005,7 +1004,7 @@ there.
 | Field            | Type    | Description                                             |
 | ---------------- | ------- | ------------------------------------------------------- |
 | `center`         | float[] | Map center as `[lon, lat]`                              |
-| `zoom`           | object  | `recommended`, and optional `min` and `max` zoom levels |
+| `zoom`           | object  | `recommended`, `min` and `max` zoom levels              |
 | `imagery`        | object  | Tile source: `url`, `type`, `name`, `attribution`       |
 | `pre_imagery`    | object  | Tile source for a `pre` input, same fields as `imagery` |
 | `bbox`           | float[] | Optional bounding box `[minx, miny, maxx, maxy]`        |
@@ -1122,15 +1121,16 @@ Example:
 }
 ```
 
-The STAC schema enforces four keys as **compulsory** in every
-`mlm:hyperparameters` block (base and local models):
+Validation requires these keys in a base model's `mlm:hyperparameters`:
 
-| Key                              | Purpose                            |
-| -------------------------------- | ---------------------------------- |
-| `training.epochs`                | Training epochs                    |
-| `training.batch_size`            | Training batch size                |
-| `training.learning_rate`         | Optimizer learning rate            |
-| `inference.confidence_threshold` | Minimum score to keep a prediction |
+| Key                              | Purpose                                                                  |
+| -------------------------------- | ------------------------------------------------------------------------ |
+| `training.epochs`                | Training epochs, for a trainable model                                   |
+| `training.batch_size`            | Training batch size, for a trainable model                               |
+| `training.learning_rate`         | Optimizer learning rate, for a trainable model                           |
+| `inference.confidence_threshold` | Minimum score to keep a prediction; its spec entry needs `min` and `max` |
+
+`fair:hyperparameters_spec` holds at most 10 entries.
 
 fAIr chips are 256 x 256; each model handles any internal resize to its native ONNX
 input size inside `preprocess`.
@@ -1164,14 +1164,13 @@ The platform uses this spec to render the finetuning form, validate user
 overrides at submission time, and populate the YAML config passed to
 `training_pipeline`.
 
-In addition to model-specific hyperparameters, the item **must** declare these
-split parameters (the others are recommended unless the training framework
-manages them internally, e.g. Ultralytics):
+Declare `val_ratio`. The other split parameters are recommended, unless the
+training framework manages them (for example Ultralytics):
 
 | Parameter       | Required    | Description                                               |
 | --------------- | ----------- | --------------------------------------------------------- |
 | `val_ratio`     | Yes         | Fraction of data held out for validation (default 0.2)    |
-| `split_seed`    | Yes         | Random seed for reproducible train/val split (default 42) |
+| `split_seed`    | Recommended | Random seed for reproducible train/val split (default 42) |
 | `scheduler`     | Recommended | LR scheduler: `"cosine"` or `"none"`                      |
 | `max_grad_norm` | Recommended | Maximum gradient norm for clipping                        |
 

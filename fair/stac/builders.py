@@ -565,8 +565,7 @@ def _compose_local_preview(
 ) -> dict[str, Any] | None:
     """Compose the local fair:preview from the base preview and the training AOI.
 
-    Returns None when neither a base fair:preview nor a base fair:recommended_zoom is
-    present to seed zoom, since center, zoom and imagery are all required by the schema.
+    Returns None when the result lacks a zoom or imagery, since the schema requires both.
     """
     base_preview = base_props.get("fair:preview")
     preview: dict[str, Any] = copy.deepcopy(base_preview) if isinstance(base_preview, dict) else {}
@@ -582,9 +581,6 @@ def _compose_local_preview(
         preview["imagery"] = {"url": source_imagery, "type": "tms"}
     if source_imagery is not None and pre_source_imagery is not None:
         preview["pre_imagery"] = {"url": pre_source_imagery, "type": "tms"}
-
-    if "zoom" not in preview and "fair:recommended_zoom" in base_props:
-        preview["zoom"] = {"recommended": base_props["fair:recommended_zoom"]}
 
     if thumbnail_href is not None:
         preview["thumbnail_href"] = thumbnail_href
@@ -691,7 +687,6 @@ def build_local_model_item(
         "fair:category",
         "mlm:total_parameters",
         "fair:flops",
-        "fair:recommended_zoom",
     ):
         if field in base_props:
             properties[field] = base_props[field]

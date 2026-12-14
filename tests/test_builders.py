@@ -462,9 +462,8 @@ class TestBuildLocalModelItem:
             license_link.to_dict(transform_href=False)
         ]
 
-    def test_local_model_carries_the_base_model_parameters_flops_and_zoom_and_its_dataset_gsd(self):
+    def test_local_model_carries_the_base_model_parameters_and_flops_and_its_dataset_gsd(self):
         base = _base_model()
-        base.properties["fair:recommended_zoom"] = 18
         base.properties["mlm:total_parameters"] = 32174509
         base.properties["fair:flops"] = 233656732964
         base.properties["gsd"] = 0.3
@@ -486,7 +485,6 @@ class TestBuildLocalModelItem:
         )
         assert local.properties["mlm:total_parameters"] == 32174509
         assert local.properties["fair:flops"] == 233656732964
-        assert local.properties["fair:recommended_zoom"] == 18
         assert local.properties["gsd"] == 0.15
 
     @pytest.mark.parametrize("splits_href", [None, "https://example.com/splits.geojson"])
@@ -514,29 +512,6 @@ class TestBuildLocalModelItem:
             with pytest.raises(jsonschema.ValidationError, match="'splits' is a required property"):
                 jsonschema.validate(local.to_dict(), schema)
         else:
-            jsonschema.validate(local.to_dict(), schema)
-
-    def test_the_local_model_schema_requires_an_integer_recommended_zoom(self):
-        base = _base_model()
-        base.properties["fair:recommended_zoom"] = "18"
-        local = build_local_model_item(
-            base_model_item=base,
-            item_id="local-v1",
-            checkpoint_href="https://example.com/finetuned.pt",
-            onnx_href="https://example.com/finetuned.onnx",
-            mlm_hyperparameters={"training.epochs": 1, "inference.confidence_threshold": 0.5},
-            keywords=["building"],
-            base_model_href="../base-models/example-unet/example-unet.json",
-            dataset_href="../datasets/ds-1/ds-1.json",
-            version="1",
-            title="Local UNet v1",
-            description="Finetuned model.",
-            user_id="osm-42",
-            providers=_PROVIDERS,
-            splits_href="https://example.com/splits.geojson",
-        )
-        schema = json.loads(files("fair.schemas").joinpath("v1.1.0/local-model/schema.json").read_text())
-        with pytest.raises(jsonschema.ValidationError, match="'18' is not of type 'integer'"):
             jsonschema.validate(local.to_dict(), schema)
 
     def test_prediction_variables_inherited_with_local_extent(self):
@@ -592,7 +567,6 @@ class TestBuildLocalModelItem:
 
     def test_fair_preview_composed_from_base_and_training_aoi(self):
         base = _base_model()
-        base.properties["fair:recommended_zoom"] = 22
         base.properties["fair:preview"] = {
             "center": [-13.2, 8.4],
             "zoom": {"recommended": 19, "min": 14, "max": 22},
@@ -621,7 +595,6 @@ class TestBuildLocalModelItem:
             source_imagery=tms,
         )
         preview = local.properties["fair:preview"]
-        assert local.properties["fair:recommended_zoom"] == 22
         assert preview["center"] == pytest.approx([85.52, 27.64])
         assert preview["bbox"] == pytest.approx([85.51, 27.63, 85.53, 27.65])
         assert preview["zoom"] == {"recommended": 19, "min": 14, "max": 22}

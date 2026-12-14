@@ -41,7 +41,6 @@
     "mlm:pretrained_source": "https://raw.githubusercontent.com/GIScience/solid-waste-detection-for-fAIr/9f62fd1e4de6905a38620c195a6e62bcef280956/data/checkpoint/checkpoint_v1_extra_large.pt",
     "mlm:accelerator": "amd64",
     "mlm:accelerator_count": 1,
-    "fair:recommended_zoom": 22,
     "gsd": 0.037,
     "fair:min_zoom": 20,
     "fair:max_zoom": 22,

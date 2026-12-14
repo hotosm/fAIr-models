@@ -45,7 +45,6 @@
     "fair:cpu_limit": "2",
     "fair:memory_request": "2Gi",
     "fair:memory_limit": "4Gi",
-    "fair:recommended_zoom": 19,
     "gsd": 0.3,
     "fair:preview": {
       "center": [85.5203, 27.6349],

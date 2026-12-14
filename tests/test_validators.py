@@ -208,13 +208,6 @@ def test_fair_optional_on_the_first_input_is_rejected():
     assert "the first mlm:input can't be fair:optional" in validate_item(model)
 
 
-@pytest.mark.parametrize("zoom", ["18", 18.5, 25])
-def test_recommended_zoom_must_be_a_zoom_level(zoom: object):
-    model = pystac.Item.from_file(str(_BASE_MODEL_ITEM))
-    model.properties["fair:recommended_zoom"] = zoom
-    assert any("fair:recommended_zoom" in error for error in validate_item(model))
-
-
 def test_input_names_must_be_unique():
     model = _model()
     model.properties["mlm:input"] = [{"name": "post"}, {"name": "post"}]

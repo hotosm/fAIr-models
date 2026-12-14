@@ -67,7 +67,7 @@ RUN --mount=type=cache,target=/python/.cache/uv \
     shapely==2.1.2 \
     numpy==2.5.2 \
     Pillow==12.3.0
-COPY models/yolo_swag_waste_grid_segmentation/pipeline.py /app/models/yolo_swag_waste_grid_segmentation/pipeline.py
+COPY models/yolo_swag_waste_grid_segmentation/predict.py models/yolo_swag_waste_grid_segmentation/grid.py /app/models/yolo_swag_waste_grid_segmentation/
 
 # Inference stage: distroless live-serving runtime.
 FROM gcr.io/distroless/python3-debian12:nonroot AS inference

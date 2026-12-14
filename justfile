@@ -44,7 +44,7 @@ serve model:
     href=$({{ stac }} "models/{{ model }}/stac-item.json" mlm:inference)
     docker build -f "models/{{ model }}/Dockerfile" --target inference -t "$href" .
     docker run --rm -it --network host \
-        -e MODEL_MODULE=models.{{ model }}.pipeline \
+        -e MODEL_MODULE=models.{{ model }}.predict \
         "$href" \
         fair.serve.base:create_app --factory --host 0.0.0.0 --port 8090
 
@@ -87,7 +87,7 @@ validate:
 
 [doc('Serve documentation locally')]
 docs:
-    uv sync --group docs && uv run zensical serve
+    uv sync --inexact --group docs && uv run zensical serve
 
 [doc('Run pre-commit hooks and commitizen')]
 commit:

@@ -13,7 +13,7 @@ import shapely
 from rasterio.warp import transform_bounds
 
 from models.lundai_convnext_buildings import data
-from models.lundai_convnext_buildings.pipeline import postprocess, predict, preprocess
+from models.lundai_convnext_buildings.predict import postprocess, predict, preprocess
 
 
 def stub_maps(window: np.ndarray) -> np.ndarray:

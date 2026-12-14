@@ -58,7 +58,7 @@ RUN --mount=type=cache,target=/python/.cache/uv \
     geomltoolkits==2.1.2 \
     omegaconf==2.3.0 \
     && uv pip install --no-deps "dda @ git+https://github.com/hotosm/dda@${DDA_REF}"
-COPY models/dinov3_damage/pipeline.py /app/models/dinov3_damage/pipeline.py
+COPY models/dinov3_damage/predict.py /app/models/dinov3_damage/predict.py
 
 # Inference stage: distroless live-serving runtime.
 FROM gcr.io/distroless/python3-debian12:nonroot AS inference

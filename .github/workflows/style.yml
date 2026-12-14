@@ -47,7 +47,7 @@ jobs:
           python-version: "3.13"
           enable-cache: true
       - name: Install dependencies
-        run: uv sync --group dev --extra bundle
+        run: uv sync --group dev --extra bundle --extra pipeline
       - name: Run ruff checks
         run: |
           uv run ruff check --output-format=github --no-fix .
@@ -65,7 +65,7 @@ jobs:
           python-version: "3.13"
           enable-cache: true
       - name: Install dependencies
-        run: uv sync --group ci
+        run: uv sync --group ci --extra pipeline
       - name: Run ty checks
         run: uv run ty check  --ignore unresolved-import --output-format github # TODO : figure out way for this ignore unresolved imports in models repo
   tests:
@@ -83,7 +83,7 @@ jobs:
           python-version: "3.13"
           enable-cache: true
       - name: Install dependencies
-        run: uv sync --group dev --extra bundle
+        run: uv sync --group dev --extra bundle --extra pipeline
       - name: Install tippecanoe
         run: sudo apt-get update && sudo apt-get install -y tippecanoe
       - name: Run pytest with coverage

@@ -206,6 +206,7 @@ underscores for spaces, must be a valid Python package name):
 ```text title="Model directory structure"
 models/your_model/
   pipeline.py          # ZenML pipeline with training + inference
+  predict.py           # predict, preprocess and postprocess, without ZenML
   Dockerfile           # Self-contained runtime environment
   stac-item.json       # STAC MLM item (model metadata)
   README.md            # Model overview, limitations, citation
@@ -254,9 +255,9 @@ CI checks less for these models: `pipeline.py` needs `inference_pipeline`, and
 the `test`, `runtime` and `inference` targets and smoke-tests the `inference`
 image, and the single-model training workflow is skipped.
 
-The following are wired by convention or referenced from the STAC item. They are
-not AST-checked by CI, so their names must match what the STAC item and serving
-runtime reference:
+The following are wired by convention or referenced from the STAC item, so their
+names must match what the STAC item and serving runtime reference. CI checks that
+`predict.py` exposes `predict`; it doesn't check `preprocess` or `postprocess`:
 
 | Export        | Kind     | Wired to                                         |
 | ------------- | -------- | ------------------------------------------------ |
@@ -264,9 +265,19 @@ runtime reference:
 | `postprocess` | function | `mlm:output[].post_processing_function`          |
 | `predict`     | function | Live HTTP serving and batch `run_inference` step |
 
+These three live in `predict.py`, and `pipeline.py` imports them from it. Live
+serving imports `predict.py` alone, from an image with `fair-py-ops[serve]`,
+which leaves out ZenML and mlflow. So `predict.py`, and every module of the model
+it imports, must not import `zenml`, `mlflow`, `fair.zenml` or `fair.client`.
+`scripts/validate_model.py` checks this. Helpers that training and prediction
+share go in their own module, such as `grid.py` in
+`yolo_swag_waste_grid_segmentation`.
+
 ```python title="pipeline.py contract"
 from typing import Annotated, Any
 from zenml import pipeline, step
+
+from .predict import postprocess, predict, preprocess
 
 @pipeline
 def training_pipeline(
@@ -290,6 +301,11 @@ def split_dataset(
     dataset_labels: str,
     hyperparameters: dict[str, Any],
 ) -> Annotated[dict[str, Any], "split_info"]: ...
+
+```
+
+```python title="predict.py contract"
+from typing import Any
 
 def preprocess(image_path: Any) -> Any: ...
 def postprocess(raw_output: Any) -> Any: ...
@@ -729,7 +745,7 @@ The `inference` stage uses a two-step distroless build (the `inference-builder`
 venv copied into `gcr.io/distroless/python3-debian12:nonroot`) so live serving cold
 starts and image sizes stay small. It installs only `fair-py-ops[serve]` plus
 the model's inference-specific libs (rasterio, pyproj, numpy, Pillow, etc.)
-and copies `pipeline.py` into `/app/models/{name}/pipeline.py`. It sets
+and copies `predict.py` and the modules it imports into `/app/models/{name}/`. It sets
 `ENTRYPOINT ["/app/.venv/bin/python", "-m", "uvicorn"]` with
 `CMD ["fair.serve.base:create_app", "--factory", "--host", "0.0.0.0", "--port", "8080"]`.
 
@@ -1396,7 +1412,7 @@ Before opening a PR, make sure:
 
 === "Files"
 
-    - [ ] `models/your_model/` includes `pipeline.py`, `Dockerfile`, `stac-item.json`, and `README.md`
+    - [ ] `models/your_model/` includes `pipeline.py`, `predict.py`, `Dockerfile`, `stac-item.json`, and `README.md`
     - [ ] `README.md` explains the model clearly enough for another developer to use it
     - [ ] `README.md` contains prose only
     - [ ] A trainable model ships `sample/`, built with `fair dataset build --from-preview`
@@ -1412,7 +1428,7 @@ Before opening a PR, make sure:
 
     - [ ] `pipeline.py` exports `training_pipeline` and `inference_pipeline` as `@pipeline`
     - [ ] `pipeline.py` exports `split_dataset` as `@step`
-    - [ ] `pipeline.py` exports `preprocess`, `postprocess`, and `predict`
+    - [ ] `predict.py` exports `preprocess`, `postprocess`, and `predict`, and imports nothing from ZenML or mlflow
     - [ ] `train_model` reads the **train** split only; `evaluate_model` reads the **val** split only
 
 === "Docker"
@@ -1462,7 +1478,7 @@ All checks must pass before the PR is reviewed.
 
 ## Local Development
 
-Once the model directory is in place (`models/<your_model>/{Dockerfile,pipeline.py,stac-item.json,README.md}`), run the full contributor loop from the repo root:
+Once the model directory is in place (`models/<your_model>/{Dockerfile,pipeline.py,predict.py,stac-item.json,README.md}`), run the full contributor loop from the repo root:
 
 | Command                        | Purpose                                                                                              |
 | ------------------------------ | ---------------------------------------------------------------------------------------------------- |

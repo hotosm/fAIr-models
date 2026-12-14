@@ -91,7 +91,7 @@ def main() -> int:
             "--network",
             "host",
             "-e",
-            f"MODEL_MODULE=models.{model}.pipeline",
+            f"MODEL_MODULE=models.{model}.predict",
             image,
             "fair.serve.base:create_app",
             "--factory",

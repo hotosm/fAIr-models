@@ -13,9 +13,9 @@ from fair.zenml.materializers import CheckpointBytesMaterializer, ONNXMaterializ
 from fair.zenml.metrics import log_baseline_metrics
 
 from .imagery import chip_paths
-from .inference import postprocess as postprocess
-from .inference import predict as predict
-from .inference import preprocess as preprocess
+from .predict import postprocess as postprocess
+from .predict import predict as predict
+from .predict import preprocess as preprocess
 
 
 @step

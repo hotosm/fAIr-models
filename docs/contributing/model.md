@@ -555,10 +555,10 @@ def export_onnx(
 A step may return `Annotated[dict[str, Any], "recommended_inference_params"]`:
 inference parameters fitted to the user's data, keyed without the `inference.`
 prefix. Promotion writes each value into the local model's `mlm:hyperparameters`
-as `inference.<key>`, so it becomes that model's default. Every key must be an
-`inference.` key of the base model's `mlm:hyperparameters`, with a value its
-`fair:hyperparameters_spec` entry allows; promotion fails otherwise. Without this artifact, the local model keeps the base model's
-inference defaults.
+as `inference.<key>`, so it becomes that model's default. Promotion fails when
+`inference.<key>` isn't in the base model's `mlm:hyperparameters`, or when the
+value breaks the key's `fair:hyperparameters_spec` entry. Without this artifact,
+the local model keeps the base model's inference defaults.
 
 ??? info "Auto-injected training parameters"
 
@@ -764,8 +764,8 @@ and copies `predict.py` and the modules it imports into `/app/models/{name}/`. I
 Requirements:
 
 1. Use `uv pip install` in the builder (not bare `pip`)
-2. Install `/tmp/fair-src[k8s]` from the copied project source
-3. The `test` stage must install `/tmp/fair-src[test]` via `uv pip install --system`
+2. Set `ARG FAIR_PY_OPS_VERSION=<version>` above the first `FROM`. Each stage that installs fair-py-ops repeats the bare `ARG FAIR_PY_OPS_VERSION` and installs `fair-py-ops[<extras>]==${FAIR_PY_OPS_VERSION}`, so a release bump changes one line
+3. The `builder` installs `fair-py-ops[k8s,serve]`, the `test` stage `fair-py-ops[test]` via `uv pip install --system`, and the `inference-builder` `fair-py-ops[serve]`
 4. Set `ENTRYPOINT ["/usr/local/bin/python"]`
 5. Never install test dependencies in the `runtime` stage
 
@@ -1449,6 +1449,7 @@ Before opening a PR, make sure:
 === "Docker"
 
     - [ ] `Dockerfile` has five stages: `builder`, `runtime`, `test`, `inference-builder`, and `inference` (distroless)
+    - [ ] `ARG FAIR_PY_OPS_VERSION=<version>` sits above the first `FROM`, and each stage that installs fair-py-ops repeats the bare `ARG FAIR_PY_OPS_VERSION`
     - [ ] `runtime` stage doesn't contain test dependencies
     - [ ] `inference` stage installs only `fair-py-ops[serve]` and model-specific serving libs
     - [ ] `ENTRYPOINT` is `["/usr/local/bin/python"]` for runtime/test
@@ -1487,7 +1488,7 @@ flowchart TB
 1. [style.yml](https://github.com/hotosm/fAIr-models/blob/develop/.github/workflows/style.yml) runs the style checks and core tests: `ruff check`, `ruff format --diff`, `ty check`, and `pytest` with coverage reporting on the `fair/` package.
 2. [validate-stac.yml](https://github.com/hotosm/fAIr-models/blob/develop/.github/workflows/validate-stac.yml) validates STAC items and models. It runs `just validate`, which calls `scripts/validate_stac_items.py` (pystac and fAIr schema: `fair:metrics_spec`, `fair:split_spec`, MLM fields, assets, keywords including a geometry type, a supported license, and the sample dataset of a trainable model) and `scripts/validate_model.py` (AST checks for `training_pipeline`/`inference_pipeline` `@pipeline`, `split_dataset` `@step`, and the four required `tests/test_steps.py` functions).
 3. [build-model-images.yml](https://github.com/hotosm/fAIr-models/blob/develop/.github/workflows/build-model-images.yml) builds and tests in Docker. It builds `--target test`, runs `pytest models/<name>/tests/`, then runs `pytest models/test_integration.py -m slow`, builds `--target runtime`, pushes the runtime image as `dev` (`:latest` and `:v<version>` on the default branch; pull requests from forks don't push), builds `--target inference`, smoke-tests it against the Banepa OAM bbox with baseline and finetuned ONNX, and pushes the inference image as `dev-inference`. For a trainable model, before that push, it times the base model's `predict` on the 25 chips nearest the centre of `sample/`, in a container capped at `fair:cpu_limit` and `fair:memory_limit` (default 2 CPU, 3Gi). The job summary lists the median of 3 runs, forward passes, parameters and FLOPs per pass. A median over 120 s is flagged in the summary. The job fails on a failed run, a `sample/` with fewer than 25 chips, a model whose FLOPs onnx-opcounter can't count, or an item whose `mlm:total_parameters` or `fair:flops` is missing or differs from the measured value.
-4. [test-model.yml](https://github.com/hotosm/fAIr-models/blob/develop/.github/workflows/test-model.yml) runs the kind-cluster end-to-end test for a trainable model. It spins up a kind cluster with the full helmfile stack (ZenML, MLflow, STAC, MinIO) and runs `just example <model>` and `scripts/test_serve.py` against the model. It is the per-PR counterpart of [`k8s-integration.yml`](https://github.com/hotosm/fAIr-models/blob/develop/.github/workflows/k8s-integration.yml), which runs only when started manually.
+4. [test-model.yml](https://github.com/hotosm/fAIr-models/blob/develop/.github/workflows/test-model.yml) runs the kind-cluster end-to-end test for a trainable model when the PR changes one model directory. When a PR changes several, the `resolve` job fails, and a maintainer starts the workflow by hand with the model name and the PR number. It starts a kind cluster with the full helmfile stack (ZenML, MLflow, STAC, MinIO) and runs `just example <model>` and `scripts/test_serve.py` against the model. It is the per-PR counterpart of [`k8s-integration.yml`](https://github.com/hotosm/fAIr-models/blob/develop/.github/workflows/k8s-integration.yml), which runs only when started manually.
 
 All checks must pass before the PR is reviewed.
 

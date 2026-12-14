@@ -74,7 +74,8 @@ docker run --rm --entrypoint "" -e FAIR_FORCE_CPU=1 -v "$PWD:/workspace" -w /wor
 
 ## Pull requests
 
-Branch from `develop` and target `develop`, one concern per pull request. Commit messages follow
+Branch from `develop` and target `develop`, one concern per pull request. A model pull request
+changes one model directory, so CI can pick the model for its end-to-end test. Commit messages follow
 Conventional Commits; the `commit-msg` hook runs commitizen. Fill in the pull request template.
 Update the docs in the same pull request when behaviour changes. Contributions are licensed under
 AGPL-3.0.

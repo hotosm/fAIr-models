@@ -176,7 +176,7 @@ def test_train_model_ships_the_fine_tuned_checkpoint_only_when_val_f1_improves(
     assert calls[0]["monitor"] == "destroyed_f1"
 
 
-def test_preprocess_normalises_the_chip_as_served(toy_chips: Path, tmp_path: Path) -> None:
+def test_preprocess_normalises_each_band_with_the_dinov3_mean_and_std(toy_chips: Path, tmp_path: Path) -> None:
     import numpy as np
     import rasterio
     from dda.config import DINOV3_MEAN, DINOV3_STD
@@ -198,7 +198,7 @@ def test_preprocess_normalises_the_chip_as_served(toy_chips: Path, tmp_path: Pat
         np.testing.assert_allclose(tensor[0, channel], (value / 255 - mean) / std, atol=1e-5)
 
 
-def test_training_windows_carry_the_chip_pixels_as_served(
+def test_training_windows_hold_the_chip_pixels_unchanged_at_its_tile_offset(
     toy_chips: Path, toy_labels: Path, toy_pre_chips: Path, split_info: dict[str, Any]
 ) -> None:
     import numpy as np

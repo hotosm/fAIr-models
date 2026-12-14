@@ -66,3 +66,22 @@ def test_predict_grades_from_post_event_imagery_alone_with_post_as_pre(
 def test_predict_requires_post_event_imagery(predict_images: dict[str, str], predict_params: dict[str, Any]) -> None:
     with pytest.raises(ValueError, match="'post'"):
         predict(_DestroyedSession(), {"pre": predict_images["pre"]}, predict_params)
+
+
+@pytest.mark.parametrize(
+    "uri",
+    [
+        "file://{labels}",
+        "s3://bucket/footprints.geojson",
+        "http://example.com/footprints.geojson",
+        "{labels}",
+        "https:///footprints.geojson",
+    ],
+)
+def test_predict_rejects_footprints_not_named_by_an_https_url(
+    generate_toy_dataset: dict[str, Any], predict_images: dict[str, str], predict_params: dict[str, Any], uri: str
+) -> None:
+    footprints = uri.format(labels=generate_toy_dataset["labels"] / "labels.geojson")
+
+    with pytest.raises(ValueError, match="buildings_geojson_uri must be an https:// URL"):
+        predict(_DestroyedSession(), predict_images, {**predict_params, "buildings_geojson_uri": footprints})

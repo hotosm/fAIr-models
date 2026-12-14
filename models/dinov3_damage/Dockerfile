@@ -54,7 +54,7 @@ WORKDIR /app
 ARG DDA_REF=e6425423e62731b8f97cd9303c9e89ed6c55d7b6
 ARG FAIR_PY_OPS_VERSION
 RUN --mount=type=cache,target=/python/.cache/uv \
-    uv venv && uv pip install \
+    uv venv && uv pip install --no-sources \
     "fair-py-ops[serve]==${FAIR_PY_OPS_VERSION}" \
     onnxruntime==1.28.0 \
     geomltoolkits==2.1.2 \

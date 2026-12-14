@@ -586,19 +586,19 @@
         "key": "buildings_geojson_uri",
         "type": "str",
         "default": "",
-        "description": "GeoJSON URL of the footprints to grade; empty uses OpenStreetMap building=* and destroyed:building=* footprints in the area"
+        "description": "https:// URL of a GeoJSON of the footprints to grade; empty uses OpenStreetMap building=* and destroyed:building=* footprints in the area"
       }
     ]
   },
   "assets": {
     "splits": {
-      "href": "https://huggingface.co/hotosm/earthquake-damage-assessment-model/resolve/main/xbd_splits.geojson",
+      "href": "https://huggingface.co/hotosm/earthquake-damage-assessment-model/resolve/4a9583758140fda991c420c899f5ca1e887f18a8/xbd_splits.geojson",
       "type": "application/geo+json",
       "title": "xBD train, validation and test areas, one feature per split and event",
       "roles": ["metadata"]
     },
     "checkpoint": {
-      "href": "https://huggingface.co/hotosm/earthquake-damage-assessment-model/resolve/main/model_vits16.ckpt",
+      "href": "https://huggingface.co/hotosm/earthquake-damage-assessment-model/resolve/4a9583758140fda991c420c899f5ca1e887f18a8/model_vits16.ckpt",
       "title": "Pretrained Lightning checkpoint (decoder and heads trained on xBD)",
       "type": "application/octet-stream; framework=pytorch",
       "roles": ["mlm:model", "mlm:weights"],
@@ -616,7 +616,7 @@
       ]
     },
     "model": {
-      "href": "https://huggingface.co/hotosm/earthquake-damage-assessment-model/resolve/main/model_vits16.onnx",
+      "href": "https://huggingface.co/hotosm/earthquake-damage-assessment-model/resolve/4a9583758140fda991c420c899f5ca1e887f18a8/model_vits16.onnx",
       "title": "Portable ONNX inference model",
       "type": "application/octet-stream; framework=onnx",
       "roles": ["mlm:model", "mlm:compiled"],

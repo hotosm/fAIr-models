@@ -225,6 +225,7 @@
       "training.learning_rate": 0.0002,
       "training.val_ratio": 0.2,
       "training.block_size": 4,
+      "training.tune_postprocess_trials": 15,
       "inference.confidence_threshold": 0.68,
       "inference.outlines": "regular"
     },
@@ -291,6 +292,14 @@
         "min": 1,
         "max": 32,
         "description": "Side length, in OAM tiles, of the spatial blocks that keep neighbouring chips together. Larger blocks separate train and val more strongly. It rarely needs changing."
+      },
+      {
+        "key": "tune_postprocess_trials",
+        "type": "int",
+        "default": 15,
+        "min": 0,
+        "max": 200,
+        "description": "Optuna trials that fit confidence_threshold to the train chips after training. The fitted value becomes the fine-tuned model's default if it beats the base default on val. 0 turns tuning off."
       },
       {
         "key": "confidence_threshold",

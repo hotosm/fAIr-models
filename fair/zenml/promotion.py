@@ -14,6 +14,7 @@ from fair.stac.inputs import input_imagery_title
 from fair.stac.splits import split_areas
 from fair.stac.validators import (
     geometry_keywords,
+    validate_hyperparameters,
     validate_item,
     validate_metrics_against_spec,
     validate_model_asset_urls,
@@ -295,6 +296,17 @@ def publish_promoted_model(
         k if k.startswith(("training.", "inference.")) else f"training.{k}": v for k, v in hyperparams.items()
     }
     inference_defaults = {k: v for k, v in base_hyperparams.items() if k.startswith("inference.")}
+    tuned_art = mv.get_artifact("recommended_inference_params")
+    if tuned_art is not None:
+        tuned = tuned_art.load()
+        if errs := validate_hyperparameters(tuned, base_model_item):
+            msg = f"recommended_inference_params do not match the base model's fair:hyperparameters_spec: {errs}"
+            raise RuntimeError(msg)
+        for key, value in tuned.items():
+            if f"inference.{key}" not in inference_defaults:
+                msg = f"recommended_inference_params key '{key}' is not an inference.* hyperparameter of the base model"
+                raise RuntimeError(msg)
+            inference_defaults[f"inference.{key}"] = value
     hyperparams = {**inference_defaults, **training_hyperparams}
 
     # Geometry: prefer caller-provided, fallback to dataset item geometry

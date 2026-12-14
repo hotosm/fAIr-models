@@ -31,7 +31,7 @@ DEFAULT_HYPERPARAMETERS: dict[str, Any] = {
     "val_ratio": 0.2,
     "split_seed": 42,
     "block_size": 4,
-    "tune_postprocess_trials": 30,
+    "tune_postprocess_trials": 15,
 }
 
 

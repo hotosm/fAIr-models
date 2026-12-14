@@ -54,7 +54,7 @@
       "place": { "name": "Old Fadama, Accra", "country": "Ghana", "country_code": "GH" }
     },
     "keywords": ["solid-waste", "semantic-segmentation", "polygon"],
-    "license": "MIT",
+    "license": "AGPL-3.0-only",
     "version": "1",
     "deprecated": false,
     "providers": [
@@ -330,9 +330,9 @@
   "links": [
     {
       "rel": "license",
-      "href": "https://spdx.org/licenses/MIT.html",
+      "href": "https://spdx.org/licenses/AGPL-3.0-only.html",
       "type": "text/html",
-      "title": "MIT License"
+      "title": "GNU Affero General Public License v3.0 only"
     },
     {
       "rel": "cite-as",

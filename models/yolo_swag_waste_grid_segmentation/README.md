@@ -105,4 +105,4 @@ A citation of the source repository release, [_Global YOLO SWAG_](https://zenodo
 
 ## License
 
-SWAG is released under the [MIT License](https://spdx.org/licenses/MIT.html). The accompanying data-preparation source repository is also MIT-licensed by the GIScience Research Group and HeiGIT.
+The weights are a fine-tune of an Ultralytics YOLO26x model. Ultralytics states that "All Ultralytics YOLO trained models fall under the AGPL-3.0 License by default" ([Ultralytics licensing](https://www.ultralytics.com/license)), so the weights are released under [AGPL-3.0-only](https://spdx.org/licenses/AGPL-3.0-only.html). The data-preparation code, labels and scripts in the [source repository](https://github.com/GIScience/solid-waste-detection-for-fAIr) are MIT-licensed by the GIScience Research Group and HeiGIT.

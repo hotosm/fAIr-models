@@ -10,10 +10,12 @@ platform.
 
 ## Reference Implementations
 
-| Model                | Task                  | Architecture                               | Directory                                                                                                                                  |
-| -------------------- | --------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| LundAI buildings     | Instance segmentation | DINOv3 ConvNeXt-T + vector field (PyTorch) | [`models/lundai_convnext_buildings/`](https://github.com/hotosm/fAIr-models/tree/develop/models/lundai_convnext_buildings)                 |
-| YOLO SWAG waste grid | Semantic segmentation | YOLO26x classifier (ultralytics)           | [`models/yolo_swag_waste_grid_segmentation/`](https://github.com/hotosm/fAIr-models/tree/develop/models/yolo_swag_waste_grid_segmentation) |
+| Model                  | Task                  | Architecture                               | Directory                                                                                                                                  |
+| ---------------------- | --------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| LundAI buildings       | Instance segmentation | DINOv3 ConvNeXt-T + vector field (PyTorch) | [`models/lundai_convnext_buildings/`](https://github.com/hotosm/fAIr-models/tree/develop/models/lundai_convnext_buildings)                 |
+| YOLO SWAG waste grid   | Semantic segmentation | YOLO26x classifier (ultralytics)           | [`models/yolo_swag_waste_grid_segmentation/`](https://github.com/hotosm/fAIr-models/tree/develop/models/yolo_swag_waste_grid_segmentation) |
+| dinov3-damage          | Semantic segmentation | ViT-S/16 siamese + UperNet (PyTorch)       | [`models/dinov3_damage/`](https://github.com/hotosm/fAIr-models/tree/develop/models/dinov3_damage)                                         |
+| ChesapeakeRSC v2 roads | Semantic segmentation | U-Net with ResNet-18 encoder (PyTorch)     | [`models/chesapeake_rsc_v2/`](https://github.com/hotosm/fAIr-models/tree/develop/models/chesapeake_rsc_v2)                                 |
 
 ## Model Scope
 
@@ -1509,4 +1511,6 @@ When all of these commands return cleanly, the model is ready for a PR. CI re-ru
 - [MLM Best Practices](https://github.com/stac-extensions/mlm/blob/main/best-practices.md)
 - [LundAI buildings model](https://github.com/hotosm/fAIr-models/tree/develop/models/lundai_convnext_buildings): building segmentation reference
 - [YOLO SWAG waste grid model](https://github.com/hotosm/fAIr-models/tree/develop/models/yolo_swag_waste_grid_segmentation): waste grid segmentation reference
+- [dinov3-damage model](https://github.com/hotosm/fAIr-models/tree/develop/models/dinov3_damage): building damage reference, with pre and post imagery inputs
+- [ChesapeakeRSC v2 model](https://github.com/hotosm/fAIr-models/tree/develop/models/chesapeake_rsc_v2): road centerline reference
 - [LundAI buildings STAC item](https://github.com/hotosm/fAIr-models/blob/develop/models/lundai_convnext_buildings/stac-item.json): STAC item template

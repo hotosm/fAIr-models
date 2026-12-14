@@ -1,123 +1,137 @@
 # rfdetr-n-solar-panels
 
-## Overview
-
-Detects rooftop solar panels in very high resolution RGB aerial imagery and returns one box polygon per panel or panel array. The
-base weights are an RF-DETR Nano (384 px) fine-tuned on the Freetown (Sierra Leone) split of the HOT
-[`fAIr-guru-td-solar`](https://huggingface.co/datasets/hotosm/fAIr-guru-td-solar) dataset: OpenAerialMap zoom-21 chips (about 7 cm per
-pixel) with OSM solar generator ways turned into boxes. The model predicts axis-aligned boxes, which fAIr exports as rectangular polygons.
-The model, the comparison with other detectors and the evaluation reports come from the Omdena x HOT solar panel challenge
-([OmdenaAI/HOTOSM-fAIr-Solar-Panels](https://github.com/OmdenaAI/HOTOSM-fAIr-Solar-Panels)).
+Detects rooftop solar panels in very high resolution RGB aerial imagery and returns one box polygon per panel or
+panel array, for mappers to review and add to OpenStreetMap as `generator:source=solar`. It needs imagery of about
+7 cm per pixel (zoom 21; zoom 20 gives the same accuracy, zoom 19 a small loss, zoom 18 finds only large arrays). The
+base weights are trained on Freetown, Sierra Leone, only, so expect lower accuracy elsewhere until a fine-tune on a
+few dozen labelled tiles of the new area (see [Accuracy](#accuracy)). The model code lives in the Apache-2.0
+[`fair_solar`](https://github.com/OmdenaAI/HOTOSM-fAIr-Solar-Panels) library; this directory connects it to fAIr.
 
 ## Architecture
 
-- [RF-DETR](https://github.com/roboflow/rf-detr) Nano: a DINOv2-small windowed backbone, a lightweight deformable-attention transformer
-  decoder with 300 object queries, one class (`solar_panel`). The torch checkpoint holds 30.1 million parameters, including the
-  encoder proposal heads that only the training losses use; the ONNX graph that serves predictions counts 26.8 million
-  (`mlm:total_parameters`, as CI measures it on the exported graph).
-- The ONNX graph (`rfdetr` exporter, opset 17, static batch 1) takes `input`, a float32 `1 x 3 x 384 x 384` ImageNet-normalised RGB chip,
-  and returns `dets` (`1 x 300 x 4`, normalised `cx, cy, w, h`) and `labels` (`1 x 300 x 2`, raw logits; column 0 is the solar-panel
-  class, column 1 RF-DETR's unused no-object slot).
-- Pre- and post-processing live in `inference.py` and need numpy and rasterio only, so the inference image carries no torch: bilinear
-  resize of the chip to 384 px (half-pixel centres, no antialiasing, as torchvision does), `/255`, ImageNet normalisation; then per-query
-  sigmoid, the `max_detections` best query/class pairs, the solar-panel class above `confidence_threshold` (strictly greater), boxes clipped
-  to the chip and georeferenced through the chip's affine transform to EPSG:4326. The step tests check both halves against `rfdetr`'s own
-  exported-runtime helpers on random inputs, so the serving path cannot drift from the training stack.
-- DETR queries do not produce duplicate boxes, so there is no non-maximum suppression: the confidence threshold is the one knob against
-  false positives.
-- Chips are read with rasterio; a chip without a CRS falls back to the Web Mercator tile frame of its `OAM-<x>-<y>-<z>` name. Any chip size
-  is accepted and resized to 384 px.
-- Features carry `class` (always 1) and `confidence`.
+[RF-DETR](https://github.com/roboflow/rf-detr) Nano: a DINOv2-small windowed backbone, a lightweight
+deformable-attention transformer decoder with 300 object queries and one class, `solar_panel`. The ONNX graph that
+serves predictions has 26.8M parameters and needs 32 GFLOPs per 384 px chip (the torch checkpoint holds 30.1M, with
+the encoder proposal heads that only the training losses use). The graph takes `input`, a float32 1 x 3 x 384 x 384
+ImageNet-normalised RGB chip, and returns `dets` (1 x 300 x 4, normalised `cx, cy, w, h`) and `labels` (1 x 300 x 2
+raw logits; column 0 is the solar-panel class, column 1 RF-DETR's unused no-object slot).
+
+Pre- and post-processing need numpy and rasterio only, so the inference image carries no torch: bilinear resize of
+the chip to 384 px, `/255`, ImageNet normalisation; then per-query sigmoid, the `max_detections` best queries, those
+above `confidence_threshold`, boxes clipped to the chip and georeferenced through the chip's transform to EPSG:4326.
+DETR queries don't produce duplicate boxes, so there is no non-maximum suppression. `predict.py` holds `predict`,
+`preprocess` and `postprocess` and imports nothing from ZenML; `pipeline.py` imports them from it and adds the steps.
+Both container images install `fair_solar` from GitHub at one release tag, the `FAIR_SOLAR_REF` argument of the
+Dockerfile (`v0.1.0`).
 
 ## Pretrained source
 
-The base checkpoint and its ONNX export are hosted at
-[`HeidiAhmed/rfdetr-n-solar-panels`](https://huggingface.co/HeidiAhmed/rfdetr-n-solar-panels) (the STAC item pins the commit and the
-SHA-256 of both files). It starts from Roboflow's COCO-pretrained RF-DETR Nano weights (Apache-2.0) and was trained on the Freetown train
-split only; the validation split made every choice (epoch, confidence threshold) and the test split was read once.
+The base checkpoint and its ONNX export are on
+[`HeidiAhmed/rfdetr-n-solar-panels`](https://huggingface.co/HeidiAhmed/rfdetr-n-solar-panels); the STAC item pins the
+commit and the SHA-256 of both files. They start from Roboflow's COCO-pretrained RF-DETR Nano weights (Apache-2.0)
+and were fine-tuned on the Freetown train split of
+[`hotosm/fAIr-guru-td-solar`](https://huggingface.co/datasets/hotosm/fAIr-guru-td-solar): OpenAerialMap zoom-21
+chips with OSM solar generator ways turned into boxes. The validation split made every choice (epoch, confidence
+threshold) and the test split was read once. The library README has the recipe.
 
-Recipe of the published weights: 40-epoch cosine schedule with EMA and early stopping on the EMA validation mAP (patience 10, stopped after
-12 epochs), batch 4 with 4 accumulation steps, AdamW, seed 0, multi-scale training, horizontal and vertical flips, and an online zoom
-degradation (each epoch every tile is downsampled by 2, 4 or 8 and resized back, so the model also learned what zoom 20, 19 and 18
-imagery looks like).
+## Training on fAIr
 
-Freetown test split (960 tiles, 383 with panels, 657 boxes), confidence 0.5 chosen on the validation split, IoU 0.5. Zoom 20 to 18 are the
-same tiles degraded by 2, 4 and 8:
+A dataset for this model carries `chips-image` (OAM-x-y-z chips of one zoom) and polygon labels; a label matches
+the class by OpenStreetMap tag `generator:source=solar`. `split_dataset` groups chips into 4 x 4 tile blocks and
+assigns whole blocks to train or validation, because neighbouring chips share rooftops and panels cut at chip
+borders; a chip whose name is not `OAM-<x>-<y>-<z>` is rejected. `train_model` projects the label polygons into each
+chip, boxes them (both sides at least 3 px), writes the COCO layout `rfdetr` expects and continues from the base
+weights with `rfdetr`'s own trainer (AdamW, EMA, Hungarian matching losses), so a fine-tune is the recipe that
+produced the base weights. Unlabelled chips stay in both splits, where they count against precision. The best epoch
+by validation AP50 is returned. `evaluate_model` reports box precision, recall and F1 at IoU 0.5 with the inference
+confidence threshold, counts pooled over the validation chips (micro-averaged), plus AP50 of the single class,
+measured through the exported ONNX; it scores the base checkpoint the same way and logs it as the baseline.
 
-| Zoom        | AP50  | F1    | Precision | Recall |
-| ----------- | ----- | ----- | --------- | ------ |
-| 21 (native) | 0.894 | 0.802 | 0.80      | 0.80   |
-| 20          | 0.897 | 0.801 | 0.80      | 0.80   |
-| 19          | 0.864 | 0.772 | 0.82      | 0.73   |
-| 18          | 0.714 | 0.603 | 0.81      | 0.48   |
+The item declares ten hyperparameters with defaults and ranges: epochs 10, batch size 4, learning rate 2e-5
+(encoder 1.5x), validation ratio 0.2, split block 4 tiles, no early stopping, `samples_per_epoch` 0 (every train
+chip; a cap keeps labelled chips first, for smoke runs), confidence threshold 0.5 and 300 detections per chip. The
+library fixes the rest: 4 gradient accumulation steps (effective batch 16), weight decay 1e-4, split seed 42, EMA,
+horizontal flips, multi-scale. Training wants a GPU (the item requests one; a few hundred chips take minutes on a
+Tesla T4). CI sets `FAIR_FORCE_CPU=1`, which also disables rfdetr's CUDA-only fused optimizer.
 
-False positives on the 577 empty test tiles at zoom 21: 14.6 per km². Recall on panels under 16 px is 0.31; almost all of those are panels
-cut by the tile edge. On an area never seen in training (Kakuma, Kenya, 5 cm per pixel, mean of three splits) the zero-shot AP50 is 0.753
-and F1 0.705; after fine-tuning 10 epochs at learning rate 2e-5 on 150 to 170 labelled tiles, AP50 0.947 and F1 0.925. Those two numbers
-are the reason for the fine-tuning defaults below.
+## Prediction
 
-## Training
+`confidence_threshold` (default 0.5) is the one knob against false positives: lower it to 0.3 on an area the model
+has not been fine-tuned on, where its confidence is lower. `max_detections` (default 300) caps the boxes per chip.
+Features carry `class` (always 1) and `confidence`, the sigmoid score rounded to 4 decimals. The serving target is
+2 vCPU and 4 GiB (`fair:cpu_limit`, `fair:memory_limit`). On an idle Intel Core i5-12450H laptop at 2 ONNX threads
+`predict` takes 297 ms per 256 px chip (p90 332 ms), 19 s for the 64 sample chips, with 348 MB peak resident memory;
+expect a few hundred milliseconds per chip on shared cloud cores.
 
-Finetuning continues from the base weights through `rfdetr`'s own trainer (AdamW, step schedule, EMA, Hungarian matching losses), so a
-fAIr fine-tune is the same recipe that produced the base weights, minus the zoom degradation and the vertical flips. The pipeline converts the fAIr dataset to the
-Roboflow COCO layout `rfdetr` expects in a temporary directory: label polygons are projected into each chip, cut to the chip and boxed; a box
-is kept when both sides are at least 3 px (the Freetown conversion rule). Unlabelled chips stay in both splits, where they count against
-precision. The best checkpoint by validation mAP (EMA or regular weights) is returned, with run-specific paths removed from its `args`, and
-can be loaded with `torch.load(..., weights_only=True)` or passed back as `base_model_weights`.
+## Accuracy
 
-Defaults: 10 epochs, batch 4 with 4 accumulation steps (effective 16), learning rate 2e-5 (encoder 1.5x), weight decay 1e-4, EMA on,
-multi-scale on, horizontal flips on, no early stopping. `samples_per_epoch` caps the train chips written to the COCO set (labelled chips first) for
-smoke runs. Every hyperparameter, its range and meaning is declared in the STAC item.
+On the Freetown test split at the native zoom 21 (960 tiles, 657 boxes, confidence 0.5, IoU 0.5) the base weights
+reach AP50 0.894, F1 0.802, precision 0.80 and recall 0.80; zoom 20 gives the same, zoom 19 F1 0.772 and zoom 18
+F1 0.603 with half the recall. False positives on the 577 empty test tiles: 14.6 per km². Recall on panels under
+16 px is 0.31; almost all of those are panels cut by the tile edge. The library README has the full table.
 
-The train and validation chips are split in spatial blocks of 4 x 4 OAM tiles, because neighbouring chips share rooftops and panels cut at
-chip borders. A chip whose name is not `OAM-<x>-<y>-<z>` is rejected. Reported metrics are box precision, recall and F1 at IoU 0.5 with
-the inference confidence threshold, plus AP50, on the validation split, measured through the exported ONNX and the same decoding that
-serves predictions. The base checkpoint is scored the same way on the same chips and recorded as the baseline, so a fine-tuned model
-shows how much each metric moved.
+`sample/` is an 8 x 8 zoom-21 tile window of the Freetown test split, built with `fair dataset build
+--from-preview` from the item's `fair:preview` (OpenAerialMap imagery of Freetown and the OSM `generator:source=solar`
+polygons mapped on it): 64 chips, 27 boxes, 1.5 MB. The model never trained on these tiles. The base weights score
+precision 0.926, recall 0.926, F1 0.926 and AP50 0.945 on them at the default confidence, so the preview shows what
+the model does on imagery like its training data.
 
-## Resources
+What a fine-tune adds on an area the model has never seen, measured on the Kakuma refugee camp, Kenya (5 cm per
+pixel, project annotations, mean of three spatial splits), with the pipeline's default hyperparameters (10 epochs,
+learning rate 2e-5, 150 to 170 labelled tiles):
 
-The serving target is 2 vCPU and 4 GiB (`fair:cpu_limit`, `fair:memory_limit`; 1 GiB requested). One ONNX pass of the base model is
-32 GFLOPs (`fair:flops`). Measured with ONNX Runtime 1.28 on an Intel Core i5-12450H laptop CPU, idle, through this package's `predict`
-(read, resize, run, decode, georeference), 64 sample chips of 256 px, three passes:
+| Kakuma, IoU 0.5        | base (zero-shot) | fine-tuned |
+| ---------------------- | ---------------- | ---------- |
+| AP50                   | 0.753            | 0.947      |
+| F1 at confidence 0.5   | 0.705            | 0.925      |
 
-| ONNX threads | Median per chip | p90    | Range          | 64 chips |
-| ------------ | --------------- | ------ | -------------- | -------- |
-| 2 (target)   | 297 ms          | 332 ms | 263 to 473 ms  | 19.1 s   |
-| 1            | 597 ms          | 674 ms | 496 to 947 ms  | 38.6 s   |
-
-The CI benchmark (`scripts/benchmark_inference.py`, 25 central sample chips, median of 3) takes 7.2 s on the same machine at 2 threads,
-against a budget of 120 s. Peak resident memory of the process was 348 MB with the 114 MB graph loaded, so the pod fits its request
-with room. A real 2-vCPU pod
-on shared cloud cores will run slower than an idle laptop core; expect a few hundred milliseconds per chip and under a minute for a
-100-chip request. Training wants a GPU (the STAC item requests one; a fine-tune of a few hundred chips takes minutes on a Tesla T4).
-CI sets `FAIR_FORCE_CPU=1`, which also disables rfdetr's CUDA-only fused optimizer.
+Those two runs set the fine-tuning defaults. CI fine-tunes on the sample on CPU, which shows the steps run, not what
+a fine-tune reaches.
 
 ## Limitations
 
-- Trained on one city at one ground resolution. Zero-shot accuracy elsewhere is lower (Kakuma: F1 0.705 against 0.802 at home) and a few
-  dozen labelled tiles of the new area recover most of it.
-- Zoom 21 and 20 give full accuracy, zoom 19 a small loss; at zoom 18 recall halves and only large arrays are found. The degradation used in
-  training and evaluation is synthetic (downsampling of zoom 21 tiles), not real coarse imagery.
-- Panels cut by the tile edge (under about 16 px) are mostly missed.
-- Boxes, not outlines: the output is an axis-aligned box per panel array.
-- One training seed; the seed noise of this model family is about 0.01 AP50 and 0.05 F1 at native zoom.
-- The fAIr fine-tune does not apply the zoom degradation of the base run (fine-tuned weights are tuned to the zoom of the training
-  chips) nor its vertical flips.
+Trained on one city at one ground resolution: on a new area the base model finds the large arrays and misses many
+small single panels, with low confidence on the ones it finds; a few dozen labelled tiles of the area recover most of
+it. Zoom 21 and 20 give full accuracy, zoom 19 a small loss, and at zoom 18 only large arrays are found; the zoom
+degradation used in training and evaluation is synthetic (downsampled zoom-21 tiles), not real coarse imagery.
+
+Boxes are axis-aligned, so a panel array set at an angle to the tile gets a box larger than itself, and two arrays
+on one roof can merge into one box. Panels cut by a chip edge are the hardest case: a panel smaller than 16 px in
+the chip is found less than a third of the time. Blue tarpaulins, skylights and water tanks on dark roofs are the
+usual false positives.
+
+Imagery must be georeferenced at the panel scale: OAM flights of the same place are offset from each other by one
+to three metres, more than a panel, so labels drawn on one flight don't fit another. A fine-tune on labels that
+don't fit the imagery trains on noise.
 
 ## Usage
 
-The model follows the standard fAIr flow described in the contributing guide: register the base model, register a dataset with solar-panel
-polygon labels (OSM `generator:source=solar`), finetune, promote and predict. The STAC item declares every training and inference
-hyperparameter with its default and range. `sample/` holds a 64-chip Freetown test-split window built with `fair dataset build --from-preview`
-for CI and for a first fine-tune; the model never trained on these tiles, and the base weights score precision 0.93, recall 0.93, F1 0.93
-and AP50 0.95 against the window's 27 OSM boxes at the default threshold.
+`just try` runs the model in a local fAIr: it registers the base model, builds the sample dataset, fine-tunes and
+publishes the local model for try-now:
+
+```bash
+just try rfdetr_n_solar_panels
+```
+
+It needs Docker and is tested on Linux only. When it finishes, open http://localhost:8000/try-fair, switch to
+Advanced mode and pick the base or the fine-tuned model over the Freetown imagery. A fine-tune on the 64-chip sample
+on CPU only proves the pipeline runs; pass `--labels` and `--imagery` with a few hundred labelled tiles of your own
+area for a real one. `just try --help` lists the other options.
 
 ## Citation
 
-Robinson, I. et al. (2025). RF-DETR: Neural Architecture Search for Real-Time Detection Transformers. https://arxiv.org/abs/2511.09554
+```bibtex
+@article{robinson2025rfdetr,
+  title   = {RF-DETR: Neural Architecture Search for Real-Time Detection Transformers},
+  author  = {Robinson, Isaac and Robicheaux, Peter and Popov, Matvei and Ramanan, Deva and Peri, Neehar},
+  journal = {arXiv preprint arXiv:2511.09554},
+  year    = {2025}
+}
+```
 
 ## License
 
-Apache-2.0 (weights, provisional pending confirmation by HOT; RF-DETR code and COCO base weights are Apache-2.0). Training imagery:
-OpenAerialMap, CC-BY-4.0. Training labels: OpenStreetMap, ODbL-1.0.
+Apache-2.0, as the STAC item declares: the weights, the `fair_solar` library, and the RF-DETR code and COCO base
+weights they build on are all Apache-2.0. The pipeline glue in this directory is AGPL-3.0-only, the licence of this
+repository. Training imagery: OpenAerialMap, CC-BY 4.0. Training labels and the sample labels: © OpenStreetMap
+contributors, ODbL-1.0.

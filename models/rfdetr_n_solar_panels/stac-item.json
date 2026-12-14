@@ -1,15 +1,7 @@
 {
   "type": "Feature",
   "stac_version": "1.1.0",
-  "stac_extensions": [
-    "https://stac-extensions.github.io/mlm/v1.5.1/schema.json",
-    "https://stac-extensions.github.io/version/v1.2.0/schema.json",
-    "https://stac-extensions.github.io/classification/v2.0.0/schema.json",
-    "https://stac-extensions.github.io/file/v2.1.0/schema.json",
-    "https://stac-extensions.github.io/raster/v1.1.0/schema.json",
-    "https://stac-extensions.github.io/datacube/v2.3.0/schema.json",
-    "https://hotosm.github.io/fAIr-models/schemas/v1.0.0/base-model/schema.json"
-  ],
+  "stac_extensions": ["https://stac-extensions.github.io/mlm/v1.5.1/schema.json", "https://stac-extensions.github.io/version/v1.2.0/schema.json", "https://stac-extensions.github.io/classification/v2.0.0/schema.json", "https://stac-extensions.github.io/file/v2.1.0/schema.json", "https://stac-extensions.github.io/raster/v1.1.0/schema.json", "https://stac-extensions.github.io/datacube/v2.3.0/schema.json", "https://hotosm.github.io/fAIr-models/schemas/v1.0.0/base-model/schema.json"],
   "id": "rfdetr-n-solar-panels",
   "geometry": {
     "type": "Polygon",
@@ -27,9 +19,9 @@
   "properties": {
     "datetime": "2026-12-07T00:00:00Z",
     "created": "2026-12-07T00:00:00Z",
-    "updated": "2026-12-07T00:00:00Z",
+    "updated": "2026-12-15T00:00:00Z",
     "title": "Detect rooftop solar panels",
-    "description": "RF-DETR Nano (DINOv2-small windowed backbone, deformable-attention transformer decoder, 300 object queries, 384 px input) detector for rooftop solar panels in RGB aerial imagery, one box polygon per panel or panel array. The Roboflow COCO-pretrained RF-DETR-N weights were fine-tuned on the Freetown (Sierra Leone) train split of hotosm/fAIr-guru-td-solar: OpenAerialMap zoom-21 chips (about 7 cm per pixel) with OSM solar generator ways turned into boxes. The exported ONNX graph takes an ImageNet-normalised 384x384 chip and returns 300 normalised cxcywh boxes with per-class logits; confidence filtering, box decoding and georeferencing run in numpy inside this package, so the serving image needs onnxruntime, numpy and rasterio only. Scores are per-query sigmoids with no non-maximum suppression (DETR queries do not duplicate), so raising the confidence threshold is the one knob against false positives.",
+    "description": "RF-DETR Nano (DINOv2-small windowed backbone, deformable-attention transformer decoder, 300 object queries, 384 px input) detector for rooftop solar panels in RGB aerial imagery, one box polygon per panel or panel array. The Roboflow COCO-pretrained RF-DETR-N weights were fine-tuned on the Freetown (Sierra Leone) train split of hotosm/fAIr-guru-td-solar: OpenAerialMap zoom-21 chips (about 7 cm per pixel) with OSM solar generator ways turned into boxes. The exported ONNX graph takes an ImageNet-normalised 384x384 chip and returns 300 normalised cxcywh boxes with per-class logits; confidence filtering, box decoding and georeferencing run in numpy inside the fair_solar library, so the serving image needs onnxruntime, numpy and rasterio only. Scores are per-query sigmoids with no non-maximum suppression (DETR queries do not duplicate), so raising the confidence threshold is the one knob against false positives.",
     "mlm:name": "rfdetr-n-solar-panels",
     "mlm:architecture": "RF-DETR Nano (DINOv2-S windowed backbone + deformable DETR decoder)",
     "mlm:total_parameters": 26817532,
@@ -41,18 +33,25 @@
     "mlm:pretrained_source": "https://huggingface.co/HeidiAhmed/rfdetr-n-solar-panels",
     "mlm:accelerator": "amd64",
     "mlm:accelerator_count": 1,
-    "fair:recommended_zoom": 21,
     "gsd": 0.07,
     "fair:preview": {
       "center": [-13.2713985, 8.4783997],
-      "zoom": { "recommended": 21, "min": 20, "max": 22 },
+      "zoom": {
+        "recommended": 21,
+        "min": 20,
+        "max": 22
+      },
       "imagery": {
         "url": "https://tiles.openaerialmap.org/690585b76415e43597ffd7ea/0/690585b76415e43597ffd7eb/{z}/{x}/{y}",
         "type": "tms",
         "name": "OpenAerialMap - Freetown",
         "attribution": "OpenAerialMap"
       },
-      "place": { "name": "Freetown", "country": "Sierra Leone", "country_code": "SL" }
+      "place": {
+        "name": "Freetown",
+        "country": "Sierra Leone",
+        "country_code": "SL"
+      }
     },
     "keywords": ["solar-panel", "object-detection", "polygon"],
     "fair:label_geometry_types": ["polygon"],
@@ -93,27 +92,49 @@
       {
         "key": "f1",
         "name": "Box F1 @ IoU>=0.5",
-        "description": "Harmonic mean of box precision and recall over the val split."
+        "description": "Harmonic mean of box precision and recall, both micro-averaged (true/false positive and label counts pooled over all val chips) at the configured confidence threshold."
       },
       {
-        "key": "map50",
+        "key": "ap50",
         "name": "AP @ IoU>=0.5",
-        "description": "Area under the all-point interpolated precision-recall curve over every detection of the val split (threshold-free, single class)."
+        "description": "Average precision at IoU>=0.5 of the single solar-panel class: area under the all-point interpolated precision-recall curve over every detection of the val split (threshold-free). One class, so no mean over classes."
       }
     ],
     "mlm:input": [
       {
         "name": "image",
-        "bands": [{ "name": "red" }, { "name": "green" }, { "name": "blue" }],
+        "bands": [
+          {
+            "name": "red"
+          },
+          {
+            "name": "green"
+          },
+          {
+            "name": "blue"
+          }
+        ],
         "input": {
           "shape": [1, 3, 384, 384],
           "dim_order": ["batch", "bands", "height", "width"],
           "data_type": "float32"
         },
         "value_scaling": [
-          { "type": "z-score", "mean": 0.485, "stddev": 0.229 },
-          { "type": "z-score", "mean": 0.456, "stddev": 0.224 },
-          { "type": "z-score", "mean": 0.406, "stddev": 0.225 }
+          {
+            "type": "z-score",
+            "mean": 0.485,
+            "stddev": 0.229
+          },
+          {
+            "type": "z-score",
+            "mean": 0.456,
+            "stddev": 0.224
+          },
+          {
+            "type": "z-score",
+            "mean": 0.406,
+            "stddev": 0.225
+          }
         ],
         "resize_type": "interpolation-linear",
         "description": "RGB chip of any size, resized to 384x384 (bilinear, half-pixel centres, no antialiasing), scaled to [0, 1] and ImageNet-normalised per band.",
@@ -138,7 +159,9 @@
             "name": "solar_panel",
             "value": 1,
             "description": "Rooftop solar panel or panel array",
-            "fair:osm_tags": { "generator:source": ["solar"] }
+            "fair:osm_tags": {
+              "generator:source": ["solar"]
+            }
           }
         ],
         "post_processing_function": {
@@ -156,7 +179,13 @@
           "dim_order": ["batch", "detections", "class"],
           "data_type": "float32"
         },
-        "classification:classes": [{ "name": "solar_panel", "value": 1, "description": "Rooftop solar panel or panel array" }],
+        "classification:classes": [
+          {
+            "name": "solar_panel",
+            "value": 1,
+            "description": "Rooftop solar panel or panel array"
+          }
+        ],
         "post_processing_function": {
           "format": "python",
           "expression": "models.rfdetr_n_solar_panels.pipeline:postprocess"
@@ -167,14 +196,20 @@
         "name": "solar panels",
         "description": "Solar-panel boxes above the confidence threshold, georeferenced from the chip's transform, one polygon per feature.",
         "tasks": ["object-detection"],
-        "result": { "shape": [-1, 2], "dim_order": ["batch", "variables"], "data_type": "float32" },
+        "result": {
+          "shape": [-1, 2],
+          "dim_order": ["batch", "variables"],
+          "data_type": "float32"
+        },
         "variables": ["class", "confidence"],
         "classification:classes": [
           {
             "name": "solar_panel",
             "value": 1,
             "description": "Rooftop solar panel or panel array",
-            "fair:osm_tags": { "generator:source": ["solar"] }
+            "fair:osm_tags": {
+              "generator:source": ["solar"]
+            }
           }
         ],
         "post_processing_function": {
@@ -210,18 +245,12 @@
     "mlm:hyperparameters": {
       "training.epochs": 10,
       "training.batch_size": 4,
-      "training.grad_accum_steps": 4,
-      "training.learning_rate": 2e-5,
+      "training.learning_rate": 2e-05,
       "training.encoder_lr_factor": 1.5,
-      "training.weight_decay": 1e-4,
       "training.val_ratio": 0.2,
-      "training.split_seed": 42,
       "training.block_size": 4,
-      "training.use_ema": true,
       "training.early_stopping_patience": 0,
       "training.samples_per_epoch": 0,
-      "training.flip_augmentation": true,
-      "training.multi_scale": true,
       "inference.confidence_threshold": 0.5,
       "inference.max_detections": 300
     },
@@ -239,7 +268,7 @@
         "default": 10,
         "min": 1,
         "max": 300,
-        "description": "Fine-tuning epochs over the train split. The checkpoint with the best val mAP (EMA or regular weights) is kept."
+        "description": "Fine-tuning epochs over the train split. The checkpoint with the best val AP50 (EMA or regular weights) is kept."
       },
       {
         "key": "batch_size",
@@ -247,21 +276,13 @@
         "default": 4,
         "min": 1,
         "max": 16,
-        "description": "Chips per forward pass. Effective batch is batch_size x grad_accum_steps (16 by default); 4 fits the 384 px model on a 16 GB T4 with multi-scale on."
-      },
-      {
-        "key": "grad_accum_steps",
-        "type": "int",
-        "default": 4,
-        "min": 1,
-        "max": 32,
-        "description": "Gradient accumulation steps per optimizer update."
+        "description": "Chips per forward pass. Gradients are accumulated over 4 steps (fixed), so the effective batch is 4 x batch_size (16 by default); 4 fits the 384 px model on a 16 GB T4 with multi-scale on."
       },
       {
         "key": "learning_rate",
         "type": "float",
-        "default": 2e-5,
-        "min": 1e-7,
+        "default": 2e-05,
+        "min": 1e-07,
         "max": 0.01,
         "description": "AdamW learning rate of the decoder and heads (rfdetr `lr`). Low on purpose: the base weights are already tuned on Freetown panels and the typical fine-tune set is small."
       },
@@ -274,28 +295,12 @@
         "description": "Multiplier giving the backbone learning rate (rfdetr `lr_encoder` = learning_rate x factor). RF-DETR's own recipe trains the DINOv2 backbone slightly faster than the decoder (1.5e-4 against 1e-4)."
       },
       {
-        "key": "weight_decay",
-        "type": "float",
-        "default": 1e-4,
-        "min": 0.0,
-        "max": 1.0,
-        "description": "AdamW weight decay."
-      },
-      {
         "key": "val_ratio",
         "type": "float",
         "default": 0.2,
         "min": 0.05,
         "max": 0.5,
-        "description": "Fraction of chips held out as spatial val. Blocks are added to val until this share of the chips is reached."
-      },
-      {
-        "key": "split_seed",
-        "type": "int",
-        "default": 42,
-        "min": 0,
-        "max": 2147483647,
-        "description": "Seed for block ordering in the spatial split and for training (rfdetr `seed`)."
+        "description": "Fraction of chips held out as spatial val. Blocks are added to val until this share of the chips is reached (block ordering seed 42, fixed)."
       },
       {
         "key": "block_size",
@@ -306,18 +311,12 @@
         "description": "Side length in TMS tile units of the spatial block that keeps adjacent chips together; larger blocks separate train and val more strongly."
       },
       {
-        "key": "use_ema",
-        "type": "bool",
-        "default": true,
-        "description": "Keep an exponential moving average of the weights (decay 0.993) and let rfdetr pick the better of EMA and regular weights by val mAP."
-      },
-      {
         "key": "early_stopping_patience",
         "type": "int",
         "default": 0,
         "min": 0,
         "max": 100,
-        "description": "Stop when val mAP has not improved for this many epochs. 0 disables early stopping."
+        "description": "Stop when val AP50 has not improved for this many epochs. 0 disables early stopping."
       },
       {
         "key": "samples_per_epoch",
@@ -326,18 +325,6 @@
         "min": 0,
         "max": 100000,
         "description": "Cap on the train chips written to the training set, labelled chips first (CI and smoke runs). 0 uses every train chip."
-      },
-      {
-        "key": "flip_augmentation",
-        "type": "bool",
-        "default": true,
-        "description": "Random horizontal flips (p = 0.5, rfdetr's default image augmentation) on top of the multi-scale resizing. Off disables every image augmentation."
-      },
-      {
-        "key": "multi_scale",
-        "type": "bool",
-        "default": true,
-        "description": "rfdetr multi-scale training: each batch is trained at a random resolution around 384 px with the expanded scale set and scale jitter. Off trains at 384 px only (faster, less memory)."
       },
       {
         "key": "confidence_threshold",
@@ -369,7 +356,17 @@
       "mlm:artifact_type": "torch.save",
       "file:size": 120786571,
       "file:checksum": "1220d46bb3a1eb78acc3ab064f97d012592239efbe7241be4e6ac01fd367abc967c7",
-      "raster:bands": [{ "name": "red" }, { "name": "green" }, { "name": "blue" }]
+      "raster:bands": [
+        {
+          "name": "red"
+        },
+        {
+          "name": "green"
+        },
+        {
+          "name": "blue"
+        }
+      ]
     },
     "model": {
       "href": "https://huggingface.co/HeidiAhmed/rfdetr-n-solar-panels/resolve/ebadf4243888f6b5192b008bcfa5200f98d2c092/rfdetr_n_384_solar_panels.onnx",
@@ -379,7 +376,17 @@
       "mlm:artifact_type": "onnx",
       "file:size": 114218567,
       "file:checksum": "12206fdc8f20ccdf61ce051ae4e0a4c8e05b1739979f6162273a52b4730e8769591a",
-      "raster:bands": [{ "name": "red" }, { "name": "green" }, { "name": "blue" }]
+      "raster:bands": [
+        {
+          "name": "red"
+        },
+        {
+          "name": "green"
+        },
+        {
+          "name": "blue"
+        }
+      ]
     },
     "source-code": {
       "href": "https://github.com/hotosm/fAIr-models/tree/develop/models/rfdetr_n_solar_panels",

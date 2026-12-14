@@ -1,10 +1,7 @@
-"""rfdetr-n-solar-panels: RF-DETR-N (384 px) solar panel detector on OAM chips.
+"""rfdetr-n-solar-panels: an RF-DETR Nano (384 px) solar panel detector on OAM chips, fine-tuned, scored and
+exported by the Apache-2.0 `fair_solar` library; this module only adapts fAIr's step contract to it. Library and
+torch imports stay inside the steps. Serving reads `predict.py` alone."""
 
-ZenML steps and pipelines for fAIr. Training code (torch, rfdetr) is imported inside the steps so that the
-onnxruntime-only serving image can import this module for `predict`, `preprocess` and `postprocess`.
-"""
-
-import logging
 import random
 import shutil
 import tempfile
@@ -19,18 +16,15 @@ from fair.zenml.instrumentation import log_evaluation_results, mlflow_training_c
 from fair.zenml.materializers import CheckpointBytesMaterializer, ONNXMaterializer
 from fair.zenml.metrics import log_baseline_metrics
 
-from .inference import postprocess, predict, preprocess
-from .params import parse_inference_params, parse_split_params, parse_train_params
-from .tiles import chip_paths, spatial_split
+from .predict import postprocess as postprocess
+from .predict import predict as predict
+from .predict import preprocess as preprocess
 
-__all__ = ["postprocess", "predict", "preprocess"]
-
-log = logging.getLogger(__name__)
-METRIC_KEYS = ("precision", "recall", "f1", "map50")
+METRIC_KEYS = ("precision", "recall", "f1", "ap50")
 
 
 def _device() -> str:
-    from .training import cpu_forced
+    from fair_solar.training import cpu_forced
 
     if cpu_forced():
         return "cpu"
@@ -50,6 +44,8 @@ def _labels_geojson(labels_href: str) -> Path:
 
 
 def _chip_names(dataset_chips: dict[str, str]) -> tuple[Path, list[str]]:
+    from fair_solar.tiles import chip_paths
+
     chips_dir = resolve_directory(dataset_chips[IMAGE_INPUT], "*.tif*")
     names = [path.name for path in chip_paths(chips_dir)]
     if not names:
@@ -78,7 +74,10 @@ def split_dataset(
     dataset_labels: str,
     hyperparameters: dict[str, Any],
 ) -> Annotated[dict[str, Any], "split_info"]:
-    """Spatial block split of the chips on their OAM tile coordinates (neighbouring chips share panels)."""
+    """Spatial block split of the chips on their OAM tile coordinates (`fair_solar.tiles.spatial_split`)."""
+    from fair_solar.params import parse_split_params
+    from fair_solar.tiles import spatial_split
+
     cfg = parse_split_params(hyperparameters)
     _, names = _chip_names(dataset_chips)
     train_names, val_names = spatial_split(names, cfg.val_ratio, cfg.split_seed, cfg.block_size)
@@ -115,8 +114,10 @@ def train_model(
     base_model_id: str | None = None,
     dataset_id: str | None = None,
 ) -> Annotated[bytes, "trained_model_artifact"]:
-    """Fine-tune RF-DETR-N on the train split with rfdetr; returns the best checkpoint (rfdetr format) as bytes."""
-    from .training import checkpoint_bytes, labels_for_chips, train_rfdetr, write_coco_dataset
+    """Fine-tune RF-DETR-N on the train split with `fair_solar.training.train_rfdetr`; returns the best checkpoint
+    (rfdetr format) as bytes."""
+    from fair_solar.params import parse_split_params, parse_train_params
+    from fair_solar.training import checkpoint_bytes, labels_for_chips, train_rfdetr, write_coco_dataset
 
     if num_classes != 1:
         raise ValueError(f"rfdetr-n-solar-panels is a single-class detector, got num_classes={num_classes}")
@@ -157,14 +158,15 @@ def evaluate_model(
     base_model_weights: str,
     class_names: list[str] | None = None,
 ) -> Annotated[dict[str, Any], "metrics"]:
-    """Box precision, recall, F1 (IoU 0.5, configured threshold) and AP50 on the val split through the exported ONNX.
+    """Box precision, recall, F1 (IoU 0.5, configured threshold, counts pooled over the val chips) and AP50 on the
+    val split through the exported ONNX (`fair_solar.evaluation.score_session`).
 
     The base checkpoint is scored the same way on the same chips and logged as the baseline.
     """
     import onnxruntime as ort
-
-    from .evaluation import score_session
-    from .training import checkpoint_bytes, export_onnx_bytes, labels_for_chips
+    from fair_solar.evaluation import score_session
+    from fair_solar.params import parse_inference_params
+    from fair_solar.training import checkpoint_bytes, export_onnx_bytes, labels_for_chips
 
     chips_dir, names = _chip_names(dataset_chips)
     boxes = labels_for_chips(chips_dir, _labels_geojson(dataset_labels), names)
@@ -195,7 +197,7 @@ def export_onnx(
     hyperparameters: dict[str, Any],
 ) -> Annotated[bytes, "onnx_model"]:
     """ONNX of the trained checkpoint: `input` (1, 3, 384, 384) float32 -> `dets` (1, 300, 4), `labels` (1, 300, 2)."""
-    from .training import export_onnx_bytes
+    from fair_solar.training import export_onnx_bytes
 
     work = Path(tempfile.mkdtemp(prefix="rfdetr_export_"))
     try:

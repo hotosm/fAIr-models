@@ -12,6 +12,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - add ZenML integration for model promotion and STAC catalog synchronization
 - implement STAC catalog management and builders for datasets and models
 
+## v0.6.0 (2026-12-14)
+
+### Feat
+
+- **chesapeake**: train on GPU
+- **lundai**: tune the confidence threshold in 15 trials by default
+- **promotion**: make tuned inference parameters the local model's defaults
+- add predict_in_blocks for offline inference over large areas
+- **stac**: require training basics, a confidence range and a zoom range in base models
+
+### Fix
+
+- **dinov3_damage**: accept only https footprint URLs and pin the Hugging Face assets
+- **waste**: drop the cell cap and the smaller CI smoke area
+- **waste**: cap cells per prediction, fix the background split and report waste precision and recall
+- **chesapeake**: drop short road fragments and score confidence on the smoothed map
+- **ci**: resolve the changed model from the merge base
+- **ci**: read the canonical ZenML pin from the pipeline extra
+- **try**: build the sample dataset at the zoom of the sample's own imagery
+- **lundai**: autocast to bfloat16 only on GPUs that run it natively
+
+### Refactor
+
+- **models**: declare the fair-py-ops version once per Dockerfile
+- **serve**: serve each model from a predict.py that imports no ZenML or mlflow
+
 ## v0.5.0 (2026-12-14)
 
 ### Feat

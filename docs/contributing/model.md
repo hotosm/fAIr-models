@@ -532,6 +532,16 @@ def export_onnx(
     file it points to. Returning bytes ensures the ONNX file content is
     stored in the artifact store.
 
+#### Tuned inference parameters (optional)
+
+A step may return `Annotated[dict[str, Any], "recommended_inference_params"]`:
+inference parameters fitted to the user's data, keyed without the `inference.`
+prefix. Promotion writes each value into the local model's `mlm:hyperparameters`
+as `inference.<key>`, so it becomes that model's default. Every key must be an
+`inference.` key of the base model's `mlm:hyperparameters`, with a value its
+`fair:hyperparameters_spec` entry allows; promotion fails otherwise. Without this artifact, the local model keeps the base model's
+inference defaults.
+
 ??? info "Auto-injected training parameters"
 
     The platform injects these into `training_pipeline` from the STAC

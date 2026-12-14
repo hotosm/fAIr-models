@@ -17,13 +17,10 @@ from . import data, post, train
 OBJECTIVE = "panoptic_quality"
 # Chosen on held-out projects: without it, tuning overfits small pools and can lose PQ on new tiles.
 L2_TO_DEFAULT = 0.1
-# The searched inference parameters: (low, high). `min_area_px` and `keep_max_area_px` stay at their defaults,
-# `outlines` only changes how the found buildings are drawn, and `sliding_stride` changes the maps themselves.
+# The searched inference parameters: (low, high). Promotion writes the result into the fine-tuned model's defaults,
+# which hold only the parameters stac-item.json declares, and `confidence_threshold` is the numeric one among them.
 SEARCH: dict[str, tuple[float, float]] = {
     "confidence_threshold": (0.3, 0.9),
-    "border_threshold": (0.0, 0.3),
-    "flow_steps": (16, 104),  # capped at the default: more steps are slower
-    "flow_min_px": (4, 30),
 }
 
 

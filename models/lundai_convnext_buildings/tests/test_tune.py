@@ -1,5 +1,6 @@
 """tune.tune with the network and scoring stubbed: the val check decides between the best trial and the defaults."""
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -43,3 +44,10 @@ def test_keeps_the_defaults_without_trials_or_chips(monkeypatch: pytest.MonkeyPa
     stub(monkeypatch, val_best_confidence=0.4)
     assert run(n_trials=0) == {"best_params": DEFAULTS}
     assert run(val_chip_names=[]) == {"best_params": DEFAULTS}
+
+
+def test_searched_parameters_are_declared_with_the_code_defaults() -> None:
+    """Promotion writes the tuned or default value over the item's inference.* default, so the two must agree."""
+    item = json.loads((Path(tune.__file__).parent / "stac-item.json").read_text())
+    declared = item["properties"]["mlm:hyperparameters"]
+    assert {k: declared.get(f"inference.{k}") for k in tune.SEARCH} == DEFAULTS

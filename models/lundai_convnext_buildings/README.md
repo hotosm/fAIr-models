@@ -103,11 +103,11 @@ IoU 0.5.
   lowest val loss is kept, so a fine-tune never ends worse on val than the base model.
 - **Early stopping**: training stops once the val loss has not improved for `early_stop_patience` epochs (default 10; 0
   turns it off).
-- **Inference parameters**: after training, Optuna fits `confidence_threshold`, `border_threshold`, `flow_steps` and
-  `flow_min_px` to the train chips in 30 trials, with a small penalty for moving
-  away from the defaults. The result is kept only if it beats the defaults on the val chips, and is saved with the run as the
-  `recommended_inference_params` artifact. fAIr doesn't apply it: predictions use the defaults under
-  [Inference parameters](#inference-parameters). To use the tuned values, pass them as `params` in a direct `POST /predict`.
+- **Inference parameters**: after training, Optuna fits `confidence_threshold` to the train chips in
+  `tune_postprocess_trials` trials (default 30), with a small penalty for moving away from the default. The run saves the
+  fitted value as its `recommended_inference_params` artifact if it scores a higher PQ than the default on the val chips,
+  and the default if it does not. Promotion makes the saved value the fine-tuned model's default `confidence_threshold`.
+  Set `tune_postprocess_trials` to 0 to turn tuning off.
 - **Defaults**: the learning rate (2e-4) and base-L2 strength (3e-3) come from the Bayesian optimisation shown below. A
   fine-tune can change the learning rate; base-L2 is fixed.
 
@@ -149,8 +149,10 @@ over the head alone, which is likely a fluke. Training the whole decoder scored 
 
 Tuning was tested on four Tasking Manager projects that are in neither the LundAI dataset nor
 hotosm/vhr-building-segmentation, using the base model without fine-tuning. Each project's pool of at most 1000
-buildings was split into train and val by `split_dataset`, and PQ was scored on the project's other tiles. The oracle
-tunes on those test tiles directly and shows the most these four parameters can gain.
+buildings was split into train and val by `split_dataset`, and PQ was scored on the project's other tiles. These runs
+tuned `confidence_threshold`, `border_threshold`, `flow_steps` and `flow_min_px` together. The pipeline tunes
+`confidence_threshold` alone. That was not measured on these projects. The oracle tunes on those test tiles directly and
+shows the most the four parameters can gain.
 
 | Project                                 | Default | Tuned | Oracle |
 | --------------------------------------- | ------: | ----: | -----: |
@@ -159,8 +161,8 @@ tunes on those test tiles directly and shows the most these four parameters can 
 | 7519 (Liberia, dense market, drone)     |   0.489 | 0.489 |  0.493 |
 | 8697 (Malawi, satellite)                |   0.535 | 0.535 |  0.545 |
 
-Tuning helped on the blurry satellite imagery and kept the defaults elsewhere, so the defaults are close to the best
-values. It takes 1-3 minutes on CPU.
+In these runs tuning helped on the blurry satellite imagery and kept the defaults elsewhere, so the defaults are close
+to the best values. The four-parameter search took 1-3 minutes on CPU.
 
 The gain from fine-tuning is usually small, because the base model already covers a wide range of imagery, so try it
 zero-shot first. Every training step runs the frozen encoder, so a CUDA GPU is recommended. A GPU is used when present, and
@@ -177,6 +179,7 @@ The defaults are the published settings of v1.1-a from `postprocess.json`, excep
 post-processing works on. Lengths here are therefore doubled, and areas are four times larger. fAIr's forms and batch
 predictions accept `confidence_threshold` and `outlines`. A direct `POST /predict` to the inference container accepts every
 parameter in the table, in `params`.
+A fine-tuned model's default `confidence_threshold` is the value kept by tuning after training (see [Fine-tuning](#fine-tuning)).
 
 | Parameter              |   Default | Meaning                                                                                |
 | ---------------------- | --------: | -------------------------------------------------------------------------------------- |
@@ -193,8 +196,9 @@ The keep rule's coefficients are fixed from training and are not inference param
 
 ### Settings
 
-Post-processing (vector flow and outlines) takes most of the inference time. Two parameters trade this time against accuracy,
-and each can be set on its own in a direct `POST /predict`, with everything else left at the published settings. These figures are from LundAI's v1.1-a
+Post-processing (vector flow and outlines) takes most of the inference time. Two parameters trade this time against accuracy:
+`outlines`, which every prediction path accepts, and `flow_steps`, which only a direct `POST /predict` accepts. The tables
+change one at a time, with everything else at the published settings. These figures are from LundAI's v1.1-a
 speed benchmarks. PQ is measured on the same 50 validation tiles of hot-dataset v1.1. Times are in ms per z19 tile for Python
 post-processing on one CPU thread, without the network, measured on those 50 tiles and on 10 dense Banepa tiles. With 50
 tiles, PQ differences under ~0.005 are noise.

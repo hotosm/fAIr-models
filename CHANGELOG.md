@@ -12,6 +12,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - add ZenML integration for model promotion and STAC catalog synchronization
 - implement STAC catalog management and builders for datasets and models
 
+## v0.5.0 (2026-12-14)
+
+### Feat
+
+- **stac**: declare fair:recommended_zoom and copy it to local models
+- **stac**: let a prediction leave out optional model inputs
+
+### Fix
+
+- **stac**: name a sample place only when a city is near it
+
+### Refactor
+
+- **stac**: drop fair:recommended_zoom for gsd and the preview zoom
+
 ## v0.4.0 (2026-12-13)
 
 ### Feat

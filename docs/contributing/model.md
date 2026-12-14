@@ -1026,6 +1026,10 @@ there.
 }
 ```
 
+`fair:preview.zoom.recommended` is the zoom of the sample view. `fair:recommended_zoom`
+is the zoom the model works at, and the two can differ. A local model item copies
+`fair:recommended_zoom` from its base model.
+
 ### Keywords
 
 The `keywords` array must include:

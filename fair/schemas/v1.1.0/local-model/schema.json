@@ -261,6 +261,12 @@
           "type": "integer",
           "minimum": 1
         },
+        "fair:recommended_zoom": {
+          "description": "Zoom level the model works at, copied from the base model. MLM v1.5.1 doesn't define a zoom field: https://github.com/stac-extensions/mlm/blob/v1.5.1/README.md",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 24
+        },
         "fair:split": {
           "type": "object",
           "properties": {

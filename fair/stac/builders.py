@@ -565,7 +565,7 @@ def _compose_local_preview(
 ) -> dict[str, Any] | None:
     """Compose the local fair:preview from the base preview and the training AOI.
 
-    Returns None when neither a base fair:preview nor a legacy fair:recommended_zoom is
+    Returns None when neither a base fair:preview nor a base fair:recommended_zoom is
     present to seed zoom, since center, zoom and imagery are all required by the schema.
     """
     base_preview = base_props.get("fair:preview")
@@ -691,6 +691,7 @@ def build_local_model_item(
         "fair:category",
         "mlm:total_parameters",
         "fair:flops",
+        "fair:recommended_zoom",
     ):
         if field in base_props:
             properties[field] = base_props[field]

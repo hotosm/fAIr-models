@@ -17,7 +17,7 @@ from fair.stac.inputs import IMAGE_INPUT
 from fair.utils.data import resolve_directory
 from fair.zenml.instrumentation import log_evaluation_results, mlflow_training_context
 from fair.zenml.materializers import ONNXMaterializer
-from fair.zenml.metrics import log_loss_history
+from fair.zenml.metrics import log_baseline_metrics, log_loss_history
 
 MODEL_NAME = "lundai-convnext-buildings"
 DEFAULT_HYPERPARAMETERS: dict[str, Any] = {
@@ -225,19 +225,21 @@ def evaluate_model(
     dataset_labels: str,
     hyperparameters: dict[str, Any],
     split_info: dict[str, Any],
+    base_model_weights: str,
     num_classes: int = 2,
     class_names: list[str] | None = None,
 ) -> Annotated[dict[str, Any], "metrics"]:
     """Pixel IoU and instance precision / recall / F1 / panoptic quality on the val split, with the default inference
-    parameters."""
-    from . import data, post, train
+    parameters, for the fine-tuned model and, as its baseline, the base model."""
+    from . import data, net, post, train
 
     chips_dir = Path(resolve_directory(dataset_chips[IMAGE_INPUT], "*.tif*"))
     labels = data.Labels(data.read_labels(data.labels_file(Path(resolve_directory(dataset_labels, "*.geojson")))))
-    metrics = train.evaluate(
-        train.torch_runner(trained_model), chips_dir, split_info["val_chip_names"], labels, post.Settings()
-    )
+    val_names = split_info["val_chip_names"]
+    metrics = train.evaluate(train.torch_runner(trained_model), chips_dir, val_names, labels, post.Settings())
     log_evaluation_results(metrics)
+    base = net.load(_download_checkpoint(base_model_weights))
+    log_baseline_metrics(train.evaluate(train.torch_runner(base), chips_dir, val_names, labels, post.Settings()))
     return metrics
 
 
@@ -322,6 +324,7 @@ def training_pipeline(
         dataset_labels=dataset_labels,
         hyperparameters=hyperparameters,
         split_info=split_info,
+        base_model_weights=base_model_weights,
         num_classes=num_classes,
     )
     tune_postprocess(

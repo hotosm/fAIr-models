@@ -27,7 +27,7 @@
   "properties": {
     "datetime": "2026-11-26T00:00:00Z",
     "created": "2026-11-12T00:00:00Z",
-    "updated": "2026-11-26T00:00:00Z",
+    "updated": "2026-12-14T00:00:00Z",
     "title": "LundAI ConvNeXt Buildings",
     "description": "A light decoder (2.9M trained parameters) fuses the four stages of a frozen DINOv3 ConvNeXt-T (LVD-1689M) encoder and predicts each building's interior, its perimeter and a vector field pointing to its centre. The maps are predicted at the 256 px input resolution and upsampled to twice that size for post-processing. Post-processing follows the vectors to separate touching buildings without distance-transform seeds, keeps or drops small, uncertain buildings with a fitted keep rule, and outlines the rest with straight, square walls. The decoder was trained on LundAISociety/hot-dataset v1.1 (global z19 OAM tiles with cleaned OSM labels) and is released as v1.1-a of LundAISociety/hot-models. Use it for inference at z19 as it is, or fine-tune the decoder's output head on a small set of OAM imagery with OSM labels.",
     "mlm:name": "lundai-convnext-buildings",
@@ -50,7 +50,7 @@
       "center": [85.5203, 27.6349],
       "zoom": {
         "recommended": 19,
-        "min": 17,
+        "min": 18,
         "max": 21
       },
       "imagery": {
@@ -223,20 +223,10 @@
       "training.samples_per_epoch": 48,
       "training.batch_size": 8,
       "training.learning_rate": 0.0002,
-      "training.weight_decay": 0.0001,
-      "training.l2_to_base": 0.003,
       "training.val_ratio": 0.2,
-      "training.split_seed": 42,
       "training.block_size": 4,
-      "training.tune_postprocess_trials": 30,
       "inference.confidence_threshold": 0.68,
-      "inference.border_threshold": 0.01,
-      "inference.flow_steps": 104,
-      "inference.flow_min_px": 12,
-      "inference.min_area_px": 24,
-      "inference.keep_max_area_px": 600,
-      "inference.outlines": "regular",
-      "inference.sliding_stride": 192
+      "inference.outlines": "regular"
     },
     "fair:split_spec": {
       "strategy": "spatial",
@@ -284,23 +274,7 @@
         "default": 0.0002,
         "min": 1e-7,
         "max": 1.0,
-        "description": "Main setting to tune, together with l2_to_base. AdamW learning rate for the output head. A cosine schedule decays it to 0 over the run. The default of 2e-4 was chosen by Bayesian optimisation on held-out projects (see README)."
-      },
-      {
-        "key": "weight_decay",
-        "type": "float",
-        "default": 0.0001,
-        "min": 0.0,
-        "max": 1.0,
-        "description": "Advanced: rarely needs changing. AdamW weight decay (toward 0). l2_to_base is the main regulariser."
-      },
-      {
-        "key": "l2_to_base",
-        "type": "float",
-        "default": 0.003,
-        "min": 0.0,
-        "max": 10.0,
-        "description": "Main setting to tune, together with learning_rate. Base-L2: multiplier of the sum of the squared changes to the output head's weights and bias, added to the training loss. It keeps the head near the base model's; lower it when there is more data. 0 turns it off. The default of 3e-3 was chosen by Bayesian optimisation on held-out projects (see README)."
+        "description": "AdamW learning rate for the output head, the main setting to tune. A cosine schedule decays it to 0 over the run. The default of 2e-4 was chosen by Bayesian optimisation on held-out projects (see README)."
       },
       {
         "key": "val_ratio",
@@ -311,28 +285,12 @@
         "description": "Share of chips held out for spatial validation. Blocks are added to val until this share of the chips is reached."
       },
       {
-        "key": "split_seed",
-        "type": "int",
-        "default": 42,
-        "min": 0,
-        "max": 2147483647,
-        "description": "Advanced: rarely needs changing. Seed for the block order in the spatial split. The random fallback split uses it too."
-      },
-      {
         "key": "block_size",
         "type": "int",
         "default": 4,
         "min": 1,
         "max": 32,
-        "description": "Advanced: rarely needs changing. Side length, in OAM tiles, of the spatial blocks that keep neighbouring chips together. Larger blocks separate train and val more strongly."
-      },
-      {
-        "key": "tune_postprocess_trials",
-        "type": "int",
-        "default": 30,
-        "min": 0,
-        "max": 500,
-        "description": "Optuna trials run after training to fit confidence_threshold, border_threshold, flow_steps and flow_min_px to the train chips. The result is kept only if it beats the defaults on the val chips, and is returned as recommended_inference_params. 0 skips it."
+        "description": "Side length, in OAM tiles, of the spatial blocks that keep neighbouring chips together. Larger blocks separate train and val more strongly. It rarely needs changing."
       },
       {
         "key": "confidence_threshold",
@@ -343,59 +301,11 @@
         "description": "Interior probability at which a pixel counts as building."
       },
       {
-        "key": "border_threshold",
-        "type": "float",
-        "default": 0.01,
-        "min": 0.0,
-        "max": 1.0,
-        "description": "Perimeter probability at which a pixel also counts as building, if it lies within 2 px of a pixel above confidence_threshold. Distances are in pixels of the 512 px maps used in post-processing."
-      },
-      {
-        "key": "flow_steps",
-        "type": "int",
-        "default": 104,
-        "min": 1,
-        "max": 1000,
-        "description": "How far a pixel may travel along the predicted vectors towards its building's centre, in pixels of the 512 px maps used in post-processing. Values of 48, 24 or 16 cut post-processing time by 11-27% with little or no loss in PQ."
-      },
-      {
-        "key": "flow_min_px",
-        "type": "int",
-        "default": 12,
-        "min": 1,
-        "max": 1000,
-        "description": "Number of pixels whose paths must end in the same place to make a building. Lower values find more small buildings, but also more fragments."
-      },
-      {
-        "key": "min_area_px",
-        "type": "int",
-        "default": 24,
-        "min": 0,
-        "max": 100000,
-        "description": "Buildings smaller than this many pixels of the 512 px maps are dropped. Each pixel covers about 0.022 m2 at the equator."
-      },
-      {
-        "key": "keep_max_area_px",
-        "type": "int",
-        "default": 600,
-        "min": 0,
-        "max": 100000,
-        "description": "Buildings up to this many pixels of the 512 px maps are kept only if the keep rule fitted in training accepts them (0 keeps them all). The rule looks at each building's ring, highest and mean interior probability, vector length and perimeter probability."
-      },
-      {
         "key": "outlines",
         "type": "str",
         "default": "regular",
         "values": ["regular", "regular-fill", "pixel"],
-        "description": "'regular' gives square walls and round huts. 'regular-fill' also completes dented corners, as in the polygons published with v1.1-a, and takes over twice as long to outline. 'pixel' simplifies the pixel outlines by one pixel. It is the fastest but gives no square walls."
-      },
-      {
-        "key": "sliding_stride",
-        "type": "int",
-        "default": 192,
-        "min": 64,
-        "max": 256,
-        "description": "Step in pixels between the 256 px sliding windows. 256 is plain tiling and the fastest. Smaller strides overlap more and blend the window edges."
+        "description": "'regular' gives square walls and round huts. 'regular-fill' also completes dented corners, as in the polygons published with v1.1-a, and takes over twice as long to outline. 'pixel' simplifies the pixel outlines by one pixel. It is the fastest but doesn't square the walls."
       }
     ]
   },

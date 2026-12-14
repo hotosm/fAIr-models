@@ -2,7 +2,7 @@
 
 ChesapeakeRSC v2 extracts road centerlines from RGB aerial imagery, including roads obscured by tree canopy. It uses a U-Net with a ResNet-18 encoder trained on 0.6 m NAIP imagery in the U.S. Mid-Atlantic.
 
-The [MIT-licensed weights](https://huggingface.co/isaaccorley/chesapeakersc-v2) achieve 79.0% road pixel F1 and 53.5% canopy recall on 11,345 held-out county chips. On 6,385 Delaware chips, F1 is 82.6% and canopy recall is 66.1%. The [CC0 dataset](https://huggingface.co/datasets/isaaccorley/chesapeakersc-v2) provides the chip schema, manifests, and county splits.
+The [MIT-licensed weights](https://huggingface.co/isaaccorley/chesapeakersc-v2) score 79.0% road pixel F1 (82.6% precision, 75.6% recall) on 11,345 test chips from held-out counties. The [CC0 dataset](https://huggingface.co/datasets/isaaccorley/chesapeakersc-v2) provides the chip schema, manifests, and county splits.
 
 ## Inference
 
@@ -14,7 +14,7 @@ Send north-up chips with a shared CRS in one request to connect roads across til
 
 Fine-tuning starts from the RGB checkpoint and accepts same-zoom OAM-named chips with WGS84 road labels. Polygons rasterize directly. Centerlines use a configurable road width of 4 m by default. Labels should cover all roads in each chip because unlabeled pixels count as background.
 
-Training and validation hold out whole spatial blocks and require at least two blocks. Validation reports road pixel F1 and IoU. The pipeline exports the fine-tuned model to ONNX. The supplied image uses CPU PyTorch. The shared model integration test and committed sample use synthetic road labels included with this model.
+Training and validation hold out whole spatial blocks and require at least two blocks. Validation reports road pixel F1 and IoU. The pipeline exports the fine-tuned model to ONNX. The supplied image uses CPU PyTorch. The committed sample holds OSM `highway=*` labels over OpenAerialMap imagery of Banepa, Nepal; the unit tests use synthetic chips.
 
 Follow the [fAIr contribution guide](https://hotosm.github.io/fAIr-models/contributing/model/) for installation, training, and serving commands.
 

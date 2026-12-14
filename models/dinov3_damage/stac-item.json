@@ -186,7 +186,7 @@
   "properties": {
     "datetime": "2026-12-11T00:00:00Z",
     "created": "2026-12-11T00:00:00Z",
-    "updated": "2026-12-11T00:00:00Z",
+    "updated": "2026-12-14T00:00:00Z",
     "title": "DINO Building Damage",
     "description": "Frozen DINOv3 ViT-S/16 siamese encoder with a UperNet decoder that grades each building footprint as no damage, minor damage, major damage or destroyed from post-event RGB imagery, compared with pre-event imagery when it is given. The decoder and heads were trained on the xBD (xView2) building damage dataset. Footprints come from OpenStreetMap or from a GeoJSON passed at prediction time. Fine-tuning adapts only the localization and damage heads to the labelled buildings of one event. The fair:metrics scores come from the xBD test split, which shares disaster events with the training data, so expect lower scores on a new event.",
     "mlm:name": "dinov3-damage",
@@ -210,7 +210,9 @@
     "fair:preview": {
       "center": [85.14936, 27.92352],
       "zoom": {
-        "recommended": 18
+        "recommended": 18,
+        "min": 18,
+        "max": 19
       },
       "imagery": {
         "url": "https://api.imagery.hotosm.org/raster/collections/openaerialmap/tiles/WebMercatorQuad/{z}/{x}/{y}?assets=visual&ids=6a9fc8629626406760102f7d",
@@ -521,7 +523,7 @@
       "strategy": "spatial",
       "default_ratio": 0.3,
       "seed": 42,
-      "description": "Chips are grouped into 2x2 tile blocks, the model's 512 px windows, and whole blocks are assigned to train or val with numpy default_rng(seed)."
+      "description": "Chips are grouped into 2x2 tile blocks, the model's 512 px windows. Whole blocks that touch a label are assigned to train or val, stratified by the set of damage classes each block holds, with numpy default_rng(seed)."
     },
     "fair:hyperparameters_spec": [
       {
@@ -570,7 +572,7 @@
         "default": 42,
         "min": 0,
         "max": 2147483647,
-        "description": "Seed of the block split"
+        "description": "Seed of the block split and of training"
       },
       {
         "key": "confidence_threshold",

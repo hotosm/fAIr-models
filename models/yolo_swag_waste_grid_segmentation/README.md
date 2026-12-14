@@ -77,18 +77,16 @@ Because the target is accumulations of small objects, use the finest available z
 
 ### Training parameters
 
-| Parameter                 | Default | Use                                                                                                                                                             |
-| ------------------------- | ------: | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `epochs`                  |    `20` | Number of fine-tuning passes through the training data.                                                                                                         |
-| `batch_size`              |     `4` | Number of cells per training update; increase it only when GPU memory permits. It does not affect inference.                                                    |
-| `learning_rate`           | `0.001` | Optimizer step size; reduce it when fine-tuning becomes unstable.                                                                                               |
-| `freeze_layers`           |    `10` | Number of first YOLO layers to freeze. Use `0` to freeze none; a larger value freezes more pretrained layers, which can help when fine-tuning data are limited. |
-| `val_ratio`               |   `0.1` | Target fraction of source label-polygon groups reserved for validation.                                                                                         |
-| `test_ratio`              |   `0.1` | Target fraction of source label-polygon groups reserved for final evaluation.                                                                                   |
-| `waste_overlap_threshold` |   `0.8` | Minimum waste-label coverage required for a 5 m cell to become a positive training example. Lower it when many small waste piles are labelled.                  |
-| `cell_size_m`             |   `5.0` | Training-grid edge length in metres; keep it at `5.0` unless deliberately retraining for another spatial scale.                                                 |
+| Parameter                 | Default | Use                                                                                                                                            |
+| ------------------------- | ------: | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `epochs`                  |    `20` | Number of fine-tuning passes through the training data.                                                                                        |
+| `batch_size`              |     `4` | Number of cells per training update; increase it only when GPU memory permits. It does not affect inference.                                   |
+| `learning_rate`           | `0.001` | Optimizer step size; reduce it when fine-tuning becomes unstable.                                                                              |
+| `val_ratio`               |   `0.1` | Target fraction of source label-polygon groups reserved for validation.                                                                        |
+| `test_ratio`              |   `0.1` | Target fraction of source label-polygon groups reserved for final evaluation.                                                                  |
+| `waste_overlap_threshold` |   `0.8` | Minimum waste-label coverage required for a 5 m cell to become a positive training example. Lower it when many small waste piles are labelled. |
 
-`optimizer` (`AdamW`), `scheduler` (`cosine`), `weight_decay` (`0.0001`), and `sample_fraction` (`1.0`) are also configurable; their defaults are appropriate for the supplied fine-tuning workflow.
+`optimizer` (`AdamW`), `scheduler` (`cosine`), `weight_decay` (`0.0001`), `freeze_layers` (`10`), and `sample_fraction` (`1.0`) are fixed defaults in `pipeline.py`. Training cells default to 5 m; the fine-tune form doesn't show the cell size.
 
 ### Inference parameters
 

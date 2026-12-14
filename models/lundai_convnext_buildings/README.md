@@ -94,8 +94,8 @@ IoU 0.5.
   and the vector targets are turned to match.
 - **Targets**: the same as for v1.1-a, drawn on the 256 px maps. The perimeter falls from 1 on the outline to 0 at 1 px from
   it. The interior is the part of the building that is at least 0.5 px inside its outline and not on the perimeter.
-- **Loss**: fine-tuning uses the same loss as the base model (see [Pretraining](#pretraining)) with an extra term of L2
-  regularization _toward the base model weights_, which will be referred to as base-L2: `l2_to_base` (default 3e-3) times
+- **Loss**: fine-tuning uses the same loss as the base model (see [Pretraining](#pretraining)) plus L2 regularisation toward
+  the base model weights (base-L2): 3e-3 times
   the sum of the squared changes to the head's weights and bias. The val loss leaves it out.
 - **Optimiser**: AdamW with weight decay 1e-4 (toward zero). The default learning rate is 2e-4 with a cosine decay to 0
   over `epochs` (default 50).
@@ -104,12 +104,12 @@ IoU 0.5.
 - **Early stopping**: training stops once the val loss has not improved for `early_stop_patience` epochs (default 10; 0
   turns it off).
 - **Inference parameters**: after training, Optuna fits `confidence_threshold`, `border_threshold`, `flow_steps` and
-  `flow_min_px` to the train chips (`tune_postprocess_trials`, default 30; 0 skips it), with a small penalty for moving
-  away from the defaults. The result is kept only if it beats the defaults on the val chips, and is returned as
-  `recommended_inference_params`.
-- **Recommendations**: based on the results of Bayesian optimization shown below, the recommended starting points for the
-  learning rate and base-L2 strength are 2e-4 and 3e-3, which are the defaults. Tune as needed for your data (e.g. decreasing base-L2 when more data
-  is available, or increasing it if more of the model is unfrozen).
+  `flow_min_px` to the train chips in 30 trials, with a small penalty for moving
+  away from the defaults. The result is kept only if it beats the defaults on the val chips, and is saved with the run as the
+  `recommended_inference_params` artifact. fAIr doesn't apply it: predictions use the defaults under
+  [Inference parameters](#inference-parameters). To use the tuned values, pass them as `params` in a direct `POST /predict`.
+- **Defaults**: the learning rate (2e-4) and base-L2 strength (3e-3) come from the Bayesian optimisation shown below. A
+  fine-tune can change the learning rate; base-L2 is fixed.
 
 #### Hyperparameter testing
 
@@ -164,8 +164,7 @@ values. It takes 1-3 minutes on CPU.
 
 The gain from fine-tuning is usually small, because the base model already covers a wide range of imagery, so try it
 zero-shot first. Every training step runs the frozen encoder, so a CUDA GPU is recommended. A GPU is used when present, and
-`FAIR_FORCE_CPU=1` keeps training on the CPU. The defaults below are those of the base model; a fine-tuned model's tuned
-settings are its `recommended_inference_params`.
+`FAIR_FORCE_CPU=1` keeps training on the CPU.
 
 To try it locally, run `just setup` and `just build lundai_convnext_buildings`, then
 `FAIR_CI=1 just example lundai_convnext_buildings`. This registers the model and its sample dataset (`sample/`), runs a short
@@ -175,7 +174,9 @@ fine-tune, promotes the model and predicts.
 
 The defaults are the published settings of v1.1-a from `postprocess.json`, except `outlines` (see [Settings](#settings)).
 `postprocess.json` measures pixels on the network's 256 px maps, whereas the parameters here use the 512 px maps that
-post-processing works on. Lengths here are therefore doubled, and areas are four times larger.
+post-processing works on. Lengths here are therefore doubled, and areas are four times larger. fAIr's forms and batch
+predictions accept `confidence_threshold` and `outlines`. A direct `POST /predict` to the inference container accepts every
+parameter in the table, in `params`.
 
 | Parameter              |   Default | Meaning                                                                                |
 | ---------------------- | --------: | -------------------------------------------------------------------------------------- |
@@ -193,7 +194,7 @@ The keep rule's coefficients are fixed from training and are not inference param
 ### Settings
 
 Post-processing (vector flow and outlines) takes most of the inference time. Two parameters trade this time against accuracy,
-and each can be set on its own, with everything else left at the published settings. These figures are from LundAI's v1.1-a
+and each can be set on its own in a direct `POST /predict`, with everything else left at the published settings. These figures are from LundAI's v1.1-a
 speed benchmarks. PQ is measured on the same 50 validation tiles of hot-dataset v1.1. Times are in ms per z19 tile for Python
 post-processing on one CPU thread, without the network, measured on those 50 tiles and on 10 dense Banepa tiles. With 50
 tiles, PQ differences under ~0.005 are noise.
@@ -218,11 +219,11 @@ Outlines (`outlines`, measured with 104 flow steps, which add ~38 ms of flow on 
 | `pixel`             | 0.5887 |         5.8 | pixel outline simplified by 1 px, no square walls       |
 
 PQ scores the overlap with the labels, so `pixel` scores as well as the regular outlines even though its polygons look less
-like buildings on a map. For the published polygons, set `outlines` to `regular-fill`. To run faster and keep the square
-walls, set `flow_steps` to 24. The fastest combination is `flow_steps` 16 with `outlines` set to `pixel` and `sliding_stride`
-set to 256.
+like buildings on a map. For the published polygons, set `outlines` to `regular-fill`. In a direct `POST /predict`, `flow_steps` 24
+runs faster and keeps the square walls. The fastest combination is `flow_steps` 16 with `outlines` set to `pixel` and
+`sliding_stride` set to 256.
 
-Setting `sliding_stride` to 256 uses one window per tile instead of overlapping windows. In LundAI's in-browser benchmark this
+Setting `sliding_stride` to 256 runs one window per tile, without overlap. In LundAI's in-browser benchmark this
 cut the time per tile by 27%. It also changes the outputs, and its PQ was not measured for v1.1-a.
 
 ## Compute footprint
@@ -237,8 +238,8 @@ cut the time per tile by 27%. It also changes the outputs, and its PQ was not me
 | CPU time per z19 tile, network       |   96 ms (2 threads, M4) |
 | CPU time per z19 tile, post          | ~145 ms (`regular`, M4) |
 
-The CPU times were measured with ONNX Runtime 1.28 on an Apple M4 with 2 threads and one window per tile, on 10 dense Banepa
-z19 tiles with ~47 buildings each. With the default settings a tile takes about 240 ms in total, against 182 ms for HOT
+The CPU times were measured with ONNX Runtime 1.28 on an Apple M4 with 2 threads and one window per tile (`sliding_stride` 256), on 10 dense Banepa
+z19 tiles with ~47 buildings each. With `regular` outlines and one window per tile, a tile takes about 240 ms in total, against 182 ms for HOT
 dinov3s-buildings. Post-processing time grows with the number of buildings and depends on the settings. The tables under
 [Settings](#settings) give it for each setting. The fastest combination given there took about 35 ms of post-processing per
 tile, measured on a loaded machine, so this figure is an upper bound. The inference pod requests 2 GiB of memory.

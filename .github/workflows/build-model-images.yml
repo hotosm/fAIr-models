@@ -56,6 +56,8 @@ jobs:
     needs: detect
     if: needs.detect.outputs.matrix != '{"include":[]}'
     runs-on: ubuntu-latest
+    env:
+      SMOKE_BBOX: ${{ matrix.name == 'yolo_swag_waste_grid_segmentation' && '85.5188037,27.6335167,85.5218457,27.6362307' || '85.5162048339844,27.6312238466813,85.5244445800781,27.6385236142719' }}
     # timeout-minutes: 180
     permissions:
       contents: read
@@ -174,7 +176,7 @@ jobs:
             --stac-item "${{ matrix.path }}/stac-item.json" \
             --predict-timeout 18000 \
             --image-uri "https://tiles.openaerialmap.org/62d85d11d8499800053796c1/0/62d85d11d8499800053796c2/{z}/{x}/{y}" \
-            --bbox "85.5162048339844,27.6312238466813,85.5244445800781,27.6385236142719" \
+            --bbox "$SMOKE_BBOX" \
             --zoom 18 \
             --container-name "${{ matrix.name }}-smoke-base" \
             --output "$PWD/ci-artifacts/${{ matrix.name }}-predictions-base.geojson"
@@ -188,7 +190,7 @@ jobs:
             --model-uri "/workspace/ci-artifacts/${{ matrix.name }}.onnx" \
             --stac-item "${{ matrix.path }}/stac-item.json" \
             --image-uri "https://tiles.openaerialmap.org/62d85d11d8499800053796c1/0/62d85d11d8499800053796c2/{z}/{x}/{y}" \
-            --bbox "85.5162048339844,27.6312238466813,85.5244445800781,27.6385236142719" \
+            --bbox "$SMOKE_BBOX" \
             --zoom 18 \
             --predict-timeout 18000 \
             --container-name "${{ matrix.name }}-smoke-finetuned" \

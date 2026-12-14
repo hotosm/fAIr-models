@@ -10,6 +10,7 @@ from typing import Any
 from unittest.mock import patch
 
 import numpy as np
+import pytest
 from shapely.geometry import shape
 
 
@@ -17,10 +18,15 @@ def test_split_dataset(
     toy_chips: Path,
     toy_labels: Path,
     base_hyperparameters: dict[str, Any],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Split the labelled grid cells into train, validation, and test folders."""
+    import tempfile
+
     from models.yolo_swag_waste_grid_segmentation.pipeline import CLASS_NAMES, split_dataset
 
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
     info = split_dataset.entrypoint(
         dataset_chips={"image": str(toy_chips)},
         dataset_labels=str(toy_labels),
@@ -41,6 +47,7 @@ def test_split_dataset(
     assert train_cells.isdisjoint(val_cells)
     assert train_cells.isdisjoint(test_cells)
     assert val_cells.isdisjoint(test_cells)
+    assert not list(tmp_path.glob("yolo_cls_mosaic_*"))
     areas = {split: shape(geometry) for split, geometry in info["split_areas"].items()}
     assert sorted(areas) == ["test", "train", "val"]
     assert all(area.bounds[0] >= -180 and area.bounds[2] <= 180 for area in areas.values())
@@ -112,8 +119,8 @@ def test_evaluate_model(
             base_model_weights=pretrained_weights,
         )
 
-    assert set(metrics) == {"accuracy"}
-    assert 0.0 <= metrics["accuracy"] <= 1.0
+    assert set(metrics) == {"accuracy", "waste_precision", "waste_recall", "waste_f1"}
+    assert all(0.0 <= value <= 1.0 for value in metrics.values())
     assert log_baseline.call_args.args[0] == metrics
     assert isinstance(restore.call_args_list[0].args[0], bytes)
     assert Path(restore.call_args_list[1].args[0]).read_bytes() == Path(pretrained_weights).read_bytes()
@@ -163,3 +170,58 @@ def test_load_labels_rejects_labels_without_a_label_column(tmp_path: Path) -> No
 
     with pytest.raises(ValueError, match="no `label` column"):
         load_labels(labels, "EPSG:3857")
+
+
+def test_waste_scores_read_the_confusion_matrix_as_predicted_by_true() -> None:
+    from models.yolo_swag_waste_grid_segmentation.pipeline import waste_scores
+
+    # Rows are predicted classes, columns true classes: 6 true waste cells, 4 predicted waste cells, 3 correct.
+    confusion = np.array([[10, 3], [1, 3]])
+
+    scores = waste_scores(confusion)
+
+    assert scores == pytest.approx({"waste_precision": 0.75, "waste_recall": 0.5, "waste_f1": 0.6})
+
+
+def test_waste_scores_are_zero_when_no_cell_is_predicted_waste() -> None:
+    from models.yolo_swag_waste_grid_segmentation.pipeline import waste_scores
+
+    assert waste_scores(np.array([[10, 3], [0, 0]])) == {"waste_precision": 0.0, "waste_recall": 0.0, "waste_f1": 0.0}
+
+
+def test_waste_scores_fail_without_waste_cells_in_the_test_split() -> None:
+    from models.yolo_swag_waste_grid_segmentation.pipeline import waste_scores
+
+    with pytest.raises(ValueError, match="no waste cells"):
+        waste_scores(np.array([[10, 0], [2, 0]]))
+
+
+def test_loss_history_without_a_results_file_fails(tmp_path: Path) -> None:
+    from types import SimpleNamespace
+
+    from models.yolo_swag_waste_grid_segmentation.pipeline import _log_yolo_loss_history
+
+    with pytest.raises(FileNotFoundError, match="no loss history"):
+        _log_yolo_loss_history(SimpleNamespace(trainer=SimpleNamespace(save_dir=tmp_path)))
+
+
+def test_loss_history_without_loss_columns_fails(tmp_path: Path) -> None:
+    from types import SimpleNamespace
+
+    from models.yolo_swag_waste_grid_segmentation.pipeline import _log_yolo_loss_history
+
+    (tmp_path / "results.csv").write_text("epoch, metrics/accuracy_top1\n1, 0.9\n")
+
+    with pytest.raises(ValueError, match="no train/loss and val/loss columns"):
+        _log_yolo_loss_history(SimpleNamespace(trainer=SimpleNamespace(save_dir=tmp_path)))
+
+
+def test_loss_history_without_epochs_fails(tmp_path: Path) -> None:
+    from types import SimpleNamespace
+
+    from models.yolo_swag_waste_grid_segmentation.pipeline import _log_yolo_loss_history
+
+    (tmp_path / "results.csv").write_text("epoch, train/loss, val/loss\n")
+
+    with pytest.raises(ValueError, match="has no epochs"):
+        _log_yolo_loss_history(SimpleNamespace(trainer=SimpleNamespace(save_dir=tmp_path)))

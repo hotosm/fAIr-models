@@ -538,7 +538,7 @@ def test_publish_promoted_model_covers_missing_onnx_and_local_store(
 
     mv = MagicMock()
     mv.id = "mv-1"
-    mv.run_metadata = {"fair/accuracy": 0.9}
+    mv.run_metadata = {"fair/accuracy": 0.9, "fair/baseline_metrics": {"accuracy": 0.85}}
     weights_art = MagicMock()
     weights_art.id = "weights-artifact"
     weights_art.uri = str(weights_dir)

@@ -255,7 +255,10 @@ def publish_promoted_model(
     if errs := validate_metrics_against_spec(metrics or {}, base_model_item):
         msg = f"Evaluation metrics do not match the base model's fair:metrics_spec: {errs}"
         raise RuntimeError(msg)
-    if baseline_metrics is not None and (errs := validate_metrics_against_spec(baseline_metrics, base_model_item)):
+    if baseline_metrics is None:
+        msg = f"No baseline metrics logged for {model_name} v{version}; evaluate_model must call log_baseline_metrics"
+        raise RuntimeError(msg)
+    if errs := validate_metrics_against_spec(baseline_metrics, base_model_item):
         msg = f"Baseline metrics do not match the base model's fair:metrics_spec: {errs}"
         raise RuntimeError(msg)
 

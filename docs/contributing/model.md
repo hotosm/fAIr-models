@@ -940,7 +940,10 @@ Each entry must declare:
 
     ```json title="fair:metrics_spec (yolo_swag_waste_grid_segmentation)"
     "fair:metrics_spec": [
-        {"key": "accuracy", "name": "Accuracy", "description": "Fraction of correctly classified grid cells across all classes in the evaluation dataset"}
+        {"key": "accuracy", "name": "Accuracy", "description": "Fraction of correctly classified grid cells across all classes in the evaluation dataset"},
+        {"key": "waste_precision", "name": "Waste Precision", "description": "Fraction of grid cells predicted as waste that are labelled waste in the evaluation dataset"},
+        {"key": "waste_recall", "name": "Waste Recall", "description": "Fraction of grid cells labelled waste in the evaluation dataset that are predicted as waste"},
+        {"key": "waste_f1", "name": "Waste F1", "description": "Harmonic mean of waste precision and waste recall"}
     ]
     ```
 

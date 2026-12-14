@@ -1,5 +1,6 @@
 """Prediction for the waste grid model. Serving imports this module, so it imports nothing from ZenML."""
 
+import shutil
 from typing import Any
 
 from fair.stac.inputs import IMAGE_INPUT
@@ -64,60 +65,63 @@ def predict(
 
     mosaic_path = build_mosaic(chip_paths)
     features: list[dict[str, Any]] = []
-    with rasterio.open(mosaic_path) as mosaic:
-        mosaic_crs = mosaic.crs
-        bounds = mosaic.bounds
-        nodata = mosaic.nodata
+    try:
+        with rasterio.open(mosaic_path) as mosaic:
+            mosaic_crs = mosaic.crs
+            bounds = mosaic.bounds
+            nodata = mosaic.nodata
 
-        centroid_lon = (bounds.left + bounds.right) / 2
-        centroid_lat = (bounds.bottom + bounds.top) / 2
-        target_crs = pick_utm_crs(centroid_lon, centroid_lat) if mosaic_crs.is_geographic else mosaic_crs
+            centroid_lon = (bounds.left + bounds.right) / 2
+            centroid_lat = (bounds.bottom + bounds.top) / 2
+            target_crs = pick_utm_crs(centroid_lon, centroid_lat) if mosaic_crs.is_geographic else mosaic_crs
 
-        to_proj = Transformer.from_crs(mosaic_crs, target_crs, always_xy=True)
-        xs = [bounds.left, bounds.left, bounds.right, bounds.right]
-        ys = [bounds.bottom, bounds.top, bounds.bottom, bounds.top]
-        px, py = to_proj.transform(xs, ys)
-        bounds_proj = (min(px), min(py), max(px), max(py))
+            to_proj = Transformer.from_crs(mosaic_crs, target_crs, always_xy=True)
+            xs = [bounds.left, bounds.left, bounds.right, bounds.right]
+            ys = [bounds.bottom, bounds.top, bounds.bottom, bounds.top]
+            px, py = to_proj.transform(xs, ys)
+            bounds_proj = (min(px), min(py), max(px), max(py))
 
-        grid = build_grid_gdf(bounds_proj, cell_size_m, target_crs)
-        if bbox is not None:
-            to_target = Transformer.from_crs("EPSG:4326", target_crs, always_xy=True)
-            west, south, east, north = (float(v) for v in bbox)
-            x0, y0 = to_target.transform(west, south)
-            x1, y1 = to_target.transform(east, north)
-            aoi = box(min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1))
-            grid = grid[grid.intersects(aoi)]
-        utm_to_mosaic = Transformer.from_crs(target_crs, mosaic_crs, always_xy=True)
-        to_wgs84 = Transformer.from_crs(target_crs, "EPSG:4326", always_xy=True)
+            grid = build_grid_gdf(bounds_proj, cell_size_m, target_crs)
+            if bbox is not None:
+                to_target = Transformer.from_crs("EPSG:4326", target_crs, always_xy=True)
+                west, south, east, north = (float(v) for v in bbox)
+                x0, y0 = to_target.transform(west, south)
+                x1, y1 = to_target.transform(east, north)
+                aoi = box(min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1))
+                grid = grid[grid.intersects(aoi)]
+            utm_to_mosaic = Transformer.from_crs(target_crs, mosaic_crs, always_xy=True)
+            to_wgs84 = Transformer.from_crs(target_crs, "EPSG:4326", always_xy=True)
 
-        cell_ids = grid.index
-        if params.get("show_progress"):
-            from tqdm.auto import tqdm
+            cell_ids = grid.index
+            if params.get("show_progress"):
+                from tqdm.auto import tqdm
 
-            cell_ids = tqdm(cell_ids, desc="Predicting cells", unit="cell")
-        for idx in cell_ids:
-            cell_geom = grid.loc[idx, "geometry"]
-            arr = read_cell_array_from_mosaic(mosaic, cell_geom, utm_to_mosaic, nodata)
-            if arr is None or arr.size == 0:
-                continue
+                cell_ids = tqdm(cell_ids, desc="Predicting cells", unit="cell")
+            for idx in cell_ids:
+                cell_geom = grid.loc[idx, "geometry"]
+                arr = read_cell_array_from_mosaic(mosaic, cell_geom, utm_to_mosaic, nodata)
+                if arr is None or arr.size == 0:
+                    continue
 
-            rgb = np.ascontiguousarray(np.transpose(arr, (1, 2, 0)))
-            resized = Image.fromarray(rgb, mode="RGB").resize(
-                (MODEL_INPUT_SIZE, MODEL_INPUT_SIZE), Image.Resampling.BILINEAR
-            )
-            batch = np.asarray(resized).transpose(2, 0, 1)[np.newaxis, ...].astype(np.float32) / 255.0
+                rgb = np.ascontiguousarray(np.transpose(arr, (1, 2, 0)))
+                resized = Image.fromarray(rgb, mode="RGB").resize(
+                    (MODEL_INPUT_SIZE, MODEL_INPUT_SIZE), Image.Resampling.BILINEAR
+                )
+                batch = np.asarray(resized).transpose(2, 0, 1)[np.newaxis, ...].astype(np.float32) / 255.0
 
-            probs = np.asarray(session.run(None, {input_name: batch})[0]).reshape(-1)
-            waste_confidence = float(probs[waste_idx])
-            if waste_confidence < confidence_threshold:
-                continue
+                probs = np.asarray(session.run(None, {input_name: batch})[0]).reshape(-1)
+                waste_confidence = float(probs[waste_idx])
+                if waste_confidence < confidence_threshold:
+                    continue
 
-            geom_wgs84 = shapely_transform(lambda x, y, _z=None: to_wgs84.transform(x, y), cell_geom)
-            features.append(
-                {
-                    "type": "Feature",
-                    "properties": {"class": 1, "confidence": round(waste_confidence, 4)},
-                    "geometry": mapping(geom_wgs84),
-                }
-            )
+                geom_wgs84 = shapely_transform(lambda x, y, _z=None: to_wgs84.transform(x, y), cell_geom)
+                features.append(
+                    {
+                        "type": "Feature",
+                        "properties": {"class": 1, "confidence": round(waste_confidence, 4)},
+                        "geometry": mapping(geom_wgs84),
+                    }
+                )
+    finally:
+        shutil.rmtree(mosaic_path.parent)
     return {"type": "FeatureCollection", "features": features}

@@ -8,6 +8,7 @@ from models.yolo_swag_waste_grid_segmentation.pipeline import (
     align_bounds_to_labels,
     build_grid_gdf,
     classify_cells,
+    split_cells,
 )
 
 
@@ -70,3 +71,18 @@ def test_cell_sized_labels_off_the_imagery_grid_still_fill_whole_cells() -> None
     assert len(waste_cells) == 1
     assert waste_cells.geometry.iloc[0].equals_exact(label_square, tolerance=1e-9)
     assert grid_bounds[0] <= imagery_bounds[0] and grid_bounds[1] <= imagery_bounds[1]
+
+
+def test_sampled_background_cells_that_overlap_no_background_polygon_are_split_one_by_one() -> None:
+    grid = build_grid_gdf((0, 0, 50, 50), 5.0, "EPSG:32630")
+    waste = box(0, 0, 5, 5).union(box(20, 20, 25, 25)).union(box(40, 40, 45, 45))
+    small_background = [box(10, 10, 12, 12), box(30, 30, 32, 32), box(5, 40, 7, 42)]
+    background_polygons = gpd.GeoDataFrame({"label": [0, 0, 0]}, geometry=small_background, crs="EPSG:32630")
+
+    cells = classify_cells(grid, waste, 0.8, background_union=background_polygons.geometry.union_all(), seed=42)
+    background_cells = cells[cells.label == 0]
+    assert background_polygons.geometry.union_all().intersection(background_cells.geometry.union_all()).area == 0
+    split = split_cells(background_cells, background_polygons, 0.1, 0.1, seed=42)
+
+    assert sorted(split) == sorted(background_cells.index)
+    assert sorted(split.values()) == ["test", "train", "val"]

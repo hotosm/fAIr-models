@@ -8,6 +8,8 @@ SWAG screens georeferenced, very-high-resolution RGB aerial or UAV imagery for v
 
 The pretrained weights, labels, and preparation utilities come from the [YOLO Solid Waste Assessment on Grids source repository](https://github.com/GIScience/solid-waste-detection-for-fAIr). Its training data comprises 60 OpenAerialMap scenes; the source repository is released under the MIT License. The model is based on the accompanying [SWAG preprint](https://doi.org/10.48550/arXiv.2605.02316). Review the licence of each source image before reusing training imagery.
 
+The source repository reports a top-1 test accuracy of 91.32% ± 3.16%. This is the mean ± standard deviation over 10 scene-held-out cross-validation folds, each keeping all tiles of a scene in one split. Fine-tuning reports test-split accuracy and waste precision, recall and F1 for the fine-tuned and base models.
+
 ## Training coverage and examples
 
 The pretrained SWAG dataset covers geographically diverse OpenAerialMap scenes. The map below shows the source training-scene distribution.
@@ -26,15 +28,15 @@ Images are from the [SWAG source repository](https://github.com/GIScience/solid-
 
 SWAG is a two-class YOLO26x classifier. The published ONNX model accepts one RGB grid cell as a `1 × 3 × 128 × 128` `float32` tensor and returns `1 × 2` class scores for `background` and `waste`. The pipeline creates the spatial grid before classification and restores the grid-cell geometry in the GeoJSON output.
 
-Fine-tuning starts with a mosaic of the supplied imagery and a GeoJSON or GeoPackage label file. Features with `label = 1` mark waste and features with `label = 0` mark reviewed background; both are required. A cell is labelled `waste` when at least 80% of its area is covered by a waste label. All cells from one source label polygon stay together in train, validation, or test.
+Fine-tuning starts with a mosaic of the supplied imagery and a GeoJSON or GeoPackage label file. Features with `label = 1` mark waste and are required. Features with `label = 0` mark reviewed background and are optional. A cell is labelled `waste` when at least 80% of its area is covered by a waste label, and `background` when a background label covers the same share (`waste_overlap_threshold`, default 0.8). When no cell qualifies as background, the pipeline samples up to one background cell per waste cell at random from cells below the waste threshold with at most 20% nodata. All cells from one source label polygon stay together in train, validation, or test.
 
 ### Labeling guidance
 
 - **Define the positive class consistently.** Label only exposed, openly dumped waste that forms a clearly defined, densely covered area: visible waste should cover about 80% or more of the area being labelled. Do not label sparse, ambiguous, or mostly occluded material as a waste pile.
-- **Prioritise variety and spatial coverage.** Select waste piles with varied appearance, material, size, and setting, and distribute them as evenly as practical across the training area. Train, validation, and test are assigned by source polygon, so provide enough separate waste and background polygons to populate all three splits.
+- **Prioritise variety and spatial coverage.** Select waste piles with varied appearance, material, size, and setting, and distribute them as evenly as practical across the training area. Train, validation, and test are assigned by source polygon, so provide at least three separate waste polygons, and at least three background polygons if you add any. Sampled background cells are split one by one.
 - **Handle very large piles selectively.** You may label smaller, representative parts of a very large pile instead of its full extent. The pipeline converts the selected geometry into 5 m × 5 m training cells and keeps all cells from each selected polygon in one split.
 - **Adapt the overlap threshold for very small piles.** The default `waste_overlap_threshold` is `0.8`, so a waste polygon must cover at least 80% of a 5 m grid cell for that cell to become a positive training example. If the imagery contains many genuine but very small piles, lowering this hyperparameter can retain more useful positive cells. Treat lowering the threshold as a deliberate local-data choice: a lower threshold also makes each positive cell less visually pure.
-- **Add reviewed background polygons.** `label = 0` background polygons are required and are split as complete source polygons, just like waste. Include representative hard negatives (visually noisy vegetation, rubble, beaches, mosaic or patterned ground surfaces, bright water-reflection artefacts, building materials, and clothes laid out to dry) along with ordinary clean background. Do not mass-label unreviewed cells.
+- **Add reviewed background polygons.** `label = 0` background polygons are split as complete source polygons, just like waste. Without them, the pipeline samples background cells at random, which can include unlabelled waste. Include representative hard negatives (visually noisy vegetation, rubble, beaches, mosaic or patterned ground surfaces, bright water-reflection artefacts, building materials, and clothes laid out to dry) along with ordinary clean background. Do not mass-label unreviewed cells.
 
 The [extra-large checkpoint](https://raw.githubusercontent.com/GIScience/solid-waste-detection-for-fAIr/9f62fd1e4de6905a38620c195a6e62bcef280956/data/checkpoint/checkpoint_v1_extra_large.pt) is the pinned base model used by this pipeline.
 
@@ -65,7 +67,7 @@ SWAG does not identify waste material types, trace exact pile boundaries, or est
 
 - Results depend on image quality, ground sampling distance, illumination, occlusion, and whether local waste appearance resembles the OAM training scenes. Local fine-tuning is recommended before operational use in a new geography or sensor setting.
 - The fixed grid trades boundary detail for consistent area coverage. A positive cell can include both waste and non-waste land, and small piles can be missed when they do not cover the configured threshold of a cell.
-- Tile zoom is not a fixed ground resolution: metres per pixel vary with latitude, and an OAM service can resample imagery beyond its native resolution. The serving runtime accepts its global zoom range without enforcing this model's STAC zoom metadata. Check the source imagery's native ground sampling distance and the number of native pixels per cell before relying on a prediction.
+- Tile zoom is not a fixed ground resolution: metres per pixel vary with latitude, and an OAM service can resample imagery beyond its native resolution. The serving runtime accepts zoom 14 to 22. Check the source imagery's native ground sampling distance and the number of native pixels per cell before relying on a prediction.
 - Grouping cells by source polygon reduces leakage between splits, but it is not an independent field campaign. Reported accuracy should not be interpreted as a guarantee of performance in another area.
 - Predictions should be reviewed by a domain expert before publication, enforcement, or resource-allocation decisions.
 
@@ -73,7 +75,7 @@ SWAG does not identify waste material types, trace exact pile boundaries, or est
 
 ### Zoom Level
 
-Because the target is accumulations of small objects, use the finest available zoom level for the imagery and keep to the recommended zoom level of 22.
+Because the target is accumulations of small objects, use the finest zoom level the imagery supports. The preview opens at zoom 18 and allows zoom 14 to 22.
 
 ### Training parameters
 

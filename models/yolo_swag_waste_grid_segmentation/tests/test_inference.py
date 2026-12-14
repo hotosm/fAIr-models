@@ -98,6 +98,19 @@ def test_predict_requires_a_confidence_threshold(toy_chips: Path) -> None:
         predict(_StubSession(_probabilities_for_waste_confidence(0.9)), {"image": str(toy_chips)}, {})
 
 
+def test_predict_removes_its_mosaic(toy_chips: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import tempfile
+
+    from models.yolo_swag_waste_grid_segmentation.predict import predict
+
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    predict(
+        _StubSession(_probabilities_for_waste_confidence(0.9)), {"image": str(toy_chips)}, {"confidence_threshold": 0.5}
+    )
+
+    assert not list(tmp_path.glob("yolo_cls_mosaic_*"))
+
+
 def test_build_mosaic_merges_rgba_and_rgb_chips_into_rgb(tmp_path: Path) -> None:
     import rasterio
     from rasterio.transform import from_origin

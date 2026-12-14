@@ -1,4 +1,4 @@
-ARG FAIR_PY_OPS_VERSION=0.3.41
+ARG FAIR_PY_OPS_VERSION=0.6.0
 
 # Builder stage: training + batch dependencies.
 FROM ghcr.io/astral-sh/uv:0.11.8-python3.13-trixie-slim AS builder

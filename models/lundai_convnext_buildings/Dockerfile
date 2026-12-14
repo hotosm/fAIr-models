@@ -1,4 +1,4 @@
-ARG FAIR_PY_OPS_VERSION=0.3.41
+ARG FAIR_PY_OPS_VERSION=0.6.0
 
 # Builder stage: training + batch dependencies.
 # build-essential is for psutil 5.9.8 (via zenml), which has no arm64 wheel and compiles from source on arm64 builds.

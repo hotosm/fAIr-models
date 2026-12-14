@@ -104,7 +104,7 @@ IoU 0.5.
 - **Early stopping**: training stops once the val loss has not improved for `early_stop_patience` epochs (default 10; 0
   turns it off).
 - **Inference parameters**: after training, Optuna fits `confidence_threshold` to the train chips in
-  `tune_postprocess_trials` trials (default 30), with a small penalty for moving away from the default. The run saves the
+  `tune_postprocess_trials` trials (default 15), with a small penalty for moving away from the default. The run saves the
   fitted value as its `recommended_inference_params` artifact if it scores a higher PQ than the default on the val chips,
   and the default if it does not. Promotion makes the saved value the fine-tuned model's default `confidence_threshold`.
   Set `tune_postprocess_trials` to 0 to turn tuning off.

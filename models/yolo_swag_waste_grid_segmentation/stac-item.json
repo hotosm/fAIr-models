@@ -45,7 +45,7 @@
     "fair:pinned": true,
     "fair:preview": {
       "center": [-0.22, 5.5464],
-      "zoom": { "recommended": 18, "min": 14, "max": 22 },
+      "zoom": { "recommended": 22, "min": 14, "max": 22 },
       "imagery": {
         "url": "https://api.imagery.hotosm.org/raster/collections/openaerialmap/items/66e40ff3cd0baa0001b6212f/tiles/WebMercatorQuad/{z}/{x}/{y}?assets=visual",
         "type": "tms",

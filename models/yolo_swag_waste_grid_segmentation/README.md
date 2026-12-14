@@ -75,7 +75,7 @@ SWAG does not identify waste material types, trace exact pile boundaries, or est
 
 ### Zoom Level
 
-Because the target is accumulations of small objects, use the finest zoom level the imagery supports. The preview opens at zoom 18 and allows zoom 14 to 22.
+The model was trained on imagery of about 0.04 m per pixel (`gsd` 0.037), which is zoom 22 near the equator. At coarser zooms it flags rooftops and streets as waste: at the Old Fadama preview, the base model marks about 44% of cells as waste at zoom 19 and mostly the scrap yard at zoom 22. Use the finest zoom the imagery supports. The preview opens at zoom 22 and allows zoom 14 to 22.
 
 ### Training parameters
 

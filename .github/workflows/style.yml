@@ -116,3 +116,4 @@ jobs:
           uv venv /tmp/verify-env
           VIRTUAL_ENV=/tmp/verify-env uv pip install dist/*.whl
           /tmp/verify-env/bin/python -c "import fair; print(fair.__version__)"
+          /tmp/verify-env/bin/fair --help

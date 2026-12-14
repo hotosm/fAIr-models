@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["httpx>=0.27"]
+# dependencies = ["httpx>=0.27", "rasterio>=1.4"]
 # ///
 """Put one model, base and fine-tuned, into a local fAIr try-now page run from fAIr's published images.
 
@@ -16,6 +16,7 @@ Tested on Linux only. It runs the pull request's code with access to the Docker 
 
 import argparse
 import json
+import math
 import re
 import subprocess
 import sys
@@ -26,6 +27,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+import rasterio
 
 MODELS_ROOT = Path(__file__).resolve().parent.parent
 CACHE = Path.home() / ".cache" / "fair-try"
@@ -267,10 +269,15 @@ class TrainingData:
     origin: str
 
     @classmethod
-    def from_sample(cls, model_directory: Path, input_names: list[str], zoom: int) -> "TrainingData":
+    def from_sample(cls, model_directory: Path, input_names: list[str]) -> "TrainingData":
         sample = model_directory / "sample"
         item = json.loads((sample / "stac-item.json").read_text())
         properties = item["properties"]
+        chips = next(asset["href"] for asset in item["assets"].values() if "data" in asset["roles"])
+        # The zoom the sample was built at, read back as fair.sample does: one COG block per chip.
+        with rasterio.open(sample / chips) as cog:
+            require(cog.crs == "EPSG:3857", f"{sample / chips} is in {cog.crs}; a packed sample is in EPSG:3857")
+            zoom = round(math.log2(2 * math.pi * 6378137 / (cog.res[0] * cog.block_shapes[0][0])))
         sources = {link.get("title"): link["href"] for link in item["links"] if link["rel"] == "source"}
         if all(f"Imagery for input {name}" in sources for name in input_names):
             imagery = {name: sources[f"Imagery for input {name}"] for name in input_names}
@@ -464,9 +471,9 @@ class Trial:
     def training_data(self) -> TrainingData:
         properties = self.source.item["properties"]
         input_names = [model_input["name"] for model_input in properties["mlm:input"]]
-        zoom = self.args.zoom or properties["fair:preview"]["zoom"]["recommended"]
         if not self.args.labels:
-            return TrainingData.from_sample(self.source.directory, input_names, zoom)
+            return TrainingData.from_sample(self.source.directory, input_names)
+        zoom = self.args.zoom or properties["fair:preview"]["zoom"]["recommended"]
         return TrainingData.from_labels(
             self.args.labels, imagery_by_input(self.args.imagery, input_names), zoom, self.args.class_property
         )

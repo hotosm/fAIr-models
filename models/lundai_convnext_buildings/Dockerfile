@@ -1,3 +1,5 @@
+ARG FAIR_PY_OPS_VERSION=0.3.41
+
 # Builder stage: training + batch dependencies.
 # build-essential is for psutil 5.9.8 (via zenml), which has no arm64 wheel and compiles from source on arm64 builds.
 FROM ghcr.io/astral-sh/uv:0.11.8-python3.13-trixie-slim AS builder
@@ -6,7 +8,7 @@ ENV UV_SYSTEM_PYTHON=1 UV_LINK_MODE=copy
 RUN apt-get update && apt-get install -y --no-install-recommends build-essential \
     && rm -rf /var/lib/apt/lists/*
 
-ARG FAIR_PY_OPS_VERSION=0.3.41
+ARG FAIR_PY_OPS_VERSION
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv pip install --no-sources \
     torch==2.14.1 \
@@ -41,7 +43,7 @@ ENTRYPOINT ["/usr/local/bin/python"]
 # Test stage: pytest extras for CI.
 FROM runtime AS test
 COPY --from=ghcr.io/astral-sh/uv:0.11.8 /uv /usr/local/bin/uv
-ARG FAIR_PY_OPS_VERSION=0.3.41
+ARG FAIR_PY_OPS_VERSION
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv pip install --system "fair-py-ops[test]==${FAIR_PY_OPS_VERSION}"
 
@@ -50,7 +52,7 @@ FROM ghcr.io/astral-sh/uv:0.11.8-trixie-slim AS inference-builder
 ENV UV_PYTHON_INSTALL_DIR=/python UV_PYTHON_PREFERENCE=only-managed
 RUN uv python install 3.13
 WORKDIR /app
-ARG FAIR_PY_OPS_VERSION=0.3.41
+ARG FAIR_PY_OPS_VERSION
 RUN --mount=type=cache,target=/python/.cache/uv \
     uv venv && uv pip install --no-sources \
     "fair-py-ops[serve]==${FAIR_PY_OPS_VERSION}" \

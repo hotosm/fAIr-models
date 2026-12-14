@@ -5,7 +5,7 @@ ARG FAIR_PY_OPS_VERSION=0.3.41
 COPY models/chesapeake_rsc_v2/requirements-inference.txt /tmp/requirements-inference.txt
 
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv pip install --index-url https://download.pytorch.org/whl/cpu torch==2.15.0 torchvision==0.29.2 \
+    uv pip install torch==2.15.0 torchvision==0.29.2 \
     && uv pip install \
     -r /tmp/requirements-inference.txt \
     "fair-py-ops[k8s,serve]==${FAIR_PY_OPS_VERSION}" \

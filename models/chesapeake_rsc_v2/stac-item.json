@@ -339,7 +339,9 @@
     "mlm:training": {
       "href": "ghcr.io/hotosm/fair-models/chesapeake_rsc_v2:latest",
       "type": "application/vnd.oci.image.index.v1+json",
-      "roles": ["mlm:training-runtime"]
+      "roles": ["mlm:training-runtime"],
+      "mlm:accelerator": "cuda",
+      "mlm:accelerator_count": 1
     }
   },
   "links": [

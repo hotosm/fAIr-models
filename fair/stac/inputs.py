@@ -25,7 +25,7 @@ def optional_input_names(model_item: pystac.Item) -> list[str]:
 
 def require_imagery_for_inputs(model_item: pystac.Item, imagery_names: Iterable[str]) -> list[str]:
     """The model's input names that have imagery, in item order; raises ValueError unless the names are slugs,
-    every required input has imagery and no other name does."""
+    every required input has imagery and every imagery name is an input."""
     names = input_names(model_item)
     if invalid := [name for name in names if not INPUT_NAME_PATTERN.fullmatch(name)]:
         raise ValueError(f"Model '{model_item.id}' has input names that are not slugs: {invalid}")

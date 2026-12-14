@@ -74,7 +74,7 @@ digits, `_` or `-`: `image` for a single image, `post` and `pre` for a pair.
 A dataset holds each input's chips in the asset `chips-<input name>`, and the
 pipelines receive `dataset_chips` and `input_images` as `{input name: path}`.
 MLM's [Model Input Object](https://github.com/stac-extensions/mlm/blob/v1.5.1/README.md#model-input-object)
-has no field for an input a prediction may leave out, so fAIr adds
+doesn't define a field for an input a prediction may leave out, so fAIr adds
 `fair:optional`. An input with `"fair:optional": true` may be left out of a
 prediction: `input_images` then lacks it, and `predict` must work without it.
 The first input is always required.

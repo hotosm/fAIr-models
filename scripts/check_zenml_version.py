@@ -1,6 +1,6 @@
 """Assert the pinned ZenML version is consistent everywhere in the repo.
 
-Canonical source: `pyproject.toml [project].dependencies` -> `zenml==X.Y.Z`.
+Canonical source: `pyproject.toml [project.optional-dependencies].pipeline` -> `zenml==X.Y.Z`.
 Every other reference to a ZenML version must match. With --remote, also
 asserts `ghcr.io/hotosm/zenml-postgres:VERSION` exists on the registry.
 """
@@ -22,10 +22,10 @@ DEP_RE = re.compile(r"^zenml(?:\[[^\]]+\])?\s*(==|>=)\s*(\S+)$")
 
 def canonical_version() -> str:
     data = tomllib.loads(PYPROJECT.read_text())
-    for dep in data["project"]["dependencies"]:
+    for dep in data["project"]["optional-dependencies"]["pipeline"]:
         if dep.startswith("zenml==") or dep == "zenml":
             return dep.removeprefix("zenml==")
-    raise RuntimeError("pyproject.toml [project].dependencies has no `zenml==X.Y.Z` pin")
+    raise RuntimeError("pyproject.toml [project.optional-dependencies].pipeline has no `zenml==X.Y.Z` pin")
 
 
 def check_pyproject(version: str) -> list[str]:
@@ -103,7 +103,7 @@ def main() -> int:
     args = parser.parse_args()
 
     version = canonical_version()
-    print(f"canonical ZenML version: {version}  (pyproject.toml [project].dependencies)")
+    print(f"canonical ZenML version: {version}  (pyproject.toml [project.optional-dependencies].pipeline)")
 
     failures = check_pyproject(version)
     for path, label, pat in FILE_CHECKS:

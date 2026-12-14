@@ -45,7 +45,7 @@ ARG FAIR_PY_OPS_VERSION=0.3.41
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv pip install --system "fair-py-ops[test]==${FAIR_PY_OPS_VERSION}"
 
-# Inference builder: distroless-ready venv. The inference path (pipeline.predict -> data, post, outlines) needs no torch.
+# Inference builder: distroless-ready venv. The inference path (predict -> data, post, outlines) needs no torch.
 FROM ghcr.io/astral-sh/uv:0.11.8-trixie-slim AS inference-builder
 ENV UV_PYTHON_INSTALL_DIR=/python UV_PYTHON_PREFERENCE=only-managed
 RUN uv python install 3.13

@@ -12,6 +12,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - add ZenML integration for model promotion and STAC catalog synchronization
 - implement STAC catalog management and builders for datasets and models
 
+## v0.7.0 (2026-12-15)
+
+### Refactor
+
+- rename the buildings model to dinov3_convnext_buildings and split the model guide
+
 ## v0.6.1 (2026-12-15)
 
 ### Fix

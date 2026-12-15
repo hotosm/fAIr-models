@@ -47,22 +47,22 @@
     "fair:memory_limit": "4Gi",
     "gsd": 0.3,
     "fair:preview": {
-      "center": [85.5203, 27.6349],
+      "center": [-13.2372, 8.4753],
       "zoom": {
         "recommended": 19,
         "min": 18,
         "max": 21
       },
       "imagery": {
-        "url": "https://tiles.openaerialmap.org/62d85d11d8499800053796c1/0/62d85d11d8499800053796c2/{z}/{x}/{y}",
+        "url": "https://tiles.openaerialmap.org/690585b76415e43597ffd7ea/0/690585b76415e43597ffd7eb/{z}/{x}/{y}",
         "type": "tms",
-        "name": "OpenAerialMap - Banepa",
+        "name": "OpenAerialMap - Freetown",
         "attribution": "OpenAerialMap"
       },
       "place": {
-        "name": "Banepa",
-        "country": "Nepal",
-        "country_code": "NP"
+        "name": "Freetown",
+        "country": "Sierra Leone",
+        "country_code": "SL"
       }
     },
     "keywords": ["building", "instance-segmentation", "polygon"],

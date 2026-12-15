@@ -1,8 +1,8 @@
 """Build the base model's checkpoint and ONNX export from DINOv3's ConvNeXt-T and the decoder of
-LundAISociety/hot-models v1.1-a. The ConvNeXt is gated, so the HF token must have accepted its licence. Upload both
+LundAISociety/hot-models v1.1-a. The ConvNeXt is gated, so the HF token must have accepted its license. Upload both
 files to where the `checkpoint` and `model` assets of stac-item.json point.
 
-    uv run python models/lundai_convnext_buildings/scripts/build_checkpoint.py OUT_DIR
+    uv run python models/dinov3_convnext_buildings/scripts/build_checkpoint.py OUT_DIR
 """
 
 import sys
@@ -15,7 +15,7 @@ from huggingface_hub import hf_hub_download
 from transformers import AutoModel
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from models.lundai_convnext_buildings import net
+from models.dinov3_convnext_buildings import net
 
 
 def main(out: Path) -> None:

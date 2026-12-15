@@ -173,7 +173,7 @@ def inference_pipeline(): ...
         assert "README.md" in errors[0]
 
     def test_validates_real_example(self) -> None:
-        model_dir = Path(__file__).resolve().parent.parent / "models" / "lundai_convnext_buildings"
+        model_dir = Path(__file__).resolve().parent.parent / "models" / "dinov3_convnext_buildings"
         assert validate_model(model_dir) == []
 
 

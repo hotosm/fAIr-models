@@ -34,7 +34,7 @@ COPY --from=builder /usr/local/bin /usr/local/bin
 
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 
-COPY models/lundai_convnext_buildings models/lundai_convnext_buildings
+COPY models/dinov3_convnext_buildings models/dinov3_convnext_buildings
 COPY models/conftest.py models/conftest.py
 COPY models/test_integration.py models/test_integration.py
 
@@ -62,8 +62,8 @@ RUN --mount=type=cache,target=/python/.cache/uv \
     shapely==2.1.2 \
     affine==2.4.0
 COPY models/__init__.py /app/models/__init__.py
-COPY models/lundai_convnext_buildings /app/models/lundai_convnext_buildings
-RUN rm -rf /app/models/lundai_convnext_buildings/tests /app/models/lundai_convnext_buildings/scripts
+COPY models/dinov3_convnext_buildings /app/models/dinov3_convnext_buildings
+RUN rm -rf /app/models/dinov3_convnext_buildings/tests /app/models/dinov3_convnext_buildings/scripts
 
 # Inference stage: distroless live-serving runtime.
 FROM gcr.io/distroless/python3-debian12:nonroot AS inference

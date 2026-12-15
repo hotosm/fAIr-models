@@ -12,8 +12,8 @@ import rasterio
 import shapely
 from rasterio.warp import transform_bounds
 
-from models.lundai_convnext_buildings import data
-from models.lundai_convnext_buildings.predict import postprocess, predict, preprocess
+from models.dinov3_convnext_buildings import data
+from models.dinov3_convnext_buildings.predict import postprocess, predict, preprocess
 
 
 def stub_maps(window: np.ndarray) -> np.ndarray:
@@ -91,7 +91,7 @@ def small_building_maps() -> np.ndarray:
 
 def test_keep_rule_decides_small_buildings() -> None:
     """A building under keep_max_area_px is kept only if the keep rule says so; keep_max_area_px 0 turns it off."""
-    from models.lundai_convnext_buildings import outlines, post
+    from models.dinov3_convnext_buildings import outlines, post
 
     maps = small_building_maps()
     assert outlines.instance_map(maps, **post.Settings().flow()).max() == 1  # a clear building passes the fitted rule
@@ -103,7 +103,7 @@ def test_keep_rule_decides_small_buildings() -> None:
 
 def test_perimeter_joins_the_building_only_next_to_its_interior() -> None:
     """A perimeter pixel above border_threshold is building within 2 px of the interior, and not farther away."""
-    from models.lundai_convnext_buildings import outlines, post
+    from models.dinov3_convnext_buildings import outlines, post
 
     maps = small_building_maps()
     settings = post.Settings.from_params({"keep_max_area_px": 0})

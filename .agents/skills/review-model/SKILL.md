@@ -5,8 +5,8 @@ description: Reviews a fAIr-models model pull request, from the code to the pred
 
 # Reviewing a fAIr model
 
-A review answers two questions: can a mapper use this model in a real project, and is every claim
-in the pull request true? Check each claim against a source or a rerun.
+A review checks that a mapper can use the model in a real project and that every claim in the
+pull request holds, against a source or a rerun.
 
 [Contributing a model](../../../docs/contributing/model.md) sets the rules. Run the steps in
 order. If `just try` in step 4 fails, report that and skip steps 6 and 8.
@@ -23,9 +23,9 @@ Write each finding with the file and line, what is wrong, the evidence, and the 
    use.
 3. Every CI check passes. Note the predict time, parameters and FLOPs from the
    `build-model-images.yml` job summary.
-4. Go through the PR Checklist in the guide; each unmet item is a finding.
+4. Go through the PR checklist in the guide; each unmet item is a finding.
 
-## 2. Pretraining, test score and licences
+## 2. Pretraining, test score and licenses
 
 1. Name the pretraining data of every part (encoder, decoder, heads), and check
    `mlm:pretrained_source` says it.
@@ -33,7 +33,7 @@ Write each finding with the file and line, what is wrong, the evidence, and the 
    training. The README and item description say where the model was tested.
 3. Reproduce the test score from the published weights, or ask for the data and command that
    produce it.
-4. Check each licence (code, weights, training data) against its source. The item's `license`
+4. Check each license (code, weights, training data) against its source. The item's `license`
    must match.
 
 ## 3. Splits
@@ -45,7 +45,7 @@ Write each finding with the file and line, what is wrong, the evidence, and the 
 
 ## 4. Run it
 
-1. `just try <model>`, or `just try <PR number>` after reading the diff (its code gets the
+1. Run `just down`, then `just try <model>`, or `just try <PR number>` after reading the diff (its code gets the
    Docker socket).
 2. Look at the base model's predictions at the `fair:preview` location. Would a mapper trust
    them at first sight: clean shapes, sensible classes, nothing over clouds or empty land?
@@ -83,7 +83,7 @@ Write each finding with the file and line, what is wrong, the evidence, and the 
    try-now.
 2. Every output attribute matches the item's `mlm:output` and the README.
 3. Read both STAC items on `http://localhost:8082` and open View details for both models: the
-   description, scores against the base model, split map, loss chart and licence tell a mapper
+   description, scores against the base model, split map, loss chart and license tell a mapper
    what the model does, where it works and how good it is.
 
 ## Report

@@ -1,4 +1,4 @@
-"""Prediction for lundai-convnext-buildings. Serving imports this module, so it imports nothing from ZenML."""
+"""Prediction for dinov3-convnext-buildings. Serving imports this module, so it imports nothing from ZenML."""
 
 from pathlib import Path
 from typing import Any

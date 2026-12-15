@@ -7,7 +7,7 @@
     "https://stac-extensions.github.io/version/v1.2.0/schema.json",
     "https://hotosm.github.io/fAIr-models/schemas/v1.0.0/dataset/schema.json"
   ],
-  "id": "lundai-convnext-buildings-sample",
+  "id": "dinov3_convnext_buildings-sample",
   "geometry": {
     "type": "MultiPolygon",
     "coordinates": [
@@ -44,8 +44,8 @@
     27.63790845244935
   ],
   "properties": {
-    "title": "lundai-convnext-buildings-sample",
-    "description": "Sample data for the lundai_convnext_buildings pipeline. It has OSM buildings over OpenAerialMap imagery of Banepa, Nepal.",
+    "title": "dinov3_convnext_buildings-sample",
+    "description": "Sample data for the dinov3_convnext_buildings pipeline. It has OSM buildings over OpenAerialMap imagery of Banepa, Nepal.",
     "label:type": "vector",
     "label:tasks": [
       "instance-segmentation"

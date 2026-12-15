@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from models.lundai_convnext_buildings import post, train, tune
+from models.dinov3_convnext_buildings import post, train, tune
 
 DEFAULTS = {k: getattr(post.Settings(), k) for k in tune.SEARCH}
 

@@ -1,6 +1,6 @@
-"""lundai-convnext-buildings: a frozen DINOv3 ConvNeXt-T and a decoder trained on its features.
+"""dinov3-convnext-buildings: a frozen DINOv3 ConvNeXt-T and a decoder trained on its features.
 
-The decoder predicts the building interior and perimeter, and a vector field pointing towards each building's centre.
+The decoder predicts the building interior and perimeter, and a vector field pointing toward each building's center.
 The buildings are found by following the vectors, and outlined with straight, square walls.
 
 The base model is v1.1-a of LundAISociety/hot-models. Fine-tuning trains only the decoder's output head on the user's
@@ -23,7 +23,7 @@ from .predict import postprocess as postprocess
 from .predict import predict as predict
 from .predict import preprocess as preprocess
 
-MODEL_NAME = "lundai-convnext-buildings"
+MODEL_NAME = "dinov3-convnext-buildings"
 DEFAULT_HYPERPARAMETERS: dict[str, Any] = {
     "epochs": 50,
     "early_stop_patience": 10,
@@ -224,7 +224,7 @@ def export_onnx(
     num_classes: int = 2,
 ) -> Annotated[bytes, "onnx_model"]:
     """The network with a sigmoid and the enlargement to 512 px as one ONNX graph: `image` float32 (B, 3, 256, 256),
-    normalised -> `maps` float32 (B, 4, 512, 512)."""
+    normalized -> `maps` float32 (B, 4, 512, 512)."""
     from . import net
 
     with tempfile.TemporaryDirectory() as tmp:

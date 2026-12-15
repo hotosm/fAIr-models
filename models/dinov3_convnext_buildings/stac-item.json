@@ -10,7 +10,7 @@
     "https://stac-extensions.github.io/datacube/v2.3.0/schema.json",
     "https://hotosm.github.io/fAIr-models/schemas/v1.0.0/base-model/schema.json"
   ],
-  "id": "lundai-convnext-buildings",
+  "id": "dinov3_convnext_buildings",
   "geometry": {
     "type": "Polygon",
     "coordinates": [
@@ -28,9 +28,9 @@
     "datetime": "2026-11-26T00:00:00Z",
     "created": "2026-11-12T00:00:00Z",
     "updated": "2026-12-14T00:00:00Z",
-    "title": "LundAI ConvNeXt Buildings",
-    "description": "A light decoder (2.9M trained parameters) fuses the four stages of a frozen DINOv3 ConvNeXt-T (LVD-1689M) encoder and predicts each building's interior, its perimeter and a vector field pointing to its centre. The maps are predicted at the 256 px input resolution and upsampled to twice that size for post-processing. Post-processing follows the vectors to separate touching buildings without distance-transform seeds, keeps or drops small, uncertain buildings with a fitted keep rule, and outlines the rest with straight, square walls. The decoder was trained on LundAISociety/hot-dataset v1.1 (global z19 OAM tiles with cleaned OSM labels) and is released as v1.1-a of LundAISociety/hot-models. Use it for inference at z19 as it is, or fine-tune the decoder's output head on a small set of OAM imagery with OSM labels.",
-    "mlm:name": "lundai-convnext-buildings",
+    "title": "DINOv3 ConvNeXt buildings",
+    "description": "A light decoder (2.9M trained parameters) fuses the four stages of a frozen DINOv3 ConvNeXt-T (LVD-1689M) encoder and predicts each building's interior, its perimeter and a vector field pointing to its center. The maps are predicted at the 256 px input resolution and upsampled to twice that size for post-processing. Post-processing follows the vectors to separate touching buildings without distance-transform seeds, keeps or drops small, uncertain buildings with a fitted keep rule, and outlines the rest with straight, square walls. The decoder was trained on hot-dataset v1.1 (global z19 OAM tiles with cleaned OSM labels), and these weights are its v1.1-a release. Use it for inference at z19 as it is, or fine-tune the decoder's output head on a small set of OAM imagery with OSM labels.",
+    "mlm:name": "dinov3-convnext-buildings",
     "mlm:architecture": "DINOv3 ConvNeXt-T + vector-field decoder",
     "mlm:total_parameters": 30734532,
     "fair:flops": 149934178304,
@@ -38,7 +38,7 @@
     "mlm:framework": "PyTorch",
     "mlm:framework_version": "2.14.1",
     "mlm:pretrained": true,
-    "mlm:pretrained_source": "https://huggingface.co/LundAISociety/hot-models/tree/main/v1.1-a",
+    "mlm:pretrained_source": "DINOv3 LVD-1689M (encoder), hot-dataset v1.1 (decoder): https://huggingface.co/datasets/LundAISociety/hot-dataset",
     "mlm:accelerator": "amd64",
     "mlm:accelerator_count": 1,
     "fair:cpu_request": "1",
@@ -137,14 +137,14 @@
         },
         "pre_processing_function": {
           "format": "python",
-          "expression": "models.lundai_convnext_buildings.pipeline:preprocess"
+          "expression": "models.dinov3_convnext_buildings.pipeline:preprocess"
         }
       }
     ],
     "mlm:output": [
       {
         "name": "maps",
-        "description": "Sigmoid maps at twice the input resolution. The four channels are the building interior, the building perimeter, and the x and y of the vector to the building's centre (0.5 means no movement).",
+        "description": "Sigmoid maps at twice the input resolution. The four channels are the building interior, the building perimeter, and the x and y of the vector to the building's center (0.5 means the pixel doesn't move).",
         "tasks": ["instance-segmentation"],
         "result": {
           "shape": [-1, 4, 512, 512],
@@ -166,13 +166,13 @@
         ],
         "post_processing_function": {
           "format": "python",
-          "expression": "models.lundai_convnext_buildings.pipeline:postprocess"
+          "expression": "models.dinov3_convnext_buildings.pipeline:postprocess"
         },
         "bands": []
       },
       {
         "name": "buildings",
-        "description": "Building polygons after the instances are separated by vector flow and regularised. There is one row per feature.",
+        "description": "Building polygons after the instances are separated by vector flow and regularized. There is one row per feature.",
         "tasks": ["instance-segmentation"],
         "result": {
           "shape": [-1, 2],
@@ -189,7 +189,7 @@
         ],
         "post_processing_function": {
           "format": "python",
-          "expression": "models.lundai_convnext_buildings.pipeline:postprocess"
+          "expression": "models.dinov3_convnext_buildings.pipeline:postprocess"
         }
       }
     ],
@@ -267,7 +267,7 @@
         "default": 8,
         "min": 1,
         "max": 64,
-        "description": "Number of windows per optimiser step."
+        "description": "Number of windows per optimizer step."
       },
       {
         "key": "learning_rate",
@@ -275,7 +275,7 @@
         "default": 0.0002,
         "min": 1e-7,
         "max": 1.0,
-        "description": "AdamW learning rate for the output head, the main setting to tune. A cosine schedule decays it to 0 over the run. The default of 2e-4 was chosen by Bayesian optimisation on held-out projects (see README)."
+        "description": "AdamW learning rate for the output head, the main setting to tune. A cosine schedule decays it to 0 over the run. The default of 2e-4 was chosen by Bayesian optimization on held-out projects (see README)."
       },
       {
         "key": "val_ratio",
@@ -291,7 +291,7 @@
         "default": 4,
         "min": 1,
         "max": 32,
-        "description": "Side length, in OAM tiles, of the spatial blocks that keep neighbouring chips together. Larger blocks separate train and val more strongly. It rarely needs changing."
+        "description": "Side length, in OAM tiles, of the spatial blocks that keep neighboring chips together. Larger blocks separate train and val more strongly. It rarely needs changing."
       },
       {
         "key": "tune_postprocess_trials",
@@ -356,13 +356,13 @@
       ]
     },
     "source-code": {
-      "href": "https://github.com/hotosm/fAIr-models/tree/develop/models/lundai_convnext_buildings",
+      "href": "https://github.com/hotosm/fAIr-models/tree/develop/models/dinov3_convnext_buildings",
       "type": "text/html",
       "roles": ["code"],
-      "mlm:entrypoint": "models.lundai_convnext_buildings.pipeline:run_inference"
+      "mlm:entrypoint": "models.dinov3_convnext_buildings.pipeline:run_inference"
     },
     "mlm:training": {
-      "href": "ghcr.io/hotosm/fair-models/lundai_convnext_buildings:latest",
+      "href": "ghcr.io/hotosm/fair-models/dinov3_convnext_buildings:latest",
       "type": "application/vnd.oci.image.index.v1+json",
       "title": "Training Docker Image",
       "roles": ["mlm:training-runtime"],
@@ -370,14 +370,14 @@
       "mlm:accelerator_count": 1
     },
     "mlm:inference": {
-      "href": "ghcr.io/hotosm/fair-models/lundai_convnext_buildings:latest-inference",
+      "href": "ghcr.io/hotosm/fair-models/dinov3_convnext_buildings:latest-inference",
       "type": "application/vnd.oci.image.index.v1+json",
       "title": "Inference Docker Image",
       "roles": ["mlm:inference-runtime"],
       "mlm:accelerator": "amd64"
     },
     "readme": {
-      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/lundai_convnext_buildings/README.md",
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/dinov3_convnext_buildings/README.md",
       "type": "text/markdown",
       "roles": ["metadata"],
       "title": "Model README"

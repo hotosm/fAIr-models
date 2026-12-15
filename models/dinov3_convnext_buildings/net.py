@@ -1,7 +1,7 @@
 """The network of LundAISociety/hot-models v1.1-a: the frozen DINOv3 ConvNeXt-T and the decoder trained on its features.
 
 The ConvNeXt sees the 256 px chip. The decoder fuses its four stages, the deepest first, and predicts 4 maps at 256 px:
-the building interior, the building perimeter, and the unit vector towards the building's centre, stored as
+the building interior, the building perimeter, and the unit vector toward the building's center, stored as
 (v + 1) / 2. The decoder's attribute names match the keys of the published checkpoints. The ConvNeXt is built from its
 config, and its weights come with the checkpoint, so nothing gated is downloaded.
 """
@@ -61,7 +61,7 @@ def _normalised(norm: nn.Module, x: Tensor) -> Tensor:
 class Decoder(nn.Module):
     """The encoder's maps (B, dims[i], g_i, g_i) -> logits (B, out, H, W).
 
-    Each map is normalised by a BatchNorm without parameters. It is then added to the result of fusing the maps before
+    Each map is normalized by a BatchNorm without parameters. It is then added to the result of fusing the maps before
     it, enlarged to its size. `fine` widens the 1/4, 1/2 and full-size stages (it is 2 in v1.1-a)."""
 
     def __init__(self, dims: Sequence[int] = STAGE_DIMS, hidden: int = 128, fine: int = 2, out: int = MAPS) -> None:
@@ -90,7 +90,7 @@ class Decoder(nn.Module):
         return decoder
 
     def forward(self, features: Sequence[Tensor], size: tuple[int, int], image: Tensor) -> Tensor:
-        """`features` in the order of `dims`, `size` the (H, W) of the logits, `image` (B, 3, H, W) normalised."""
+        """`features` in the order of `dims`, `size` the (H, W) of the logits, `image` (B, 3, H, W) normalized."""
         maps = [p(_normalised(n, f)) for n, p, f in zip(self.input_norms, self.projections, features, strict=True)]
         y = self.fusion_blocks[0](maps[0])
         for block, x in zip(list(self.fusion_blocks)[1:], maps[1:], strict=True):
@@ -176,7 +176,7 @@ def save(net: BuildingNet, path: str | Path) -> None:
 
 
 def export_onnx(net: BuildingNet, path: str | Path) -> None:
-    """One self-contained ONNX file: `image` float32 (B, 3, 256, 256), normalised -> `maps` float32 (B, 4, 512, 512),
+    """One self-contained ONNX file: `image` float32 (B, 3, 256, 256), normalized -> `maps` float32 (B, 4, 512, 512),
     probabilities."""
     import onnx
 

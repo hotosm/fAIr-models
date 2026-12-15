@@ -20,9 +20,9 @@ installs the package from a pinned git tag.
 The model was trained on satellite imagery at about 0.5 m ground sampling distance. Chips are resampled internally to
 that resolution, so OpenAerialMap chips up to zoom 19 are accepted. Zoom 18 is recommended at mid latitudes, where one
 pixel is close to 0.5 m. The base model is not trained on drone imagery; for drone mosaics, fine-tune a local model
-with `gsd_m` set to the drone resolution (see Fine-tuning). At drone resolution a large roof can give several points; set
-`saddle_threshold` to 0.5 to merge points that the confidence map joins without a dip between them. Georeferenced RGB GeoTIFF chips are mosaicked before
-prediction.
+with `gsd_m` set to the drone resolution (see Fine-tuning). At drone resolution (0.2 m or finer) a large
+roof can give several points, so points that the confidence map joins without a dip between them are merged. Georeferenced
+RGB GeoTIFF chips are mosaicked before prediction.
 
 ### Raw images (drone frames)
 
@@ -83,15 +83,42 @@ training (or with `epochs` 0), the `tune_cutoffs` step fits both on the user's l
 
 - `confidence_threshold`: the cutoff that maximises building F1.
 - `damage_threshold`: the highest cutoff on `p_damaged` that still flags `damage_recall_target` (default .8) of the
-  labelled damaged buildings. If the detector finds fewer than that, every damaged building it finds is flagged and the
-  target is reported as missed. With fewer than 20 damaged labels, the default .5 is kept.
+  labelled damaged buildings. The default .5 is kept when fewer than 20 damaged buildings are labelled, or when the
+  detector finds too few of them to reach the target, since chasing it would flag almost every building. A cutoff below
+  .5 is also limited to 3 inspections per damaged building found (or the cost at .5, if that is higher).
 
-The cutoffs are fitted on the validation split, or on all labels when `epochs` is 0. The step logs damaged recall,
-precision and inspections per damaged building found at the chosen cutoffs; read the inspection cost next to recall, since a low
-damage cutoff buys recall by flagging many intact buildings. The recall target holds on the labels used to fit it, not
-as a guarantee on the rest of the area: labels a mapper picked by hand (often the obvious damage) give an optimistic
+The cutoffs are fitted on the validation split, or on all labels when `epochs` is 0. The step logs damaged recall
+and inspections per damaged building found at the chosen cutoffs, and whether the target was reached; read the two
+together, since a low damage cutoff buys recall by flagging intact buildings. Buildings labelled without a damage class
+are left out of that cost. The recall target holds on the labels used to fit it, not as a guarantee on the rest of the area: labels a mapper picked by hand (often the obvious damage) give an optimistic
 cutoff. For a cutoff that can be trusted on a new event, label a random sample of the area, ideally 100 or more
 predicted points, rather than hand-picked buildings.
+
+`damage_weight` (default 0, off) ranks damaged-looking buildings higher: the confidence s becomes
+s (1 + w p) / (1 + w), with p the damage probability. With w = 0.5 the same number of points covers more damaged
+buildings, at more inspections per damaged building found. Set it when fine-tuning (or with `epochs` 0), so that
+`confidence_threshold` is refitted to the new score; changing it only at prediction time changes the number of points.
+
+## Example: Eaton fire
+
+A check on one event outside xBD, the Eaton fire in Los Angeles (January 2025), with CAL FIRE ground inspections as
+damage labels and a Maxar scene from OpenAerialMap (0.31 m). Training, validation and test are separate strips of the
+city (93, 38 and 124 chips). The test chips hold 1,277 damaged and 1,508 undamaged buildings, where a building cut by a
+chip edge counts once per chip. Except in the first row, the cutoffs are the ones `tune_cutoffs` fitted.
+
+| Model | Damaged recall | Undamaged buildings flagged | Inspections per damaged building found |
+| --- | --- | --- | --- |
+| Base, default cutoffs | 0.55 | 4.9 % | 1.19 |
+| Base, `epochs` 0 (cutoffs only) | 0.68 | 6.4 % | 1.40 |
+| Fine-tuned, `lora_rank` 0 | 0.77 | 17.1 % | 1.65 |
+| Fine-tuned, `lora_rank` 16 | 0.77 | 0.3 % | 1.18 |
+
+With `damage_weight` 0.5 and `damage_threshold` 0.5, damaged recall goes from 0.75 to 0.79 (`lora_rank` 0) and from 0.79
+to 0.83 (`lora_rank` 16), and inspections per damaged building found from 1.30 to 1.46 and from 1.24 to 1.43. The base
+model gains nothing from it here.
+
+This is one fire, one training run per row, and a test area next to the training area. It shows what fine-tuning can add
+on a new event, not what to expect elsewhere.
 
 ## Limits
 

@@ -299,7 +299,7 @@ def test_training_labels(tmp_path: Path) -> None:
 def test_tune_cutoffs(
     toy_chips: Path, toy_labels: Path, base_hyperparameters: dict[str, Any], tiny_weights: str
 ) -> None:
-    """Recommended cutoffs are inference keys within their spec ranges; with fewer than MIN_DAMAGED_FOR_CUTOFF damaged
+    """Recommended values are inference keys within their spec ranges; with fewer than MIN_DAMAGED_FOR_CUTOFF damaged
     labels damage_threshold keeps its default (absent from the recommendation)."""
     from models.ffdamage_xbd.pipeline import tune_cutoffs
 
@@ -313,7 +313,7 @@ def test_tune_cutoffs(
         hyperparameters=hp,
         split_info=info,
     )
-    assert set(params) <= {"confidence_threshold", "damage_threshold"}
+    assert set(params) <= {"confidence_threshold", "damage_threshold", "damage_weight"}
     assert "damage_threshold" not in params  # 24 toy buildings, 12 damaged at most
     for value in params.values():
         assert 0.0 <= value <= 1.0
@@ -335,22 +335,70 @@ def test_calibrate_only(
     assert model.ffdamage_meta["gsd_m"] == 0.25
 
 
+def test_tune_cutoffs_damage_weight(
+    toy_chips: Path, toy_labels: Path, base_hyperparameters: dict[str, Any], tiny_weights: str
+) -> None:
+    """The recommended cutoff comes with the damage weight of the score it was fitted on."""
+    import numpy as np
+
+    from models.ffdamage_xbd.pipeline import _predict_split, tune_cutoffs
+
+    hp = {**base_hyperparameters, **TINY_HP, "epochs": 0}
+    info = _split(toy_chips, toy_labels, hp)
+    model = _train(toy_chips, toy_labels, hp, tiny_weights, info)
+    chips = {"image": str(toy_chips)}
+    names = info["val_chip_names"]
+    raw = _predict_split(model, chips, str(toy_labels), names, hp)[0]
+    weighted = _predict_split(model, chips, str(toy_labels), names, {**hp, "damage_weight": 0.5})[0]
+    np.testing.assert_allclose(weighted.score, raw.score * (1 + 0.5 * raw.p_damaged) / 1.5, rtol=1e-5)
+    params = tune_cutoffs.entrypoint(
+        trained_model=model,
+        dataset_chips=chips,
+        dataset_labels=str(toy_labels),
+        hyperparameters={**hp, "damage_weight": 0.5},
+        split_info=info,
+    )
+    assert params["damage_weight"] == 0.5
+
+
 def test_damage_cutoff() -> None:
-    """Highest cutoff reaching the recall target; out of reach -> flag every found building; too few -> None."""
+    """Highest cutoff reaching the recall target, within the cost limit; target out of reach or too few -> default."""
     from models.ffdamage_xbd.pipeline import MIN_DAMAGED_FOR_CUTOFF, damage_cutoff
 
     n = 40
     p_found = [0.9] * 20 + [0.6] * 10 + [0.2] * 6  # 36 of 40 damaged found
-    cutoff, info = damage_cutoff(p_found, n, 0.75)  # needs 30 -> the 30th highest is 0.6
+    cutoff, info = damage_cutoff(p_found, n, 0.75, p_found)  # needs 30 -> the 30th highest is 0.6
     assert cutoff == 0.6 and info["target_reached"] and info["damaged_recall"] == 0.75
-    cutoff, info = damage_cutoff(p_found, n, 0.95)  # needs 38 > 36 found -> flag all found
-    assert cutoff == 0.2 and not info["target_reached"] and info["damaged_recall"] == 0.9
-    assert info["recall_ceiling"] == 0.9
-    cutoff, info = damage_cutoff([0.123456] * 30, n, 0.5)
-    assert cutoff == 0.1234  # rounded down so the boundary building stays flagged
-    cutoff, info = damage_cutoff([0.9] * 5, MIN_DAMAGED_FOR_CUTOFF - 1, 0.8)
-    assert cutoff is None and info["kept_default"]
-    assert damage_cutoff([0.9] * 30, n, 0.0)[0] is None
+    cutoff, info = damage_cutoff(p_found, n, 0.95, p_found)  # needs 38 > 36 found -> default, not "flag everything"
+    assert cutoff is None and info["kept_default"] and not info["target_reached"]
+    assert info["recall_ceiling"] == 0.9 and info["damaged_recall"] == 0.75
+    assert damage_cutoff([0.123456] * 30, n, 0.5, [0.123456] * 30)[0] == 0.1234  # floored: boundary stays flagged
+    assert damage_cutoff([0.9] * 5, MIN_DAMAGED_FOR_CUTOFF - 1, 0.8, [0.9] * 5)[0] is None
+    assert damage_cutoff([0.9] * 30, n, 0.0, [0.9] * 30)[0] is None
+
+
+def test_damage_cutoff_cost_limit() -> None:
+    """Below the default, the cutoff stops where inspections per damaged building found pass the limit."""
+    from models.ffdamage_xbd.pipeline import damage_cutoff
+
+    found = [0.9] * 20 + [0.3] * 5 + [0.1] * 10
+    alerts = [*found, *[0.15] * 100]  # 135 alerts at 0.1 for 35 damaged: 3.9 per damaged building
+    cutoff, info = damage_cutoff(found, 40, 0.8, alerts)
+    assert cutoff == 0.3 and info["capped_by_cost"] and not info["target_reached"]
+    assert info["inspections_per_damaged"] == 1.0
+    cutoff, info = damage_cutoff(found, 40, 0.8, alerts, max_inspections=4)
+    assert cutoff == 0.1 and info["target_reached"] and not info["capped_by_cost"]
+    # damage so rare that the default already costs more than the limit: the default's cost is the limit
+    cutoff, _ = damage_cutoff(found, 40, 0.8, [*alerts, *[0.95] * 200])
+    assert cutoff == 0.1
+
+
+def test_saddle_default_follows_resolution() -> None:
+    from models.ffdamage_xbd.predict import saddle_threshold
+
+    assert saddle_threshold({}) == 0.0 and saddle_threshold({"gsd_m": 0.5}) == 0.0
+    assert saddle_threshold({"gsd_m": 0.1}) == 0.5
+    assert saddle_threshold({"gsd_m": 0.1, "saddle_threshold": 0.0}) == 0.0
 
 
 def test_predict_module_imports_no_zenml() -> None:

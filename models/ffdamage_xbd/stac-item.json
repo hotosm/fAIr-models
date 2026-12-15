@@ -408,9 +408,10 @@
       "training.lora_rank": 0,
       "training.gsd_m": 0.5,
       "training.damage_recall_target": 0.8,
+      "training.damage_weight": 0.0,
       "inference.confidence_threshold": 0.306,
       "inference.damage_threshold": 0.5,
-      "inference.saddle_threshold": 0.0
+      "inference.damage_weight": 0.0
     },
     "fair:split_spec": {
       "strategy": "random",
@@ -473,7 +474,7 @@
         "default": 0.8,
         "min": 0.0,
         "max": 0.99,
-        "description": "Share of the labelled damaged buildings the fitted damage_threshold must flag (recall first; the inspection cost it implies is logged). Buildings the detector misses cannot be flagged, so a target above the detection ceiling flags every damaged building found. 0 keeps damage_threshold at its default."
+        "description": "Share of the labelled damaged buildings the fitted damage_threshold should flag. If the detector finds too few of them to reach it, damage_threshold keeps its default. 0 always keeps the default."
       },
       {
         "key": "confidence_threshold",
@@ -489,15 +490,15 @@
         "default": 0.5,
         "min": 0.0,
         "max": 1.0,
-        "description": "p_damaged cutoff above which a point is labelled damaged. The base default 0.5 is not calibrated for a new event; fine-tuning (or epochs 0) sets the highest cutoff that flags damage_recall_target of the labelled damaged buildings, when the labels hold at least 20 of them."
+        "description": "p_damaged cutoff above which a point is labelled damaged. The default 0.5 is not calibrated for a new event; fine-tuning (or epochs 0) sets the highest cutoff that flags damage_recall_target of the labelled damaged buildings, if at least 20 are labelled, without going above 3 inspections per damaged building found."
       },
       {
-        "key": "saddle_threshold",
+        "key": "damage_weight",
         "type": "float",
         "default": 0.0,
         "min": 0.0,
-        "max": 1.0,
-        "description": "Saddle test against several points on one large roof (0 = off). A point is dropped if a stronger point lies within 8 output cells and the confidence map between them never falls below this fraction of the weaker point. Leave off for satellite imagery; use 0.5 for drone imagery (about 0.1 m per pixel)."
+        "max": 2.0,
+        "description": "Ranks damaged-looking buildings higher: confidence becomes confidence x (1 + w x p_damaged) / (1 + w). 0 = off. 0.5 finds more damaged buildings for the same number of points, at more inspections per damaged building. Set it before fine-tuning (or epochs 0), because confidence_threshold must be refitted with it."
       }
     ],
     "fair:preview": {
@@ -572,7 +573,7 @@
     },
     "source-code": {
       "href": "https://github.com/hotosm/fAIr-models/tree/develop/models/ffdamage_xbd",
-      "title": "fAIr adapter; model code in the ffdamage package (https://github.com/MikyLanfra/ffdamage, tag v0.1.1)",
+      "title": "fAIr adapter; model code in the ffdamage package (https://github.com/MikyLanfra/ffdamage, tag v0.1.2)",
       "type": "text/html",
       "roles": [
         "code"

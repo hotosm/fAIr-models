@@ -37,6 +37,8 @@ DEFAULT_DAMAGE_RECALL_TARGET = 0.8
 # Below this many damaged buildings in the tuning labels, damage_threshold keeps its default: a recall target set on
 # fewer buildings moves with every single label.
 MIN_DAMAGED_FOR_CUTOFF = 20
+# Inspections per damaged building found that a damage cutoff below the default may cost on the tuning labels.
+MAX_INSPECTIONS_PER_DAMAGED = 3.0
 
 
 def _device() -> str:
@@ -272,7 +274,9 @@ def train_model(
 def _predict_split(
     model: Any, dataset_chips: dict[str, str], dataset_labels: str, names: list[str], hyperparameters: dict[str, Any]
 ) -> tuple[Any, Any, Any]:
-    """(predictions, ground-truth table, image table) of `model` on the chips `names`, at the model's GSD."""
+    """(predictions, ground-truth table, image table) of `model` on the chips `names`, at the model's GSD. The score is
+    the one serving returns: damage-weighted when `damage_weight` > 0."""
+    from ffdamage.decode import damage_weighted_score
     from ffdamage.train import predict_dataset
 
     chips_dir, frames = resolve_inputs(dataset_chips[IMAGE_INPUT])
@@ -281,7 +285,8 @@ def _predict_split(
     device = _device()
     pred = predict_dataset(model.to(device).eval(), ds, device=device, batch_size=1)
     model.cpu()
-    return pred, gt, images
+    weight = float(hyperparameters.get("damage_weight", DEFAULT_INFERENCE_PARAMS["damage_weight"]))
+    return pred.assign(score=damage_weighted_score(pred["score"], pred["p_damaged"], weight)), gt, images
 
 
 def _building_metrics(pred: Any, gt: Any, images: Any, damage_threshold: float) -> dict[str, float]:
@@ -300,28 +305,48 @@ def _building_metrics(pred: Any, gt: Any, images: Any, damage_threshold: float) 
     }
 
 
-def damage_cutoff(p_found: Any, n_damaged: int, target: float) -> tuple[float | None, dict[str, Any]]:
-    """Highest p_damaged cutoff that flags at least `target` of the `n_damaged` labelled damaged buildings, given the
-    p_damaged of the damaged buildings the detector found (`p_found`). Damaged buildings the detector missed count
-    against recall and no cutoff recovers them: when `target` is out of reach the cutoff flags every found one.
-    None (keep the default) below MIN_DAMAGED_FOR_CUTOFF damaged buildings or when none was found."""
+def damage_cutoff(
+    p_found: Any, n_damaged: int, target: float, p_alerts: Any, max_inspections: float = MAX_INSPECTIONS_PER_DAMAGED
+) -> tuple[float | None, dict[str, Any]]:
+    """Highest p_damaged cutoff that flags at least `target` of the `n_damaged` labelled damaged buildings, from the
+    p_damaged of those the detector found (`p_found`) and of every alert with a known outcome (`p_alerts`).
+    None (keep the default) with fewer than MIN_DAMAGED_FOR_CUTOFF damaged buildings, or when the detector found too few
+    to reach the target: chasing it would flag nearly every building. A cutoff below the default may cost at most
+    `max_inspections` inspections per damaged building found (or what the default costs, if more); past that it is
+    raised to the lowest one that does not."""
     import numpy as np
 
     ps = np.sort(np.asarray(p_found, dtype=float))[::-1]
-    info: dict[str, Any] = {"n_damaged": int(n_damaged), "n_damaged_found": len(ps), "target": float(target)}
-    info["recall_ceiling"] = round(len(ps) / n_damaged, 4) if n_damaged else 0.0
-    if n_damaged < MIN_DAMAGED_FOR_CUTOFF or len(ps) == 0 or target <= 0:
-        info["kept_default"] = True
-        return None, info
+    alerts = np.asarray(p_alerts, dtype=float)
+    default = float(DEFAULT_INFERENCE_PARAMS["damage_threshold"])
+
+    def cost(cutoff: float) -> float:
+        hits = int((ps >= cutoff).sum())
+        return float((alerts >= cutoff).sum()) / hits if hits else math.inf
+
     need = max(1, math.ceil(target * n_damaged - 1e-9))
-    cutoff = float(ps[min(need, len(ps)) - 1])
-    cutoff = math.floor(cutoff * 1e4) / 1e4  # rounded down, so every building at the boundary stays flagged
-    info.update(
-        kept_default=False,
-        target_reached=len(ps) >= need,
-        damaged_recall=round(float((ps >= cutoff).sum()) / n_damaged, 4),
-    )
-    return cutoff, info
+    reachable = len(ps) >= need
+    cutoff, capped = None, False
+    if n_damaged >= MIN_DAMAGED_FOR_CUTOFF and reachable and target > 0:
+        cutoff = math.floor(float(ps[need - 1]) * 1e4) / 1e4  # rounded down, so the boundary building stays flagged
+        if cutoff < default:
+            limit = max(max_inspections, cost(default)) if math.isfinite(cost(default)) else max_inspections
+            steps = [cutoff, *(math.floor(v * 1e4) / 1e4 for v in ps[::-1] if cutoff < v < default), default]
+            chosen = next((c for c in steps if cost(c) <= limit), default)
+            cutoff, capped = chosen, chosen > cutoff
+    used = default if cutoff is None else cutoff
+    recall = float((ps >= used).sum()) / n_damaged if n_damaged else 0.0
+    return cutoff, {
+        "n_damaged": int(n_damaged),
+        "n_damaged_found": len(ps),
+        "recall_ceiling": round(len(ps) / n_damaged, 4) if n_damaged else 0.0,
+        "target": float(target),
+        "target_reached": recall >= target - 1e-9,
+        "kept_default": cutoff is None,
+        "capped_by_cost": capped,
+        "damaged_recall": round(recall, 4),
+        "inspections_per_damaged": round(cost(used), 4) if math.isfinite(cost(used)) else 0.0,
+    }
 
 
 @step
@@ -364,14 +389,14 @@ def tune_cutoffs(
     hyperparameters: dict[str, Any],
     split_info: dict[str, Any],
 ) -> Annotated[dict[str, Any], "recommended_inference_params"]:
-    """Cutoffs fitted to the user's labels, which promotion makes the local model's defaults:
-    `confidence_threshold` = the detection cutoff with the best F1, `damage_threshold` = the highest p_damaged cutoff
-    that flags `damage_recall_target` of the labelled damaged buildings (recall first; the inspection cost it implies
-    is logged next to it). Fitted on the val chips, or on all chips when epochs = 0 (calibrate only: no chip was
-    trained on). The labels are the areas the user chose, not a random sample, so the cutoffs are calibrated for those
-    areas and carry no guarantee elsewhere."""
+    """Cutoffs fitted to the user's labels, which promotion makes the local model's defaults: `confidence_threshold`
+    = the detection cutoff with the best F1, `damage_threshold` = the highest p_damaged cutoff that flags
+    `damage_recall_target` of the labelled damaged buildings, within a limit on its inspection cost (see
+    `damage_cutoff`). Damaged recall and inspections per damaged building found are logged. Fitted on the val chips,
+    or on all chips when epochs = 0 (calibrate only: no chip was trained on). The labels are the areas the user
+    chose, not a random sample, so the cutoffs are calibrated for those areas and carry no guarantee elsewhere."""
     import numpy as np
-    from ffdamage.metrics import building_metrics, choose_score_threshold, match_points
+    from ffdamage.metrics import choose_score_threshold, match_points
 
     names = list(split_info["val_chip_names"])
     if int(hyperparameters.get("epochs", 12)) == 0:
@@ -381,25 +406,22 @@ def tune_cutoffs(
     if len(pred) == 0:
         log_metadata(metadata={"fair/tune_cutoffs": {"chips": len(names), "kept_default": True, "points": 0}})
         return {}
-    conf = float(choose_score_threshold(pred, gt, images))
-    conf = math.floor(conf * 1e4) / 1e4
+    conf = math.floor(float(choose_score_threshold(pred, gt, images)) * 1e4) / 1e4
     kept = pred[pred.score >= conf].reset_index(drop=True)
-    gt_pred = np.asarray(match_points(kept, gt, images).gt_pred)
-    damaged = gt["damaged"].to_numpy(dtype=float) == 1
-    found = damaged & (gt_pred >= 0)
-    dmg, info = damage_cutoff(kept["p_damaged"].to_numpy()[gt_pred[found]], int(damaged.sum()), target)
-    recommended: dict[str, Any] = {"confidence_threshold": conf}
-    if dmg is not None:
-        recommended["damage_threshold"] = dmg
-    used = recommended.get("damage_threshold", DEFAULT_INFERENCE_PARAMS["damage_threshold"])
-    m = building_metrics(pred, gt, images, conf, damage_threshold=used)
-    info.update(
-        chips=len(names),
-        recommended=recommended,
-        inspections_per_damaged=round(_finite(m["inspections_per_damaged"]), 4),
-        precision=round(_finite(m["precision"]), 4),
-    )
-    log_metadata(metadata={"fair/tune_cutoffs": info})
+    match = match_points(kept, gt, images)
+    gt_pred, pred_gt = np.asarray(match.gt_pred), np.asarray(match.pred_gt)
+    label = gt["damaged"].to_numpy(dtype=float)
+    p_damaged = kept["p_damaged"].to_numpy()
+    # an alert on a building whose damage nobody labelled says nothing about the cost
+    unknown = (pred_gt >= 0) & np.isnan(label[np.maximum(pred_gt, 0)]) if len(label) else np.zeros(len(kept), bool)
+    found = (label == 1) & (gt_pred >= 0)
+    cutoff, info = damage_cutoff(p_damaged[gt_pred[found]], int((label == 1).sum()), target, p_damaged[~unknown])
+    # the cutoff only holds for the score it was fitted on, so the weight goes with it
+    weight = float(hyperparameters.get("damage_weight", DEFAULT_INFERENCE_PARAMS["damage_weight"]))
+    recommended: dict[str, Any] = {"confidence_threshold": conf, "damage_weight": weight}
+    if cutoff is not None:
+        recommended["damage_threshold"] = cutoff
+    log_metadata(metadata={"fair/tune_cutoffs": {**info, "chips": len(names), "recommended": recommended}})
     return recommended
 
 

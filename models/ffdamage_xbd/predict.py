@@ -24,9 +24,20 @@ DEFAULT_INFERENCE_PARAMS: dict[str, Any] = {
     "damage_threshold": 0.5,
     "window": 1024,
     "overlap": 128,
-    "saddle_threshold": 0.0,
+    "damage_weight": 0.0,
+    "saddle_threshold": None,  # None: DRONE_SADDLE_THRESHOLD at drone resolution, else off
     "saddle_radius_cells": 8.0,
 }
+# At drone resolution a large roof can give several points: merge those the confidence map joins without a dip.
+DRONE_GSD_M = 0.2
+DRONE_SADDLE_THRESHOLD = 0.5
+
+
+def saddle_threshold(params: dict[str, Any]) -> float:
+    value = params.get("saddle_threshold")
+    if value is not None:
+        return float(value)
+    return DRONE_SADDLE_THRESHOLD if float(params.get("gsd_m", DEFAULT_GSD_M)) <= DRONE_GSD_M else 0.0
 
 
 def model_meta(params: dict[str, Any]) -> dict[str, Any]:
@@ -82,8 +93,9 @@ def predict(session: Any, input_images: dict[str, str], params: dict[str, Any]) 
         "damage_threshold": float(p["damage_threshold"]),
         "window": int(p["window"]),
         "overlap": int(p["overlap"]),
-        "saddle_threshold": float(p["saddle_threshold"]),
+        "saddle_threshold": saddle_threshold(p),
         "saddle_radius_cells": float(p["saddle_radius_cells"]),
+        "damage_weight": float(p["damage_weight"]),
     }
     if frames is not None:
         if float(p.get("input_gsd_m") or 0) > 0:
@@ -126,6 +138,7 @@ def postprocess(raw_output: Any, params: dict[str, Any] | None = None) -> Any:
         offset,
         damage,
         score_threshold=float(p["confidence_threshold"]),
-        saddle_threshold=float(p["saddle_threshold"]),
+        saddle_threshold=saddle_threshold(p),
         saddle_radius_cells=float(p["saddle_radius_cells"]),
+        damage_weight=float(p["damage_weight"]),
     )

@@ -93,17 +93,17 @@
       {
         "key": "pixel_iou",
         "name": "Pixel IoU",
-        "description": "Building pixel IoU on the val split. Intersection and union pixels are summed over all val chips, at the resolution of the 512 px maps used in post-processing (twice the z19 chip resolution)."
+        "description": "Building pixel IoU over the held-out chips: predicted building pixels against labelled ones."
       },
       {
         "key": "instance_precision",
         "name": "Instance Precision @ IoU>0.5",
-        "description": "Share of predicted buildings that match a ground-truth building at IoU > 0.5, pooled over the val chips."
+        "description": "Share of predicted buildings that match a ground-truth building at IoU > 0.5, over the held-out chips."
       },
       {
         "key": "instance_recall",
         "name": "Instance Recall @ IoU>0.5",
-        "description": "Share of ground-truth buildings matched by a predicted building at IoU > 0.5, pooled over the val chips."
+        "description": "Share of ground-truth buildings matched by a predicted building at IoU > 0.5, over the held-out chips."
       },
       {
         "key": "instance_f1",
@@ -113,7 +113,7 @@
       {
         "key": "panoptic_quality",
         "name": "Panoptic Quality",
-        "description": "Sum of matched IoUs divided by TP + FP/2 + FN/2, with matches at IoU > 0.5, pooled over the val chips."
+        "description": "Sum of matched IoUs divided by TP + FP/2 + FN/2, with matches at IoU > 0.5, over the held-out chips."
       }
     ],
     "mlm:input": [
@@ -228,6 +228,18 @@
       "training.tune_postprocess_trials": 15,
       "inference.confidence_threshold": 0.68,
       "inference.outlines": "regular"
+    },
+    "fair:metrics": {
+      "pixel_iou": 0.784,
+      "instance_precision": 0.6852,
+      "instance_recall": 0.5529,
+      "instance_f1": 0.6062,
+      "panoptic_quality": 0.4854
+    },
+    "fair:split": {
+      "train_count": 45184,
+      "val_count": 580,
+      "test_count": 1204
     },
     "fair:split_spec": {
       "strategy": "spatial",
@@ -381,6 +393,12 @@
       "type": "text/markdown",
       "roles": ["metadata"],
       "title": "Model README"
+    },
+    "splits": {
+      "href": "https://huggingface.co/hotosm/dinov3-convnext-buidlings/resolve/main/splits.geojson",
+      "type": "application/geo+json",
+      "title": "hot-dataset v1.1 train, validation and test areas, one feature per split and project",
+      "roles": ["metadata"]
     }
   },
   "links": [

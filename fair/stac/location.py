@@ -7,14 +7,15 @@ from typing import Any
 
 import reverse_geocode
 
-_GLOBAL_MIN_SPAN_LON = 359.0
-_GLOBAL_MIN_SPAN_LAT = 179.0
+# A bbox this wide spans several regions, so it names no single country.
+_GLOBAL_MIN_SPAN_LON = 180.0
+_GLOBAL_MIN_SPAN_LAT = 90.0
 # A city farther than this from the preview point names some other place.
 _MAX_PLACE_DISTANCE_KM = 10.0
 
 
 def _is_global(bbox: Sequence[float]) -> bool:
-    return (bbox[2] - bbox[0]) >= _GLOBAL_MIN_SPAN_LON and (bbox[3] - bbox[1]) >= _GLOBAL_MIN_SPAN_LAT
+    return (bbox[2] - bbox[0]) >= _GLOBAL_MIN_SPAN_LON or (bbox[3] - bbox[1]) >= _GLOBAL_MIN_SPAN_LAT
 
 
 def coverage_from_bbox(bbox: Sequence[float]) -> str:

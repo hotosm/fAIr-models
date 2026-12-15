@@ -655,7 +655,7 @@ def build_local_model_item(
         "mlm:framework": base_props.get("mlm:framework"),
         "mlm:framework_version": base_props.get("mlm:framework_version"),
         "mlm:pretrained": True,
-        "mlm:pretrained_source": base_model_href,
+        "mlm:pretrained_source": base_props.get("title"),
         "mlm:input": base_props.get("mlm:input"),
         "mlm:output": base_props.get("mlm:output"),
         "mlm:hyperparameters": mlm_hyperparameters,

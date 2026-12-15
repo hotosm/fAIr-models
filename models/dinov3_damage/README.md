@@ -20,7 +20,7 @@ The encoder is Meta's DINOv3 ViT-S/16, pretrained on LVD-1689M web images. The d
 
 ## Training on fAIr
 
-A dataset for this model carries `chips-post`, `chips-pre` and polygon labels; fine-tuning needs both images. A label matches a class by its name (`no-damage`, `minor-damage`, `major-damage`, `destroyed`) or by OpenStreetMap tag: `building=*` is no damage and `destroyed:building=*` is destroyed. Map other tags with `class_map`, described in [Contributing a model](https://hotosm.github.io/fAIr-models/contributing/model/). `split_dataset` groups chips into 2 x 2 tile blocks, one 512 px window each. It keeps the blocks that touch a label and assigns whole blocks to train or validation, stratified by the damage classes each block holds. `train_model` tunes only the localization and damage heads, keeps the epoch with the best validation destroyed F1 and returns the base checkpoint when no epoch beats it. Training stops after `early_stop_patience` epochs without a gain; the defaults are in the item's `fair:hyperparameters_spec`.
+A dataset for this model carries `chips-post`, `chips-pre` and polygon labels; fine-tuning needs both images. A label matches a class by its name (`no-damage`, `minor-damage`, `major-damage`, `destroyed`) or by OpenStreetMap tag: `building=*` maps to `no-damage` and `destroyed:building=*` to `destroyed`. Map other tags with `class_map`, described in [fair:osm_tags](https://hotosm.github.io/fAIr-models/contributing/model-item/#fairosm_tags). `split_dataset` groups chips into 2 x 2 tile blocks, one 512 px window each. It keeps the blocks that touch a label and assigns whole blocks to train or validation, stratified by the damage classes each block holds. `train_model` tunes only the localization and damage heads, keeps the epoch with the best validation destroyed F1 and returns the base checkpoint when no epoch beats it. Training stops after `early_stop_patience` epochs without a gain; the defaults are in the item's `fair:hyperparameters_spec`.
 
 ## Prediction
 
@@ -36,7 +36,7 @@ The figure also shows the larger ViT-L/16 checkpoint from the model card, which 
 
 OSM labels hold only standing and destroyed buildings, so a minor or major prediction adds a class with F1 0 to the macro F1. Judge a fine-tune on OSM labels by destroyed F1.
 
-A fine-tune on 788 OSM-labelled buildings in the Trishuli valley, about 4 km south-southwest of the sample, beat the base model on validation destroyed F1. The table counts the 297 of those buildings in its validation chips. Those chips also select the epoch, so the fine-tuned column is optimistic. The fine-tuned model grades 2 fewer buildings destroyed but stops grading most intact buildings minor or major.
+A fine-tune on 788 OSM-labeled buildings in the Trishuli valley, about 4 km south-southwest of the sample, beat the base model on validation destroyed F1. The table counts the 297 of those buildings in its validation chips. Those chips also select the epoch, so the fine-tuned column is optimistic. The fine-tuned model grades 2 fewer buildings destroyed but stops grading most intact buildings minor or major.
 
 |                                          | base      | fine-tuned |
 | ---------------------------------------- | --------- | ---------- |
@@ -50,7 +50,7 @@ Imagery: Vantor, CC BY-NC 4.0, from OpenAerialMap. Footprints: © OpenStreetMap 
 
 ## Limitations
 
-Minor and major damage are the weakest classes; treat them as a prompt for a closer look. On a new event the base model tends to grade intact buildings as minor or major damage (103 of 248 in the fine-tune area above); a fine-tune on labelled buildings of the event reduces this.
+Minor and major damage are the weakest classes; treat them as a prompt for a closer look. On a new event the base model tends to grade intact buildings as minor or major damage (103 of 248 in the fine-tune area above); a fine-tune on labeled buildings of the event reduces this.
 
 Most of the training data and 775 of the 933 test image pairs come from the United States, so expect lower accuracy on other building types and landscapes.
 
@@ -73,7 +73,7 @@ just try dinov3_damage --labels=trishuli_finetune_labels.geojson \
   --imagery='post=https://api.imagery.hotosm.org/raster/collections/openaerialmap/tiles/WebMercatorQuad/{z}/{x}/{y}?assets=visual&ids=6a9fc8629626406760102f7d'
 ```
 
-It needs Docker and is tested on Linux only. When it finishes, open http://localhost:8000/try-fair, switch to Advanced mode and pick the base or the fine-tuned model. Without `--labels` it fine-tunes on the sample, which only proves the pipeline runs. `just try --help` lists the other options.
+Stop the local stack with `just down` first; [Trying a model in fAIr](https://hotosm.github.io/fAIr-models/contributing/model/#trying-a-model-in-fair) lists what it needs. When it finishes, open http://localhost:8000/try-fair, switch to Advanced mode and pick the base or the fine-tuned model. `just try --help` lists the other options.
 
 ## Citation
 

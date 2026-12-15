@@ -6,7 +6,7 @@ import shapely
 import shapely.affinity
 from affine import Affine
 
-from models.lundai_convnext_buildings import outlines, post
+from models.dinov3_convnext_buildings import outlines, post
 
 
 def found(labels: np.ndarray, mode: str = "regular-fill") -> list[shapely.Geometry]:

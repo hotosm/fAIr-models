@@ -1,7 +1,8 @@
 # Working on fAIr-models
 
 Guidance for coding agents and the people who use them. [Contributing a model](docs/contributing/model.md)
-is the full model specification and wins on any detail it covers.
+and [Model STAC item](docs/contributing/model-item.md) are the full model specification and win on any
+detail they cover.
 
 ## Repository
 
@@ -28,7 +29,7 @@ The four models under `models/` are the reference implementations. Copy the one 
 5. Keep secrets out of the code. Credentials come from the environment.
 6. This repository is public: keep internal hostnames, tokens and personal paths out of code, docs
    and commits.
-7. `predict.py`, and every module of the model it imports, imports nothing from ZenML, mlflow,
+7. `predict.py`, and every module of the model it imports, imports nothing from ZenML, MLflow,
    `fair.zenml` or `fair.client`. Live serving loads it from an image without them.
 
 ## Commands
@@ -39,12 +40,13 @@ The four models under `models/` are the reference implementations. Copy the one 
 | `just lint`               | `ruff` fix and format, then `ty`                      |
 | `just test`               | `pytest` for the `fair` package                       |
 | `just validate`           | STAC item validation and model pipeline checks        |
+| `just build <model>`      | build the model's `runtime` image                     |
 | `just example <model>`    | register, fine-tune, promote and predict on the stack |
 | `just test-serve <model>` | after `just example`, serve and call `POST /predict`  |
 | `just try <model>`        | put the base and fine-tuned model in a local fAIr     |
 
-`just lint`, `just test` and `just validate` pass without warnings before a change is ready. Model
-tests run inside the model's `test` image:
+`just lint`, `just test` and `just validate` pass without warnings before a change is ready.
+`just example` runs the image `just build` made. Model tests run inside the model's `test` image:
 
 ```bash
 docker build -f models/<model>/Dockerfile --target test -t <model>:test .
@@ -64,18 +66,19 @@ docker run --rm --entrypoint "" -e FAIR_FORCE_CPU=1 -v "$PWD:/workspace" -w /wor
 ## Done for a model change
 
 1. `just lint`, `just test`, `just validate` and the model tests pass.
-2. `just example <model>` and `just test-serve <model>` pass.
-3. For a trainable model, `just try <model>` finishes: it registers the base model, fine-tunes it
-   and publishes the local model. Both models then predict in try-now at
+2. For a trainable model, `just build <model>`, `just example <model>` and `just test-serve <model>`
+   pass.
+3. For a trainable model, run `just down`, then `just try <model>`: it registers the base model,
+   fine-tunes it and publishes the local model. Both models then predict in try-now at
    `http://localhost:8000/try-fair`.
 4. For a trainable model, a fine-tune on labels from an area the base model didn't train on beats
    the base model on held-out labels. If it doesn't, suspect the fine-tuning first.
-5. The predictions are checked on imagery before any score is quoted.
+5. Look at the predictions on imagery before quoting a score.
 
 ## Pull requests
 
 Branch from `develop` and target `develop`, one concern per pull request. A model pull request
 changes one model directory, so CI can pick the model for its end-to-end test. Commit messages follow
 Conventional Commits; the `commit-msg` hook runs commitizen. Fill in the pull request template.
-Update the docs in the same pull request when behaviour changes. Contributions are licensed under
-AGPL-3.0.
+Update the docs in the same pull request when behavior changes. The
+[license section](docs/contributing/index.md#license) covers code, weights and training data.

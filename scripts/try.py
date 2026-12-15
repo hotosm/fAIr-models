@@ -6,7 +6,7 @@
 """Put one model, base and fine-tuned, into a local fAIr try-now page run from fAIr's published images.
 
     just try 86                                   # a pull request
-    just try lundai_convnext_buildings            # a model in this checkout
+    just try dinov3_convnext_buildings            # a model in this checkout
     just try 86 --labels=area.geojson --imagery='https://.../{z}/{x}/{y}'
     just try dinov3_damage --labels=area.geojson --imagery='pre=https://...' --imagery='post=https://...'
 

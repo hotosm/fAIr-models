@@ -10,9 +10,9 @@ import shapely
 import torch
 from torch import Tensor, nn
 
-from models.lundai_convnext_buildings import train
-from models.lundai_convnext_buildings.net import CHIP, BuildingNet, Decoder
-from models.lundai_convnext_buildings.targets import targets
+from models.dinov3_convnext_buildings import train
+from models.dinov3_convnext_buildings.net import CHIP, BuildingNet, Decoder
+from models.dinov3_convnext_buildings.targets import targets
 
 
 class TinyNet(nn.Module):
@@ -137,7 +137,7 @@ def test_the_targets_flip_and_turn_with_the_image(flips: tuple[bool, bool, bool]
 
 def test_evaluate_matches_instances(monkeypatch: pytest.MonkeyPatch, toy_chips: Path, toy_labels: Path) -> None:
     """The prediction is the truth with one building of the second chip missing: 5 of 6 found, none wrong."""
-    from models.lundai_convnext_buildings import data, post
+    from models.dinov3_convnext_buildings import data, post
 
     names = sorted(p.name for p in toy_chips.iterdir())[:2]
     labels = data.Labels(data.read_labels(data.labels_file(toy_labels)))

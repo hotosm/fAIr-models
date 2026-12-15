@@ -875,7 +875,7 @@ class TestPlaceFromCenter:
 
 
 def test_base_model_without_training_runtime_is_valid() -> None:
-    item = json.loads((Path(__file__).parents[1] / "models/lundai_convnext_buildings/stac-item.json").read_text())
+    item = json.loads((Path(__file__).parents[1] / "models/dinov3_convnext_buildings/stac-item.json").read_text())
     del item["assets"]["mlm:training"]
     schema = json.loads(files("fair.schemas").joinpath("v1.0.0/base-model/schema.json").read_text())
 
@@ -915,7 +915,7 @@ def test_local_preview_takes_pre_imagery_from_the_training_dataset() -> None:
 
 @pytest.mark.parametrize(("splits_type", "valid"), [("application/geo+json", True), ("application/json", False)])
 def test_base_model_splits_asset_must_be_geojson(splits_type: str, valid: bool) -> None:
-    item = json.loads((Path(__file__).parents[1] / "models/lundai_convnext_buildings/stac-item.json").read_text())
+    item = json.loads((Path(__file__).parents[1] / "models/dinov3_convnext_buildings/stac-item.json").read_text())
     item["assets"]["splits"] = {"href": "https://example.com/splits.geojson", "type": splits_type}
     schema = json.loads(files("fair.schemas").joinpath("v1.0.0/base-model/schema.json").read_text())
 

@@ -87,7 +87,7 @@ def create_toy_data(root: Path) -> dict[str, Any]:
 
 @pytest.fixture(scope="session")
 def generate_toy_dataset(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
-    return create_toy_data(tmp_path_factory.mktemp("toy_lundai_convnext_buildings"))
+    return create_toy_data(tmp_path_factory.mktemp("toy_dinov3_convnext_buildings"))
 
 
 def _build_dataset_stac_item(chips_dir: Path, labels_dir: Path, bbox: list[float]) -> dict[str, Any]:
@@ -96,12 +96,12 @@ def _build_dataset_stac_item(chips_dir: Path, labels_dir: Path, bbox: list[float
         "type": "Feature",
         "stac_version": "1.1.0",
         "stac_extensions": ["https://stac-extensions.github.io/label/v1.0.1/schema.json"],
-        "id": "toy-lundai-convnext-buildings",
+        "id": "toy-dinov3-convnext-buildings",
         "geometry": {"type": "Polygon", "coordinates": [[[w, s], [e, s], [e, n], [w, n], [w, s]]]},
         "bbox": bbox,
         "properties": {
             "datetime": "2026-10-21T00:00:00Z",
-            "description": "Toy buildings dataset for lundai-convnext-buildings",
+            "description": "Toy buildings dataset for dinov3-convnext-buildings",
             "label:type": "vector",
             "label:tasks": ["segmentation"],
             "label:properties": ["building"],

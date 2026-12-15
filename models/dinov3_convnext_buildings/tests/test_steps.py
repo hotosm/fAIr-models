@@ -1,4 +1,4 @@
-"""Step tests for lundai-convnext-buildings.
+"""Step tests for dinov3-convnext-buildings.
 
 Each test runs the real @step entrypoint on toy z19 chips and GeoJSON labels. The checkpoint is the network with random
 weights, built here, so nothing is downloaded (the encoder on the hub is gated). Telemetry sinks (zenml/mlflow) are
@@ -20,7 +20,7 @@ QUICK = {"epochs": 1, "samples_per_epoch": 2, "batch_size": 2, "learning_rate": 
 @contextmanager
 def no_telemetry() -> Iterator[None]:
     """models/conftest.py's mocks, for the session fixtures, which are set up before it runs."""
-    pipeline = "models.lundai_convnext_buildings.pipeline"
+    pipeline = "models.dinov3_convnext_buildings.pipeline"
     with (
         patch(f"{pipeline}.log_metadata"),
         patch(f"{pipeline}.log_evaluation_results"),
@@ -35,7 +35,7 @@ def no_telemetry() -> Iterator[None]:
 def pretrained_weights(tmp_path_factory: pytest.TempPathFactory) -> str:
     import torch
 
-    from models.lundai_convnext_buildings import net
+    from models.dinov3_convnext_buildings import net
 
     torch.manual_seed(0)
     path = tmp_path_factory.mktemp("weights") / "checkpoint.pt"
@@ -45,7 +45,7 @@ def pretrained_weights(tmp_path_factory: pytest.TempPathFactory) -> str:
 
 @pytest.fixture(scope="session")
 def split_info(toy_chips: Path, toy_labels: Path) -> dict[str, Any]:
-    from models.lundai_convnext_buildings.pipeline import split_dataset
+    from models.dinov3_convnext_buildings.pipeline import split_dataset
 
     with no_telemetry():
         return split_dataset.entrypoint(
@@ -55,7 +55,7 @@ def split_info(toy_chips: Path, toy_labels: Path) -> dict[str, Any]:
 
 @pytest.fixture(scope="session")
 def trained(toy_chips: Path, toy_labels: Path, pretrained_weights: str, split_info: dict[str, Any]) -> Any:
-    from models.lundai_convnext_buildings.pipeline import train_model
+    from models.dinov3_convnext_buildings.pipeline import train_model
 
     with no_telemetry():
         return train_model.entrypoint(
@@ -72,7 +72,7 @@ def test_split_dataset(split_info: dict[str, Any], tmp_path: Path, toy_chips: Pa
     """Whole 4 x 4 blocks of OAM tiles go to val; chips without OAM names are split at random."""
     import shutil
 
-    from models.lundai_convnext_buildings.pipeline import split_dataset
+    from models.dinov3_convnext_buildings.pipeline import split_dataset
 
     assert split_info["strategy"] == "spatial"
     assert split_info["train_count"] > 0 and split_info["val_count"] > 0
@@ -90,7 +90,7 @@ def test_split_dataset(split_info: dict[str, Any], tmp_path: Path, toy_chips: Pa
 def test_train_model(trained: Any, pretrained_weights: str) -> None:
     import torch
 
-    from models.lundai_convnext_buildings import net
+    from models.dinov3_convnext_buildings import net
 
     assert isinstance(trained, net.BuildingNet)
     assert next(trained.parameters()).device.type == "cpu"
@@ -131,7 +131,7 @@ def test_evaluate_model(
     pretrained_weights: str,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from models.lundai_convnext_buildings import pipeline
+    from models.dinov3_convnext_buildings import pipeline
 
     baseline: list[dict[str, float]] = []
     downloaded: list[str] = []
@@ -160,7 +160,7 @@ def test_export_onnx(trained: Any) -> None:
     import onnxruntime as ort
     import torch
 
-    from models.lundai_convnext_buildings.pipeline import export_onnx
+    from models.dinov3_convnext_buildings.pipeline import export_onnx
 
     onnx_bytes = export_onnx.entrypoint(trained_model=trained, hyperparameters={}, num_classes=2)
     assert isinstance(onnx_bytes, bytes)
@@ -177,8 +177,8 @@ def test_export_onnx(trained: Any) -> None:
 
 
 def test_tune_postprocess(trained: Any, toy_chips: Path, toy_labels: Path, split_info: dict[str, Any]) -> None:
-    from models.lundai_convnext_buildings import post, tune
-    from models.lundai_convnext_buildings.pipeline import tune_postprocess
+    from models.dinov3_convnext_buildings import post, tune
+    from models.dinov3_convnext_buildings.pipeline import tune_postprocess
 
     def run(n_trials: int) -> dict[str, Any]:
         return tune_postprocess.entrypoint(

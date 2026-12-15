@@ -3,7 +3,7 @@
 The model runs on overlapping 256 px windows, which are blended with a Gaussian. It gives maps at twice the image's
 resolution: the network predicts them at the image's resolution and then enlarges them.
 
-`outlines` finds the buildings in the maps, with each pixel following the vectors to its building's centre, and then
+`outlines` finds the buildings in the maps, with each pixel following the vectors to its building's center, and then
 outlines them. The outline modes are in `outlines.OUTLINES`: squared walls and round huts, with or without the dented
 corners completed, or the pixel outlines.
 
@@ -23,7 +23,7 @@ from rasterio.warp import transform_geom
 from . import outlines
 from .data import CHIP, WGS84, Image, normalise, padded, starts
 
-Run = Callable[[np.ndarray], np.ndarray]  # normalised float32 (B, 3, 256, 256) -> probabilities (B, 4, 512, 512)
+Run = Callable[[np.ndarray], np.ndarray]  # normalized float32 (B, 3, 256, 256) -> probabilities (B, 4, 512, 512)
 
 BLOCK = 1024  # px of the image done at once
 MARGIN = 64  # px of context around a block
@@ -46,7 +46,7 @@ class Settings:
 
     confidence_threshold: float = 0.68  # interior probability that counts as building
     border_threshold: float = 0.01  # perimeter probability that counts as building where it touches the interior
-    flow_steps: int = 104  # px a pixel may travel along the vectors to its building's centre (48, 24 or 16 are faster)
+    flow_steps: int = 104  # px a pixel may travel along the vectors to its building's center (48, 24 or 16 are faster)
     flow_min_px: int = 12  # pixels whose paths end in the same place that make a building
     min_area_px: int = 24  # px of the 512 px maps (about 0.022 m2 each at the equator); smaller buildings are dropped
     keep_max_area_px: int = 600  # buildings up to this many px pass the keep rule below; 0 keeps them all

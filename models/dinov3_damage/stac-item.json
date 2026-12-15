@@ -188,7 +188,7 @@
     "created": "2026-12-11T00:00:00Z",
     "updated": "2026-12-14T00:00:00Z",
     "title": "DINO Building Damage",
-    "description": "Frozen DINOv3 ViT-S/16 siamese encoder with a UperNet decoder that grades each building footprint as no damage, minor damage, major damage or destroyed from post-event RGB imagery, compared with pre-event imagery when it is given. The decoder and heads were trained on the xBD (xView2) building damage dataset. Footprints come from OpenStreetMap or from a GeoJSON passed at prediction time. Fine-tuning adapts only the localization and damage heads to the labelled buildings of one event. The fair:metrics scores come from the xBD test split, which shares disaster events with the training data, so expect lower scores on a new event.",
+    "description": "Frozen DINOv3 ViT-S/16 siamese encoder with a UperNet decoder that grades each building footprint as no damage, minor damage, major damage or destroyed from post-event RGB imagery, compared with pre-event imagery when it is given. The decoder and heads were trained on the xBD (xView2) building damage dataset. Footprints come from OpenStreetMap or from a GeoJSON passed at prediction time. Fine-tuning adapts only the localization and damage heads to the labelled buildings of one event. The base model's scores come from the xBD test split, which shares disaster events with the training data, so expect lower scores on a new event.",
     "mlm:name": "dinov3-damage",
     "mlm:architecture": "ViT-S/16 siamese + UperNet",
     "mlm:total_parameters": 32502928,

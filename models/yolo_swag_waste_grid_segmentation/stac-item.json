@@ -38,7 +38,7 @@
     "mlm:framework": "PyTorch",
     "mlm:framework_version": "2.10.0",
     "mlm:pretrained": true,
-    "mlm:pretrained_source": "https://raw.githubusercontent.com/GIScience/solid-waste-detection-for-fAIr/9f62fd1e4de6905a38620c195a6e62bcef280956/data/checkpoint/checkpoint_v1_extra_large.pt",
+    "mlm:pretrained_source": "https://github.com/GIScience/solid-waste-detection-for-fAIr",
     "mlm:accelerator": "amd64",
     "mlm:accelerator_count": 1,
     "gsd": 0.037,

@@ -29,7 +29,7 @@
     "created": "2026-11-13T00:00:00Z",
     "updated": "2026-11-13T00:00:00Z",
     "title": "Detect trees and tree groups",
-    "description": "RetinaNet (ResNet-50 FPN) that finds single trees and groups of trees in RGB aerial imagery and returns one box polygon per tree (class 1) and per tree group (class 2); each tree also says whether its centre lies inside a detected group. The weights start from DeepForest's NEON tree-crown checkpoint, were trained further on NeonTreeEvaluation and OAM-TCD, and were then fine-tuned with a frozen backbone on HOT's Freetown trees and tree groups (OpenStreetMap natural=tree points, each with its crown box redrawn on the imagery, and natural=tree_group polygons; imagery at zoom 19 to 21, about 30 to 7.5 cm per pixel). At the default settings (confidence 0.175, window overlap 0.125, edge band 0.02, group merge \"overlap\") the held-out Freetown test split, scored at zoom 20 against the redrawn crown boxes with boxes matched at IoU above 0.4, gives tree F1 0.685 and tree-group F1 0.330. Inference slides 60 m windows for trees and 120 m windows for groups over the chip mosaic, resizes each window to 800 px and runs the raw network in ONNX Runtime; anchors, box decoding, NMS, merging across windows and georeferencing run in the MIT-licensed fair_trees library. The weights are CC-BY-NC-4.0 (non-commercial use only) because part of OAM-TCD is.",
+    "description": "RetinaNet (ResNet-50 FPN) that finds single trees and groups of trees in RGB aerial imagery and returns one box polygon per tree (class 1) and per tree group (class 2); each tree also says whether its centre lies inside a detected group. The weights start from DeepForest's NEON tree-crown checkpoint, were trained further on NeonTreeEvaluation and OAM-TCD, and were then fine-tuned with a frozen backbone on HOT's Freetown trees and tree groups (OpenStreetMap natural=tree points, each with its crown box redrawn on the imagery, and natural=tree_group polygons; imagery at zoom 19 to 21, about 30 to 7.5 cm per pixel). At the default settings (confidence 0.175, window overlap 0.125, edge band 0.02, group merge \"overlap\") the held-out Freetown test split, scored at zoom 20 against the redrawn crown boxes with boxes matched at IoU above 0.4, gives tree F1 0.685 and tree-group F1 0.330. Inference slides 60 m windows for trees and 120 m windows for groups over the chip mosaic, cuts windows at a fixed ground size from each chip's GSD and resizes each to 800 px, so the network sees about 7.5 cm per pixel whatever the imagery resolution, and runs the raw network in ONNX Runtime; anchors, box decoding, NMS, merging across windows and georeferencing run in the MIT-licensed fair_trees library. The weights are CC-BY-NC-4.0 (non-commercial use only) because part of OAM-TCD is.",
     "mlm:name": "retinanet-tree-groups",
     "mlm:architecture": "RetinaNet ResNet-50 FPN",
     "mlm:tasks": ["object-detection"],
@@ -86,7 +86,7 @@
       {
         "key": "precision_tree",
         "name": "Tree precision @ IoU>0.4",
-        "description": "Fraction of predicted tree boxes on the val split that match a labelled tree box. Matching is one-to-one (Hungarian, maximising IoU) and a pair counts when IoU > 0.4; counts are pooled over all val chips (micro-average), at the default confidence threshold (inference.confidence_threshold); boxes in masked label areas are not counted. 0 when the val split has no tree labels (see val_trees)."
+        "description": "Fraction of predicted tree boxes on the val split that match a labelled tree box. Matching is one-to-one (Hungarian assignment on pairs with IoU > 0.4, which keeps the most pairs); predicted and labelled tree boxes inside tree-group polygons are not scored; counts are pooled over all val chips (micro-average), at the default confidence threshold (inference.confidence_threshold); boxes in masked label areas are not counted. 0 when the val split has no tree labels (see val_trees)."
       },
       {
         "key": "recall_tree",
@@ -101,7 +101,7 @@
       {
         "key": "precision_tree_group",
         "name": "Tree group precision @ IoU>0.4",
-        "description": "Fraction of predicted tree-group boxes on the val split that match a labelled tree-group box. Matching is one-to-one (Hungarian, maximising IoU) and a pair counts when IoU > 0.4; counts are pooled over all val chips (micro-average), at the default confidence threshold and group merge rule. 0 when the val split has no tree_group labels (see val_tree_groups)."
+        "description": "Fraction of predicted tree-group boxes on the val split that match a labelled tree-group box. Matching is one-to-one (Hungarian assignment on pairs with IoU > 0.4, which keeps the most pairs); predicted and labelled tree boxes inside tree-group polygons are not scored; counts are pooled over all val chips (micro-average), at the default confidence threshold and group merge rule. 0 when the val split has no tree_group labels (see val_tree_groups)."
       },
       {
         "key": "recall_tree_group",
@@ -127,7 +127,7 @@
     "mlm:input": [
       {
         "name": "image",
-        "description": "One sliding window of the chip mosaic (60 m for trees, 120 m for tree groups by default): uint8 RGB scaled to [0, 1] and normalised with the ImageNet mean and std, resized (bilinear) so its short side is 800 px and its long side at most 1333 px, then zero-padded to a multiple of 32.",
+        "description": "One sliding window of the chip mosaic (60 m for trees, 120 m for tree groups by default): uint8 RGB scaled to [0, 1] and normalised with the ImageNet mean and std, resized (bilinear), after the cut at a fixed ground size, so its short side is 800 px (about 7.5 cm per pixel) and its long side at most 1333 px, then zero-padded to a multiple of 32.",
         "bands": [{ "name": "red" }, { "name": "green" }, { "name": "blue" }],
         "input": {
           "shape": [1, 3, -1, -1],
@@ -259,7 +259,8 @@
       "in_group": {
         "dimensions": ["features"],
         "type": "data",
-        "description": "Trees: true when the tree's box centre lies inside a tree-group box predicted on the same chips, else false; in a live prediction that group may have its centre outside the requested bbox and so not be returned. Tree groups: null."
+        "values": [true, false],
+        "description": "Trees: true when the tree's box centre lies inside a tree-group box predicted on the same chips, false otherwise; in a live prediction that group may lie outside the requested bbox and not be returned. Tree groups: null (not applicable)."
       }
     },
     "mlm:hyperparameters": {
@@ -279,7 +280,7 @@
       "default_ratio": 0.2,
       "seed": 42,
       "block_size": 4,
-      "description": "Spatial block split on the OAM-x-y-z chip names: chips are grouped into square blocks of block_size tiles at the lowest zoom present, and whole blocks go to val in a random order (seed 42) until about val_ratio of the chips are in val; at least one block stays in train. Neighbouring chips share canopy and trees cut at chip borders, so they stay on one side. A dataset that fits in one block gets an empty val split and trains without validation. Chips must be named OAM-x-y-z.tif; chips with other names are not read."
+      "description": "Spatial block split on the OAM-x-y-z chip names: chips are grouped into square blocks of block_size tiles at the lowest zoom present, and whole blocks go to val in a random order (seed 42) until about val_ratio of the chips are in val; at least one block stays in train. Neighbouring chips share canopy and trees cut at chip borders, so they stay on one side. Chips must be named OAM-x-y-z.tif; chips with other names are not read."
     },
     "fair:hyperparameters_spec": [
       {
@@ -296,7 +297,7 @@
         "default": 4,
         "min": 1,
         "max": 16,
-        "description": "Training crops per batch. Each crop is resized to 800 px on its short side before the network, so memory per crop is high."
+        "description": "Training crops per batch. Each crop is cut at a fixed ground size and resized to 800 px on its short side before the network, so memory per crop is high."
       },
       {
         "key": "learning_rate",

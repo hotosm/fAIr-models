@@ -140,8 +140,8 @@ mapped as areas. In a point dataset, the tree points without a usable `diameter_
 squares, as described above.
 
 The sample dataset that CI trains and predicts on, in `sample/`, was built with `fair dataset build --from-preview` and
-`--geometry-type point` at the item's preview area: 64 zoom-20 chips of Freetown (about 300 m square) and the 191 OSM
-`natural=tree` points on them, all with a `diameter_crown`. A fine-tune on it trains trees only. The imagery is the
+`--geometry-type point` at the item's preview area. It is one COG, `image.tif`, of 64 zoom-20 chips of Freetown (about
+300 m square), and `labels.parquet` with the 191 OSM `natural=tree` points on them, all with a `diameter_crown`. A fine-tune on it trains trees only. The imagery is the
 OpenAerialMap image "Freetown Urban with Sensitive Areas Blurred" by DroneTM (CC-BY 4.0), and the labels are
 © OpenStreetMap contributors (ODbL-1.0).
 

@@ -13,45 +13,77 @@
     "coordinates": [
       [
         [
-          [-13.171230697631836, 8.446567069119613],
-          [-13.168490982055664, 8.446567069119613],
-          [-13.168490982055664, 8.449276983740836],
-          [-13.171230697631836, 8.449276983740836],
-          [-13.171230697631836, 8.446567069119613]
+          [
+            -13.171230697631836,
+            8.446567069119613
+          ],
+          [
+            -13.168490982055664,
+            8.446567069119613
+          ],
+          [
+            -13.168490982055664,
+            8.449276983740836
+          ],
+          [
+            -13.171230697631836,
+            8.449276983740836
+          ],
+          [
+            -13.171230697631836,
+            8.446567069119613
+          ]
         ]
       ]
     ]
   },
-  "bbox": [-13.171230697631836, 8.446567069119613, -13.168490982055664, 8.449276983740836],
+  "bbox": [
+    -13.171230697631836,
+    8.446567069119613,
+    -13.168490982055664,
+    8.449276983740836
+  ],
   "properties": {
     "title": "retinanet-tree-groups-sample",
-    "description": "Sample for the retinanet_tree_groups pipeline: OSM tree points over the OpenAerialMap image 'Freetown Urban with Sensitive Areas Blurred' (DroneTM, CC-BY 4.0) of Freetown, Sierra Leone. Labels © OpenStreetMap contributors (ODbL-1.0).",
+    "description": "Sample for the retinanet_tree_groups pipeline: OSM tree points over the OpenAerialMap image 'Freetown Urban with Sensitive Areas Blurred' (DroneTM, CC-BY 4.0) of Freetown, Sierra Leone. Labels \u00a9 OpenStreetMap contributors (ODbL-1.0).",
     "label:type": "vector",
-    "label:tasks": ["object-detection"],
+    "label:tasks": [
+      "object-detection"
+    ],
     "label:classes": [
       {
         "name": "natural",
-        "classes": ["tree"]
+        "classes": [
+          "tree"
+        ]
       }
     ],
-    "label:properties": ["natural"],
-    "keywords": ["tree", "object-detection", "point"],
+    "label:properties": [
+      "natural"
+    ],
+    "keywords": [
+      "tree",
+      "object-detection",
+      "point"
+    ],
     "fair:user_id": "anonymous",
     "version": "1",
     "deprecated": false,
     "providers": [
       {
         "name": "anonymous",
-        "roles": ["producer"]
+        "roles": [
+          "producer"
+        ]
       }
     ],
     "fair:source_imagery": "https://tiles.openaerialmap.org/690585b76415e43597ffd7ea/0/690585b76415e43597ffd7eb/{z}/{x}/{y}",
     "fair:geometry_type": "point",
     "license": "ODbL-1.0",
     "label:description": "OSM `natural=tree` points with their tags; `diameter_crown` sets the side of the square crown box. A dataset holds one geometry type, so the tree-group polygons of this area are not in it.",
-    "created": "2026-11-16T16:03:37.625329+00:00",
-    "updated": "2026-11-16T16:03:37.625329+00:00",
-    "datetime": "2026-11-16T16:03:37.625329Z"
+    "created": "2026-12-16T23:36:44.951276+00:00",
+    "updated": "2026-12-16T23:36:44.951276+00:00",
+    "datetime": "2026-12-16T23:36:44.951276Z"
   },
   "links": [
     {
@@ -62,16 +94,20 @@
   ],
   "assets": {
     "chips-image": {
-      "href": "chips-image",
-      "type": "image/tiff; application=geotiff",
+      "href": "image.tif",
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized",
       "title": "Chips for input image",
-      "roles": ["data"]
+      "roles": [
+        "data"
+      ]
     },
     "labels": {
-      "href": "labels/labels.geojson",
-      "type": "application/geo+json",
+      "href": "labels.parquet",
+      "type": "application/vnd.apache.parquet",
       "title": "Training labels",
-      "roles": ["labels"]
+      "roles": [
+        "labels"
+      ]
     }
   }
 }

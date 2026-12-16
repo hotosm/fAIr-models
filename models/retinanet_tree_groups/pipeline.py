@@ -99,6 +99,12 @@ def split_dataset(
     if not chip_names:
         raise FileNotFoundError(f"no OAM-x-y-z.tif chips found at {dataset_chips[IMAGE_INPUT]}")
     train_names, val_names = spatial_split(chip_names, cfg.val_ratio, cfg.split_seed, block_size=cfg.block_size)
+    if not train_names or not val_names:
+        raise ValueError(
+            f"the spatial split put {len(train_names)} chips in train and {len(val_names)} in validation with "
+            f"block_size {cfg.block_size}: validation and promotion need both. "
+            "Use a larger area or a smaller block_size."
+        )
 
     info = {
         "strategy": "spatial",

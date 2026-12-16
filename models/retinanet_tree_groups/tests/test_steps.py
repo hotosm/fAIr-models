@@ -215,6 +215,12 @@ def test_split_dataset(toy_chips: Path, toy_labels: Path, base_hyperparameters: 
     assert _split(toy_chips, toy_labels, base_hyperparameters) == info
 
 
+def test_split_refuses_an_empty_side(toy_chips: Path, toy_labels: Path, base_hyperparameters: dict[str, Any]) -> None:
+    # One block holds every chip, so the split cannot give validation any.
+    with pytest.raises(ValueError, match=r"\d+ chips in train and \d+ in validation with block_size 32"):
+        _split(toy_chips, toy_labels, {**base_hyperparameters, "block_size": 32})
+
+
 def test_split_dataset_counts_only_oam_named_chips(
     toy_chips: Path, toy_labels: Path, base_hyperparameters: dict[str, Any], tmp_path: Path
 ) -> None:

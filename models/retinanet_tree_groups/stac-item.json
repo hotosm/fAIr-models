@@ -267,23 +267,19 @@
       "training.batch_size": 4,
       "training.learning_rate": 0.001,
       "training.val_ratio": 0.2,
-      "training.split_seed": 42,
       "training.block_size": 4,
-      "training.samples_per_epoch": 0,
-      "training.sample_fraction": 1.0,
       "training.trainable_layers": 0,
-      "training.scheduler": "cosine",
       "training.patience": 3,
       "inference.confidence_threshold": 0.175,
       "inference.window_overlap": 0.125,
-      "inference.group_merge": "overlap"
+      "inference.edge_band": 0.02
     },
     "fair:split_spec": {
       "strategy": "spatial",
       "default_ratio": 0.2,
       "seed": 42,
       "block_size": 4,
-      "description": "Spatial block split on the OAM-x-y-z chip names: chips are grouped into square blocks of block_size tiles at the lowest zoom present, and whole blocks go to val in a seeded random order until about val_ratio of the chips are in val; at least one block stays in train. Neighbouring chips share canopy and trees cut at chip borders, so they stay on one side. A dataset that fits in one block gets an empty val split and trains without validation. Chips must be named OAM-x-y-z.tif; chips with other names are not read."
+      "description": "Spatial block split on the OAM-x-y-z chip names: chips are grouped into square blocks of block_size tiles at the lowest zoom present, and whole blocks go to val in a random order (seed 42) until about val_ratio of the chips are in val; at least one block stays in train. Neighbouring chips share canopy and trees cut at chip borders, so they stay on one side. A dataset that fits in one block gets an empty val split and trains without validation. Chips must be named OAM-x-y-z.tif; chips with other names are not read."
     },
     "fair:hyperparameters_spec": [
       {
@@ -319,36 +315,12 @@
         "description": "Share of the chips held out for validation. Whole spatial blocks go to val until about this share is reached, so the real share can be higher."
       },
       {
-        "key": "split_seed",
-        "type": "int",
-        "default": 42,
-        "min": 0,
-        "max": 2147483647,
-        "description": "Seed of the block order in the spatial split."
-      },
-      {
         "key": "block_size",
         "type": "int",
         "default": 4,
         "min": 1,
         "max": 32,
         "description": "Side, in tiles at the lowest zoom present, of the square blocks that the spatial split keeps on one side; larger blocks separate train and val more strongly."
-      },
-      {
-        "key": "samples_per_epoch",
-        "type": "int",
-        "default": 0,
-        "min": 0,
-        "max": 100000,
-        "description": "Random training crops (30 to 80 m wide) drawn per epoch. 0 draws as many crops as there are train chips."
-      },
-      {
-        "key": "sample_fraction",
-        "type": "float",
-        "default": 1.0,
-        "min": 0.01,
-        "max": 1.0,
-        "description": "Share of the validation chips used for validation during training and for the reported metrics, at least one chip; the chips kept are the first in name order, and training chips are not sub-sampled. Below 1 the scores rest on fewer labels; meant for quick test runs."
       },
       {
         "key": "trainable_layers",
@@ -359,18 +331,11 @@
         "description": "Number of ResNet-50 stages that train, counted from the top (layer4, layer3, layer2, layer1, conv1). 0 keeps the backbone frozen and trains only the FPN and the detection heads, as the HOT fine-tune did; more stages need more memory and more data. BatchNorm statistics always stay frozen."
       },
       {
-        "key": "scheduler",
-        "type": "str",
-        "default": "cosine",
-        "values": ["cosine", "none"],
-        "description": "Learning-rate schedule: cosine decays the rate to 0 over all batches of the run, none keeps it constant."
-      },
-      {
         "key": "patience",
         "type": "int",
         "default": 3,
         "min": 1,
-        "max": 100,
+        "max": 10,
         "description": "Epochs without a validation improvement before training stops; an epoch improves when validation F1 (the mean over the labelled classes, each at its best threshold) rises by more than 0.005, or stays within 0.005 with a higher AP. The best epoch's weights are kept."
       },
       {
@@ -390,11 +355,12 @@
         "description": "Overlap of neighbouring sliding windows as a share of the window side (windows of 60 m for trees and 120 m for groups unless the model file says otherwise). The default, 0.125, was chosen for serving cost: 0.25 needs about a third more network passes and gave higher tree recall on HOT validation (0.544 against 0.517), and 0.5 needs about 2.7 times the passes. Where a window borders another, an edge band of 2% of the window side drops tree boxes and merges group boxes, so a tree crown wider than about 5 m lying across a window seam can be missed."
       },
       {
-        "key": "group_merge",
-        "type": "str",
-        "default": "overlap",
-        "values": ["overlap", "join", "drop_edge"],
-        "description": "How tree-group boxes cut by a window edge are combined: overlap joins a cut box with boxes from other windows that cover more than half of the smaller box, join with any box from another window it overlaps, drop_edge drops cut boxes. At the default window overlap, overlap gave about 0.03 more group F1 than drop_edge on HOT validation."
+        "key": "edge_band",
+        "type": "float",
+        "default": 0.02,
+        "min": 0.0,
+        "max": 0.06,
+        "description": "Share of the window side at a seam where tree boxes are dropped and group boxes merged. Keep it under half the window overlap, or both windows drop the trees in a strip at each seam; 0.02 recovers tree boxes lying across seams at overlap 0.125."
       }
     ]
   },

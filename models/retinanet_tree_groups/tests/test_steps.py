@@ -7,7 +7,6 @@ downloaded. Accuracy is not under test. Telemetry sinks (zenml/mlflow) are no-op
 
 import io
 import json
-import logging
 import os
 import shutil
 import subprocess
@@ -26,7 +25,6 @@ from fair_trees.georef import parse_oam_name, tile_bounds_4326
 from fair_trees.params import THRESHOLDS_KEY, WINDOWS_KEY, parse_inference_params
 from fair_trees.train import build_model, checkpoint_num_classes
 
-from fair.params import inference_params
 from fair.stac.validators import validate_predictions_geojson
 
 REPO_ROOT = Path(__file__).parents[3]
@@ -41,8 +39,6 @@ PICKED_THRESHOLD = PRIOR_THRESHOLD[2]
 # The random model scores every box near 0.02: below the item's default threshold, above 0.
 EVERY_BOX = {"confidence_threshold": 0.0}
 SMOKE_TEST_PARAMS = {"confidence_threshold": 0.5, "iou_threshold": 0.45, "min_class_value": 1}  # scripts/ sends these
-# Not an item parameter: at window overlap 0.125 the library's 0.05 band drops tree boxes lying across a seam.
-EDGE_BAND = 0.02
 
 
 @pytest.fixture(scope="session")
@@ -284,12 +280,12 @@ def test_train_model_validates_at_the_serving_settings(
 ) -> None:
     from models.retinanet_tree_groups import pipeline
 
-    calls: list[dict[str, Any]] = []
+    calls: list[tuple[tuple[Any, ...], dict[str, Any]]] = []
     best = tmp_path / "best.pt"
     best.write_bytes(random_checkpoint)
 
     def fine_tune(*args: Any, **kwargs: Any) -> Any:
-        calls.append(kwargs)
+        calls.append((args, kwargs))
         return type("Result", (), {"best_checkpoint": best})()
 
     monkeypatch.setattr("fair_trees.train.fine_tune", fine_tune)
@@ -303,34 +299,15 @@ def test_train_model_validates_at_the_serving_settings(
     )
 
     # Without it the library validates, picks thresholds and stops early at its own defaults (overlap 0.5).
-    [kwargs] = calls
+    [(args, kwargs)] = calls
     assert kwargs["val_params"] == pipeline._serving_params()
-
-
-def test_schedules_are_the_items_scheduler_values() -> None:
-    from fair_trees.params import parse_train_params
-
-    from models.retinanet_tree_groups import pipeline
-
-    spec = {entry["key"]: entry for entry in ITEM["properties"]["fair:hyperparameters_spec"]}
-    assert set(pipeline.SCHEDULES) == set(spec["scheduler"]["values"])
-    for schedule in pipeline.SCHEDULES.values():
-        assert parse_train_params({"schedule": schedule}).schedule == schedule
-
-
-@pytest.mark.parametrize(("scheduler", "schedule"), [(None, "cosine"), ("cosine", "cosine"), ("none", "constant")])
-def test_fine_tune_gets_the_librarys_schedule_name(scheduler: str | None, schedule: str) -> None:
-    from models.retinanet_tree_groups import pipeline
-
-    given = {} if scheduler is None else {"scheduler": scheduler}
-    params = pipeline._fine_tune_params(pipeline._hyperparameters(given), num_classes=2)
-
-    # The item uses the contribution guide's name and values; the library calls the same setting schedule.
-    assert params["schedule"] == schedule and "scheduler" not in params
+    # The split keys are split_dataset's; fine_tune gets the training keys and the class count.
+    training_keys = ("trainable_layers", "epochs", "batch_size", "learning_rate", "patience")
+    assert args[3] == {**{key: base_hyperparameters[key] for key in training_keys}, "num_classes": 2}
 
 
 def test_train_model_on_tree_only_data_keeps_tree_group(
-    toy_chips: Path, toy_labels: Path, base_weights: str, tmp_path: Path
+    toy_chips: Path, toy_labels: Path, base_weights: str, base_hyperparameters: dict[str, Any], tmp_path: Path
 ) -> None:
     from models.retinanet_tree_groups.pipeline import train_model
 
@@ -338,8 +315,7 @@ def test_train_model_on_tree_only_data_keeps_tree_group(
     collection["features"] = [f for f in collection["features"] if f["properties"]["tags"]["natural"] == "tree"]
     labels = tmp_path / "labels.geojson"
     labels.write_text(json.dumps(collection))
-    # The overrides fAIr's CI sends, with one epoch.
-    hyperparameters = {"epochs": 1, "batch_size": 2, "sample_fraction": 0.01, "samples_per_epoch": 2}
+    hyperparameters = {**base_hyperparameters, "batch_size": 2}
 
     checkpoint, serving_metadata = train_model.entrypoint(
         dataset_chips={"image": str(toy_chips)},
@@ -361,7 +337,7 @@ def test_train_model_without_val_chips(
 ) -> None:
     from models.retinanet_tree_groups.pipeline import train_model
 
-    hyperparameters = {**base_hyperparameters, "batch_size": 2, "samples_per_epoch": 2}
+    hyperparameters = {**base_hyperparameters, "batch_size": 2}
     split_info = {**_split(toy_chips, toy_labels, hyperparameters), "val_count": 0, "val_chip_names": []}
 
     checkpoint, serving_metadata = train_model.entrypoint(
@@ -379,57 +355,6 @@ def test_train_model_without_val_chips(
         "thresholds": {"tree": DEFAULT_THRESHOLD, "tree_group": DEFAULT_THRESHOLD},
         "windows": BASE_WINDOWS,
     }
-
-
-def test_train_model_reads_only_the_kept_val_chips(toy_chips: Path, toy_labels: Path, base_weights: str) -> None:
-    from models.retinanet_tree_groups.pipeline import train_model
-
-    hyperparameters = {"epochs": 1, "batch_size": 2, "samples_per_epoch": 2, "sample_fraction": 0.01}
-    split_info = _split(toy_chips, toy_labels, hyperparameters)
-    # Sorts after the real val chips, so sample_fraction drops it; fine_tune reads every val chip it is given.
-    absent = "OAM-485799-499508-20.tif"
-    assert not (toy_chips / absent).exists() and sorted([*split_info["val_chip_names"], absent])[-1] == absent
-    split_info["val_chip_names"] = [*split_info["val_chip_names"], absent]
-
-    checkpoint, _ = train_model.entrypoint(
-        dataset_chips={"image": str(toy_chips)},
-        dataset_labels=str(toy_labels),
-        base_model_weights=base_weights,
-        hyperparameters=hyperparameters,
-        split_info=split_info,
-        num_classes=2,
-    )
-
-    assert checkpoint_num_classes(_state(checkpoint)) == 2
-
-
-def test_train_model_never_thins_the_train_chips(
-    toy_chips: Path, toy_labels: Path, base_weights: str, tmp_path: Path
-) -> None:
-    from models.retinanet_tree_groups.pipeline import train_model
-
-    hyperparameters = {"epochs": 1, "batch_size": 2, "samples_per_epoch": 2, "sample_fraction": 0.01}
-    split_info = _split(toy_chips, toy_labels, hyperparameters)
-    # Labels on the last train chip only: the library refuses training if that chip is left out.
-    west, south, east, north = tile_bounds_4326(*parse_oam_name(sorted(split_info["train_chip_names"])[-1]))
-    collection = json.loads((toy_labels / "labels.geojson").read_text())
-    collection["features"] = [
-        f for f in collection["features"] if west < _first_lon_lat(f)[0] < east and south < _first_lon_lat(f)[1] < north
-    ]
-    assert collection["features"]
-    labels = tmp_path / "labels.geojson"
-    labels.write_text(json.dumps(collection))
-
-    checkpoint, _ = train_model.entrypoint(
-        dataset_chips={"image": str(toy_chips)},
-        dataset_labels=str(labels),
-        base_model_weights=base_weights,
-        hyperparameters=hyperparameters,
-        split_info=split_info,
-        num_classes=2,
-    )
-
-    assert checkpoint_num_classes(_state(checkpoint)) == 2
 
 
 def test_evaluate_model(
@@ -487,24 +412,6 @@ def test_evaluate_model_scores_each_class_against_its_own_labels(
     assert metrics["val_tree_groups"] == GROUPS_PER_CHIP * split_info["val_count"]
 
 
-def test_evaluate_model_sample_fraction_keeps_at_least_one_val_chip(
-    toy_chips: Path, toy_labels: Path, random_checkpoint: bytes
-) -> None:
-    from models.retinanet_tree_groups.pipeline import evaluate_model
-
-    hyperparameters = {"epochs": 1, "sample_fraction": 0.01}
-    metrics = evaluate_model.entrypoint(
-        trained_model=random_checkpoint,
-        dataset_chips={"image": str(toy_chips)},
-        dataset_labels=str(toy_labels),
-        hyperparameters=hyperparameters,
-        split_info=_split(toy_chips, toy_labels, hyperparameters),
-    )
-
-    assert metrics["val_trees"] == TREES_PER_CHIP
-    assert metrics["val_tree_groups"] == GROUPS_PER_CHIP
-
-
 def test_evaluate_model_without_val_chips_reports_zeros(
     toy_chips: Path, toy_labels: Path, random_checkpoint: bytes, base_hyperparameters: dict[str, Any]
 ) -> None:
@@ -558,16 +465,34 @@ def test_scoring_settings_are_the_items_inference_defaults() -> None:
     params = pipeline._serving_params()
     assert params.confidence_threshold == defaults["inference.confidence_threshold"]
     assert params.window_overlap == defaults["inference.window_overlap"]
-    assert params.group_merge == defaults["inference.group_merge"]
+    assert params.edge_band == defaults["inference.edge_band"]
+    assert params.group_merge == "overlap"
     assert {"window_m": params.window_m, "group_window_m": params.group_window_m} == BASE_WINDOWS
-    assert params.edge_band == EDGE_BAND
 
 
-def test_serving_defaults_are_the_items_inference_parameters() -> None:
+def test_inference_defaults_match_item() -> None:
+    from models.retinanet_tree_groups.predict import INFERENCE_DEFAULTS, USER_INFERENCE_KEYS
+
+    defaults = ITEM["properties"]["mlm:hyperparameters"]
+    spec = {entry["key"]: entry for entry in ITEM["properties"]["fair:hyperparameters_spec"]}
+    for key in USER_INFERENCE_KEYS:
+        assert defaults[f"inference.{key}"] == spec[key]["default"] == INFERENCE_DEFAULTS[key], key
+    # The caller's inference keys are exactly the item's; group_merge is the pack's, not the caller's.
+    assert {key for key in defaults if key.startswith("inference.")} == {f"inference.{k}" for k in USER_INFERENCE_KEYS}
+
+
+def test_inference_params_ignores_undeclared_keys() -> None:
+    from models.retinanet_tree_groups.predict import INFERENCE_DEFAULTS, inference_params
+
+    given = {"group_merge": "join", "iou_threshold": 0.9, "edge_band": 0.03}
+
+    assert inference_params(given) == {**INFERENCE_DEFAULTS, "edge_band": 0.03}
+
+
+def test_split_description_matches_item() -> None:
     from models.retinanet_tree_groups import pipeline
 
-    # predict sends the library these keys and no other, so a key the item declares later must be added here.
-    assert inference_params(ITEM["properties"]["mlm:hyperparameters"]) == pipeline.INFERENCE_DEFAULTS
+    assert ITEM["properties"]["fair:split_spec"]["description"] == pipeline.SPLIT_DESCRIPTION
 
 
 def test_run_inference(
@@ -662,11 +587,11 @@ def test_predict_serves_the_items_threshold_not_the_models(session: Any, one_chi
     [
         pytest.param({}, {}, id="nothing"),
         pytest.param({"confidence_threshold": None}, {}, id="none"),
-        pytest.param({"group_merge": ""}, {}, id="empty"),
+        pytest.param({"window_overlap": ""}, {}, id="empty"),
         pytest.param({"confidence_threshold": 0.0}, {"confidence_threshold": 0.0}, id="zero"),
         pytest.param(
-            {"confidence_threshold": 0.3, "window_overlap": 0.5, "group_merge": "join"},
-            {"confidence_threshold": 0.3, "window_overlap": 0.5, "group_merge": "join"},
+            {"confidence_threshold": 0.3, "window_overlap": 0.5, "edge_band": 0.04},
+            {"confidence_threshold": 0.3, "window_overlap": 0.5, "edge_band": 0.04},
             id="all",
         ),
         pytest.param(SMOKE_TEST_PARAMS, {"confidence_threshold": 0.5}, id="smoke-test"),
@@ -678,23 +603,12 @@ def test_predict_fills_the_items_defaults(
     library_calls: list[tuple[Path, dict[str, Any]]],
     toy_chips: Path,
 ) -> None:
-    from models.retinanet_tree_groups.pipeline import predict
+    from models.retinanet_tree_groups.predict import INFERENCE_DEFAULTS, predict
 
     predict(None, {"image": str(toy_chips)}, params)
 
-    defaults = inference_params(ITEM["properties"]["mlm:hyperparameters"])
-    # No window sizes: the library takes them from the model. The edge band is the pack's, whatever the caller sends.
-    assert library_calls == [(toy_chips, {**defaults, **expected, "edge_band": EDGE_BAND})]
-
-
-def test_inference_limits_are_the_items() -> None:
-    from models.retinanet_tree_groups import pipeline
-
-    spec = {entry["key"]: entry for entry in ITEM["properties"]["fair:hyperparameters_spec"]}
-    for key, (low, high) in pipeline.INFERENCE_RANGES.items():
-        assert (spec[key]["min"], spec[key]["max"]) == (low, high), key
-    assert tuple(spec["group_merge"]["values"]) == pipeline.GROUP_MERGE_RULES
-    assert {*pipeline.INFERENCE_RANGES, "group_merge"} == set(pipeline.INFERENCE_DEFAULTS)
+    # No window sizes: the library takes them from the model.
+    assert library_calls == [(toy_chips, {**INFERENCE_DEFAULTS, **expected})]
 
 
 @pytest.mark.parametrize(
@@ -702,7 +616,7 @@ def test_inference_limits_are_the_items() -> None:
     [
         pytest.param({"window_overlap": 0.0, "confidence_threshold": 1.0}, id="low-and-high-ends"),
         pytest.param({"window_overlap": 0.5, "confidence_threshold": 0}, id="high-and-low-ends"),
-        pytest.param({"group_merge": "drop_edge"}, id="declared-rule"),
+        pytest.param({"edge_band": 0.0}, id="no-edge-band"),
     ],
 )
 def test_predict_keeps_values_inside_the_items_ranges(
@@ -716,55 +630,25 @@ def test_predict_keeps_values_inside_the_items_ranges(
     assert {key: sent[key] for key in params} == params
 
 
-@pytest.mark.parametrize(
-    ("params", "message"),
-    [
-        pytest.param(
-            {"window_overlap": 0.9}, r"window_overlap must be a number from 0 to 0\.5, got 0\.9", id="overlap-high"
-        ),
-        pytest.param({"window_overlap": -0.1}, r"window_overlap must be a number from 0 to 0\.5", id="overlap-low"),
-        pytest.param(
-            {"confidence_threshold": 1.5},
-            r"confidence_threshold must be a number from 0 to 1, got 1\.5",
-            id="threshold-high",
-        ),
-        pytest.param(
-            {"confidence_threshold": float("nan")}, r"confidence_threshold must be a number", id="threshold-nan"
-        ),
-        pytest.param({"confidence_threshold": True}, r"confidence_threshold must be a number", id="threshold-bool"),
-        pytest.param({"window_overlap": "wide"}, r"window_overlap must be a number", id="overlap-text"),
-        pytest.param(
-            {"group_merge": 0}, r"group_merge must be one of overlap, join, drop_edge, got 0", id="merge-zero"
-        ),
-        pytest.param({"group_merge": False}, r"group_merge must be one of .*, got False", id="merge-false"),
-        pytest.param({"group_merge": "union"}, r"group_merge must be one of .*, got 'union'", id="merge-unknown"),
-    ],
-)
-def test_predict_refuses_values_outside_the_items_ranges(
-    params: dict[str, Any], message: str, library_calls: list[tuple[Path, dict[str, Any]]], toy_chips: Path
-) -> None:
+def test_bad_overlap_raises_in_library(toy_chips: Path) -> None:
     from models.retinanet_tree_groups.pipeline import predict
 
-    with pytest.raises(ValueError, match=message):
-        predict(None, {"image": str(toy_chips)}, params)
-    assert library_calls == []
+    # Above the library's cap (its message, not a pack check): many more window passes for a live request.
+    with pytest.raises(ValueError, match=r"window_overlap must satisfy 0 <= window_overlap <= 0\.5, got 0\.6"):
+        predict(None, {"image": str(toy_chips)}, {"window_overlap": 0.6})
 
 
 def test_predict_drops_parameters_the_item_does_not_declare(
-    library_calls: list[tuple[Path, dict[str, Any]]], toy_chips: Path, caplog: pytest.LogCaptureFixture
+    library_calls: list[tuple[Path, dict[str, Any]]], toy_chips: Path
 ) -> None:
     from models.retinanet_tree_groups import pipeline
 
-    with caplog.at_level(logging.WARNING, logger=pipeline.__name__):
-        pipeline.predict(None, {"image": str(toy_chips)}, SMOKE_TEST_PARAMS)
+    pipeline.predict(None, {"image": str(toy_chips)}, {**SMOKE_TEST_PARAMS, "group_merge": "join"})
 
     [(_, sent)] = library_calls
     # Served at the decode settings the metrics were scored at (the model's windows are 60 m and 120 m).
     served = replace(parse_inference_params(sent), **BASE_WINDOWS)
     assert served == replace(pipeline._serving_params(), confidence_threshold=SMOKE_TEST_PARAMS["confidence_threshold"])
-    assert "iou_threshold" in caplog.text and "min_class_value" in caplog.text
-    warnings = [r for r in caplog.records if r.name == pipeline.__name__ and r.levelno == logging.WARNING]
-    assert len(warnings) == 1
 
 
 def test_preprocess_gives_the_network_input_of_one_window(session: Any, one_chip: Path) -> None:
@@ -787,7 +671,7 @@ from pathlib import Path
 sys.modules["torch"] = sys.modules["torchvision"] = sys.modules["onnx"] = None
 
 from fair.serve.base import load_session
-from models.retinanet_tree_groups.pipeline import predict, preprocess
+from models.retinanet_tree_groups.predict import predict, preprocess
 
 model, chips = sys.argv[1:]
 batch = preprocess(next(Path(chips).glob("*.tif")))
@@ -814,6 +698,28 @@ def test_serving_runs_without_torch(onnx_model: Path, one_chip: Path, tmp_path: 
     assert run.returncode == 0, run.stderr[-3000:]
     out = json.loads(run.stdout.strip().splitlines()[-1])
     assert out["features"] > 0 and out["shape"] == [1, 3, 800, 800]
+
+
+def test_predict_module_imports_no_training_stack() -> None:
+    check = (
+        "import models.retinanet_tree_groups.predict, sys; "
+        "assert not any(m.split('.')[0] in {'zenml','mlflow'} or m.startswith(('fair.zenml','fair.client')) "
+        "for m in sys.modules)"
+    )
+
+    # Live serving imports predict.py from an image without them. fair's .pth patch imports zenml at interpreter
+    # start unless told not to.
+    run = subprocess.run(
+        [sys.executable, "-c", check],
+        cwd=REPO_ROOT,
+        env={**os.environ, "FAIR_SKIP_ZENML_PATCH": "1"},
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+
+    assert run.returncode == 0, run.stderr[-3000:]
 
 
 def _toy_dataset_of(generate_toy_dataset: dict[str, Path], geometry: str) -> pystac.Item:

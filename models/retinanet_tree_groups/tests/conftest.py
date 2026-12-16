@@ -9,6 +9,8 @@ import rasterio
 from rasterio.crs import CRS
 from rasterio.transform import from_bounds
 
+from fair.params import training_params
+
 EARTH_RADIUS_M = 6378137.0
 ORIGIN_SHIFT = math.pi * EARTH_RADIUS_M
 ZOOM = 20
@@ -98,6 +100,13 @@ def create_toy_data(root: Path) -> dict[str, Path]:
     stac_path = root / "dataset-stac-item.json"
     stac_path.write_text(json.dumps(_build_dataset_stac_item(chips_dir, labels_dir), indent=2))
     return {"chips": chips_dir, "labels": labels_dir, "dataset_stac_item": stac_path}
+
+
+@pytest.fixture()
+def base_hyperparameters() -> dict[str, Any]:
+    """Every training key the item declares, as fAIr sends them, with one epoch."""
+    item = json.loads((Path(__file__).parents[1] / "stac-item.json").read_text())
+    return {**training_params(item["properties"]["mlm:hyperparameters"]), "epochs": 1}
 
 
 @pytest.fixture(scope="session")

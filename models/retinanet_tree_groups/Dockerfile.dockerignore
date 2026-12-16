@@ -1,4 +1,5 @@
 *
+!models/__init__.py
 !models/retinanet_tree_groups/
 !models/conftest.py
 !models/test_integration.py

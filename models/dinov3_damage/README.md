@@ -24,7 +24,7 @@ A dataset for this model carries `chips-post`, `chips-pre` and polygon labels; f
 
 ## Prediction
 
-`buildings_geojson_uri` is the `https://` URL of a GeoJSON of the footprints to grade; left empty, the model grades the OpenStreetMap `building=*` and `destroyed:building=*` footprints in the area. `confidence_threshold` drops buildings below that confidence and keeps no-data buildings. A footprint with less than 90% of its pixels imaged in post, and in pre when it is given, comes back as `no-data` (class -1) with a null confidence.
+`buildings_geojson_uri` is the `https://` URL of a GeoJSON of the footprints to grade; left empty, the model grades the OpenStreetMap `building=*`, `damaged:building=*` and `destroyed:building=*` footprints in the area. `confidence_threshold` drops buildings below that confidence and keeps no-data buildings. A footprint with less than 90% of its pixels imaged in post, and in pre when it is given, comes back as `no-data` (class -1) with a null confidence.
 
 ## Accuracy
 

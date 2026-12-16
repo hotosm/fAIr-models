@@ -11,9 +11,10 @@ from fair.utils.data import resolve_directory
 POST_INPUT = "post"
 PRE_INPUT = "pre"
 OUTPUT_VARIABLES = ["damage_class", "confidence", "osm_id"]
-# Every footprint that stood before the event, including those mapped since as destroyed.
+# Footprints that stood before the event, including those since mapped as damaged or destroyed.
 OSM_FOOTPRINT_FAMILIES = [
     {"key": "building", "status": "standing"},
+    {"key": "damaged:building", "status": "damaged"},
     {"key": "destroyed:building", "status": "destroyed"},
 ]
 

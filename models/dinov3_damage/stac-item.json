@@ -208,7 +208,7 @@
     "fair:memory_limit": "3Gi",
     "gsd": 0.55,
     "fair:preview": {
-      "center": [85.14936, 27.92352],
+      "center": [85.14895, 27.92475],
       "zoom": {
         "recommended": 18,
         "min": 18,
@@ -586,7 +586,7 @@
         "key": "buildings_geojson_uri",
         "type": "str",
         "default": "",
-        "description": "https:// URL of a GeoJSON of the footprints to grade; empty uses OpenStreetMap building=* and destroyed:building=* footprints in the area"
+        "description": "https:// URL of a GeoJSON of the footprints to grade; empty uses OpenStreetMap building=*, damaged:building=* and destroyed:building=* footprints in the area"
       }
     ]
   },

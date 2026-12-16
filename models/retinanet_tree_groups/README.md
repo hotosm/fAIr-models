@@ -139,11 +139,20 @@ point dataset trains trees (tree_group points are skipped), and a polygon datase
 mapped as areas. In a point dataset, the tree points without a usable `diameter_crown` are masked or become 4 m
 squares, as described above.
 
-The sample dataset that CI trains and predicts on, in `sample/`, was built with `fair dataset build --from-preview` and
-`--geometry-type point` at the item's preview area. It is one COG, `image.tif`, of 64 zoom-20 chips of Freetown (about
-300 m square), and `labels.parquet` with the 191 OSM `natural=tree` points on them, all with a `diameter_crown`. A fine-tune on it trains trees only. The imagery is the
-OpenAerialMap image "Freetown Urban with Sensitive Areas Blurred" by DroneTM (CC-BY 4.0), and the labels are
-© OpenStreetMap contributors (ODbL-1.0).
+The sample dataset that CI trains and predicts on, in `sample/`, is one COG, `image.tif`, of 64 zoom-20 chips of
+Freetown (about 300 m square), and `labels.parquet` with the 191 OSM `natural=tree` points on them, all with a
+`diameter_crown`. A fine-tune on it trains trees only. The imagery is the OpenAerialMap image "Freetown Urban with
+Sensitive Areas Blurred" by DroneTM (CC-BY 4.0), and the labels are (c) OpenStreetMap contributors (ODbL-1.0).
+
+The image and area come from `fair dataset build --from-preview`. The labels are the OSM points of that area from an
+earlier download, passed with `--labels`, `--labels-license ODbL-1.0` and `--class-property natural`; the `tags` column,
+which holds `diameter_crown`, was added to `labels.parquet` from the same file, because `--labels` keeps only the class
+property. To rebuild the sample from the OSM API instead, run:
+
+```
+uv run --extra serve --extra bundle fair dataset build --from-preview models/retinanet_tree_groups/stac-item.json \
+  --out models/retinanet_tree_groups/sample --geometry-type point
+```
 
 Fine-tuning splits the chips by spatial blocks of their tile coordinates (4 x 4 tiles at the lowest zoom present by
 default, seed 42), so neighbouring chips stay on one side; whole blocks go to validation until about 20% of the chips

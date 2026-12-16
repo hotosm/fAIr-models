@@ -68,7 +68,10 @@ expect a few hundred milliseconds per chip on shared cloud cores.
 On the Freetown test split at the native zoom 21 (960 tiles, 657 boxes, confidence 0.5, IoU 0.5) the base weights
 reach AP50 0.894, F1 0.802, precision 0.80 and recall 0.80; zoom 20 gives the same, zoom 19 F1 0.772 and zoom 18
 F1 0.603 with half the recall. False positives on the 577 empty test tiles: 14.6 per km². Recall on panels under
-16 px is 0.31; almost all of those are panels cut by the tile edge. The library README has the full table.
+16 px is 0.31; almost all of those are panels cut by the tile edge. The library README has the full table. The
+STAC item carries these test scores as `fair:metrics`, the split sizes (8657 train, 935 validation and 960 test
+tiles) as `fair:split`, and the tiles of each split as its `splits` asset, so fAIr shows the base scores and the
+split map in the model details.
 
 `sample/` is an 8 x 8 zoom-21 tile window of the Freetown test split, built with `fair dataset build
 --from-preview` from the item's `fair:preview` (OpenAerialMap imagery of Freetown and the OSM `generator:source=solar`

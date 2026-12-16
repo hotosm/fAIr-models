@@ -30,7 +30,7 @@
     "mlm:framework": "PyTorch",
     "mlm:framework_version": "2.14.1",
     "mlm:pretrained": true,
-    "mlm:pretrained_source": "https://huggingface.co/HeidiAhmed/rfdetr-n-solar-panels",
+    "mlm:pretrained_source": "COCO (Roboflow RF-DETR Nano weights), then the Freetown train split of hotosm/fAIr-guru-td-solar: https://huggingface.co/datasets/hotosm/fAIr-guru-td-solar",
     "mlm:accelerator": "amd64",
     "mlm:accelerator_count": 1,
     "gsd": 0.07,
@@ -82,22 +82,22 @@
       {
         "key": "precision",
         "name": "Box Precision @ IoU>=0.5",
-        "description": "Fraction of predicted solar-panel boxes that match a ground-truth box at IoU>=0.5 (greedy one-to-one matching by descending confidence), micro-averaged over the val split, at the configured confidence threshold (default 0.5)."
+        "description": "Fraction of predicted solar-panel boxes that match a ground-truth box at IoU>=0.5 (greedy one-to-one matching by descending confidence), micro-averaged over the held-out chips, at the configured confidence threshold (default 0.5)."
       },
       {
         "key": "recall",
         "name": "Box Recall @ IoU>=0.5",
-        "description": "Fraction of ground-truth solar-panel boxes matched by a prediction at IoU>=0.5, micro-averaged over the val split, at the configured confidence threshold."
+        "description": "Fraction of ground-truth solar-panel boxes matched by a prediction at IoU>=0.5, micro-averaged over the held-out chips, at the configured confidence threshold."
       },
       {
         "key": "f1",
         "name": "Box F1 @ IoU>=0.5",
-        "description": "Harmonic mean of box precision and recall, both micro-averaged (true/false positive and label counts pooled over all val chips) at the configured confidence threshold."
+        "description": "Harmonic mean of box precision and recall, both micro-averaged (true/false positive and label counts pooled over all held-out chips) at the configured confidence threshold."
       },
       {
         "key": "ap50",
         "name": "AP @ IoU>=0.5",
-        "description": "Average precision at IoU>=0.5 of the single solar-panel class: area under the all-point interpolated precision-recall curve over every detection of the val split (threshold-free). One class, so no mean over classes."
+        "description": "Average precision at IoU>=0.5 of the single solar-panel class: area under the all-point interpolated precision-recall curve over every detection of the held-out chips (threshold-free). One class, so no mean over classes."
       }
     ],
     "mlm:input": [
@@ -253,6 +253,17 @@
       "training.samples_per_epoch": 0,
       "inference.confidence_threshold": 0.5,
       "inference.max_detections": 300
+    },
+    "fair:metrics": {
+      "precision": 0.801,
+      "recall": 0.804,
+      "f1": 0.802,
+      "ap50": 0.894
+    },
+    "fair:split": {
+      "train_count": 8657,
+      "val_count": 935,
+      "test_count": 960
     },
     "fair:split_spec": {
       "strategy": "spatial",
@@ -414,6 +425,12 @@
       "type": "text/markdown",
       "roles": ["metadata"],
       "title": "Model README"
+    },
+    "splits": {
+      "href": "https://huggingface.co/HeidiAhmed/rfdetr-n-solar-panels/resolve/main/splits/freetown_splits.geojson",
+      "type": "application/geo+json",
+      "title": "Freetown train, validation and test tiles of hotosm/fAIr-guru-td-solar at zoom 21, one feature per split",
+      "roles": ["metadata"]
     }
   },
   "links": [

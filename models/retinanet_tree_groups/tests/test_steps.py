@@ -287,7 +287,7 @@ def test_train_model_validates_at_the_serving_settings(
 
     def fine_tune(*args: Any, **kwargs: Any) -> Any:
         calls.append((args, kwargs))
-        return type("Result", (), {"best_checkpoint": best})()
+        return type("Result", (), {"best_checkpoint": best, "history": []})()
 
     monkeypatch.setattr("fair_trees.train.fine_tune", fine_tune)
     pipeline.train_model.entrypoint(
@@ -333,33 +333,51 @@ def test_train_model_on_tree_only_data_keeps_tree_group(
     assert serving_metadata["windows"] == BASE_WINDOWS
 
 
-def test_train_model_without_val_chips(
-    toy_chips: Path, toy_labels: Path, base_weights: str, base_hyperparameters: dict[str, Any]
+def test_train_model_logs_loss_history(
+    toy_chips: Path,
+    toy_labels: Path,
+    base_weights: str,
+    base_hyperparameters: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from models.retinanet_tree_groups.pipeline import train_model
+    import fair_trees.train
 
-    hyperparameters = {**base_hyperparameters, "batch_size": 2}
-    split_info = {**_split(toy_chips, toy_labels, hyperparameters), "val_count": 0, "val_chip_names": []}
+    from models.retinanet_tree_groups import pipeline
 
-    checkpoint, serving_metadata = train_model.entrypoint(
+    results: list[Any] = []
+    real_fine_tune = fair_trees.train.fine_tune
+
+    def fine_tune(*args: Any, **kwargs: Any) -> Any:
+        results.append(real_fine_tune(*args, **kwargs))
+        return results[-1]
+
+    logged: list[tuple[list[float], list[float]]] = []
+    monkeypatch.setattr("fair_trees.train.fine_tune", fine_tune)
+    monkeypatch.setattr(pipeline, "log_loss_history", lambda train, val: logged.append((train, val)))
+    hyperparameters = {**base_hyperparameters, "epochs": 2, "patience": 5}
+    pipeline.train_model.entrypoint(
         dataset_chips={"image": str(toy_chips)},
         dataset_labels=str(toy_labels),
         base_model_weights=base_weights,
         hyperparameters=hyperparameters,
-        split_info=split_info,
+        split_info=_split(toy_chips, toy_labels, hyperparameters),
         num_classes=2,
     )
 
-    assert checkpoint_num_classes(_state(checkpoint)) == 2
-    # Nothing to pick thresholds on: the model still carries a threshold per class and its windows.
-    assert serving_metadata == {
-        "thresholds": {"tree": DEFAULT_THRESHOLD, "tree_group": DEFAULT_THRESHOLD},
-        "windows": BASE_WINDOWS,
-    }
+    [history] = [result.history for result in results]
+    [(train, val)] = logged
+    assert len(history) == len(train) == len(val) == 2
+    for row, train_loss, val_loss in zip(history, train, val, strict=True):
+        assert train_loss == row["train/loss_cls"] + row["train/loss_reg"]
+        assert val_loss == row["val/loss_cls"] + row["val/loss_reg"]
 
 
 def test_evaluate_model(
-    toy_chips: Path, toy_labels: Path, random_checkpoint: bytes, base_hyperparameters: dict[str, Any]
+    toy_chips: Path,
+    toy_labels: Path,
+    random_checkpoint: bytes,
+    base_weights: str,
+    base_hyperparameters: dict[str, Any],
 ) -> None:
     from models.retinanet_tree_groups.pipeline import evaluate_model
 
@@ -370,6 +388,7 @@ def test_evaluate_model(
         dataset_labels=str(toy_labels),
         hyperparameters=base_hyperparameters,
         split_info=split_info,
+        base_model_weights=base_weights,
         class_names=["tree", "tree_group"],
     )
 
@@ -388,6 +407,7 @@ def test_evaluate_model_scores_each_class_against_its_own_labels(
     toy_chips: Path,
     toy_labels: Path,
     random_checkpoint: bytes,
+    base_weights: str,
     base_hyperparameters: dict[str, Any],
     stub_run_fn: Any,
     monkeypatch: pytest.MonkeyPatch,
@@ -402,6 +422,7 @@ def test_evaluate_model_scores_each_class_against_its_own_labels(
         dataset_labels=str(toy_labels),
         hyperparameters=base_hyperparameters,
         split_info=split_info,
+        base_model_weights=base_weights,
     )
 
     # Every labelled tree is found, and the extra tree lies in a labelled group, where trees are not scored.
@@ -413,22 +434,78 @@ def test_evaluate_model_scores_each_class_against_its_own_labels(
     assert metrics["val_tree_groups"] == GROUPS_PER_CHIP * split_info["val_count"]
 
 
-def test_evaluate_model_without_val_chips_reports_zeros(
-    toy_chips: Path, toy_labels: Path, random_checkpoint: bytes, base_hyperparameters: dict[str, Any]
+def test_evaluate_model_logs_baseline(
+    toy_chips: Path,
+    toy_labels: Path,
+    base_weights: str,
+    random_checkpoint: bytes,
+    base_hyperparameters: dict[str, Any],
+    stub_run_fn: Any,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from models.retinanet_tree_groups.pipeline import evaluate_model
+    import fair_trees.train
 
-    split_info = {**_split(toy_chips, toy_labels, base_hyperparameters), "val_count": 0, "val_chip_names": []}
-    metrics = evaluate_model.entrypoint(
+    from models.retinanet_tree_groups import pipeline
+
+    # The fine-tuned model is the stand-in that finds every label; the base model is the random one.
+    stub_model = object()
+    monkeypatch.setattr(pipeline, "_restore", lambda checkpoint: stub_model)
+    real_run_fn = fair_trees.train.torch_run_fn
+
+    def torch_run_fn(model: Any, device: Any) -> Any:
+        return stub_run_fn if model is stub_model else real_run_fn(model, device)
+
+    monkeypatch.setattr("fair_trees.train.torch_run_fn", torch_run_fn)
+    baseline: list[dict[str, Any]] = []
+    monkeypatch.setattr(pipeline, "log_baseline_metrics", baseline.append)
+    split_info = _split(toy_chips, toy_labels, base_hyperparameters)
+    metrics = pipeline.evaluate_model.entrypoint(
         trained_model=random_checkpoint,
         dataset_chips={"image": str(toy_chips)},
         dataset_labels=str(toy_labels),
         hyperparameters=base_hyperparameters,
         split_info=split_info,
+        base_model_weights=base_weights,
     )
 
-    assert metrics == dict.fromkeys(METRIC_KEYS, 0)
-    assert all(type(value) is (int if key.startswith("val_") else float) for key, value in metrics.items())
+    [base] = baseline
+    assert base.keys() == metrics.keys() == METRIC_KEYS
+    # Scored on the same val chips: the same label counts.
+    assert {k: v for k, v in base.items() if k.startswith("val_")} == {
+        k: v for k, v in metrics.items() if k.startswith("val_")
+    }
+    # The base model's own scores, not the fine-tuned model's: the random model scores below the threshold.
+    assert metrics["recall_tree"] == 1.0
+    assert base["recall_tree"] == 0.0
+
+
+def test_training_pipeline_scores_the_base_weights(monkeypatch: pytest.MonkeyPatch) -> None:
+    from models.retinanet_tree_groups import pipeline
+
+    calls: dict[str, dict[str, Any]] = {}
+
+    def record(name: str, outputs: Any) -> Any:
+        def step(**kwargs: Any) -> Any:
+            calls[name] = kwargs
+            return outputs
+
+        return step
+
+    monkeypatch.setattr(pipeline, "split_dataset", record("split_dataset", "split"))
+    monkeypatch.setattr(pipeline, "train_model", record("train_model", ("model", "serving")))
+    monkeypatch.setattr(pipeline, "evaluate_model", record("evaluate_model", "metrics"))
+    monkeypatch.setattr(pipeline, "export_onnx", record("export_onnx", "onnx"))
+    pipeline.training_pipeline.entrypoint(
+        base_model_weights="base.pt",
+        dataset_chips={"image": "chips"},
+        dataset_labels="labels",
+        num_classes=2,
+        hyperparameters={},
+    )
+
+    assert calls["evaluate_model"]["base_model_weights"] == "base.pt"
+    assert calls["evaluate_model"]["trained_model"] == "model"
+    assert calls["evaluate_model"]["split_info"] == "split"
 
 
 def test_export_onnx(random_checkpoint: bytes, base_hyperparameters: dict[str, Any]) -> None:

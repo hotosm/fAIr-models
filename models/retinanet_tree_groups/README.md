@@ -21,15 +21,18 @@ The model code, preprocessing, sliding-window prediction, fine-tuning and scorin
   numpy, so prediction needs ONNX Runtime and no torch.
 - Prediction stitches the chips into a mosaic and slides windows over it: 60 m windows for trees and 120 m windows for
   tree groups. The window sizes are read from the model file's metadata, where the published model and every fine-tune
-  made by this pack carry 60 m and 120 m; they are not a setting. Each window is scaled to [0, 1], normalised with the
-  ImageNet mean and std, resized (bilinear) so its short side is 800 px and its long side at most 1333 px, and
-  zero-padded to a multiple of 32. Because of the resize, a window costs the same at every zoom.
+  made by this pack carry 60 m and 120 m; they are not a setting. Windows are cut at that fixed ground size from each
+  chip's GSD (ground sample distance), scaled to [0, 1], normalised with the ImageNet mean and std, resized (bilinear)
+  so the short side is 800 px and the long side at most 1333 px, and zero-padded to a multiple of 32. The network
+  therefore sees about 7.5 cm per pixel whatever the imagery resolution, and a window costs the same at every zoom.
 - Each window side that borders another window has a narrow edge band, 2% of the window side (1.2 m for trees, 2.4 m
   for groups). Tree boxes reaching into it are dropped, and tree-group boxes reaching into it are combined with boxes
-  from other windows by the `group_merge` rule. Sides with no neighbouring window keep their boxes. The band is set by
-  this pack, not a setting: at the default overlap neighbouring tree windows share 7.5 m, and the library's own band of
-  5% would drop most tree boxes lying across that strip. With 2%, a tree crown wider than about 5 m lying across a
-  window seam can still be missed.
+  from other windows by the `overlap` rule (a cut box joins boxes from other windows that cover more than half of the
+  smaller box; fixed, not a setting). Sides with no neighbouring window keep their boxes. The band is the `edge_band`
+  setting: at the default overlap neighbouring tree windows share 7.5 m, and the library's own band of 5% would drop
+  most tree boxes lying across that strip. With 2%, a tree crown wider than about 5 m lying across a window seam can
+  still be missed. Keep the band under half the window overlap, or both windows drop the trees in a strip at each
+  seam.
 - Each feature carries `class`, `confidence` and `in_group`. `confidence` is the sigmoid score of the box's class,
   rounded to 4 decimals; a tree group joined across windows carries the highest score of its parts. `in_group` is
   true on a tree whose box centre lies inside a tree-group box predicted on the same chips, false on other trees, and
@@ -108,7 +111,8 @@ boxes.
   windows, so live predictions suit small areas; larger areas belong in batch predictions. Each prediction stitches its
   chips into mosaics, and the bounding rectangles of those mosaics may add up to at most 268,435,456 pixels
   (16,384 x 16,384).
-- Training requests a GPU. Each training crop is resized to 800 px on its short side, so memory per crop is high.
+- Training requests a GPU. Each training crop is cut at a fixed ground size and resized to 800 px on its short side, so
+  memory per crop is high.
 
 ## Usage
 
@@ -142,34 +146,44 @@ OpenAerialMap image "Freetown Urban with Sensitive Areas Blurred" by DroneTM (CC
 © OpenStreetMap contributors (ODbL-1.0).
 
 Fine-tuning splits the chips by spatial blocks of their tile coordinates (4 x 4 tiles at the lowest zoom present by
-default), so neighbouring chips stay on one side; whole blocks go to validation until about 20% of the chips are there.
-A dataset that fits in one block gets no validation chips and trains without validation. Training starts from the
-`v0.2.0` checkpoint and by default trains only the FPN and the detection heads (`trainable_layers` 0, as the HOT
-fine-tune did), with SGD at learning rate 0.001 and a cosine schedule, for up to 10 epochs. It stops after 3 epochs
-without a validation improvement and keeps the best epoch. Each epoch draws random crops 30 to 80 m wide;
-`samples_per_epoch` 0 draws one crop per train chip. `sample_fraction` thins only the validation chips, keeping the
-first in name order, for quick test runs; the train chips are never thinned. A dataset that labels only one class (for
-example single trees without groups) trains that class, and the model keeps the base model's detection of the other.
-Data whose labels fall on no train chip is refused before training, with a message to check that the labels cover the
-chips' area.
+default, seed 42), so neighbouring chips stay on one side; whole blocks go to validation until about 20% of the chips
+are there, and at least one block stays in train. Training starts from the `v0.2.0` checkpoint and by default trains
+only the FPN and the detection heads (`trainable_layers` 0, as the HOT fine-tune did), with SGD at learning rate 0.001
+and a cosine schedule, for up to 10 epochs. It records a validation loss each epoch, stops after 3 epochs without a
+validation F1 improvement and keeps the best epoch. Each epoch draws random crops 30 to 80 m wide, one per train chip.
+Matching of predictions to labels uses Hungarian assignment on pairs with IoU above 0.4, which keeps the most pairs;
+tree labels and tree predictions inside tree-group polygons are ignored in training and scoring. A dataset that labels
+only one class (for example single trees without groups) trains that class, and the model keeps the base model's
+detection of the other. Data whose labels fall on no train chip is refused before training, with a message to check
+that the labels cover the chips' area.
+
+The training settings, with their defaults and allowed ranges, are:
+
+| Key                | Default | Range           |
+| ------------------ | ------- | --------------- |
+| `epochs`           | 10      | 1 to 100        |
+| `batch_size`       | 4       | 1 to 16         |
+| `learning_rate`    | 0.001   | 0.000001 to 0.1 |
+| `val_ratio`        | 0.2     | 0.05 to 0.5     |
+| `block_size`       | 4       | 1 to 32         |
+| `trainable_layers` | 0       | 0 to 5          |
+| `patience`         | 3       | 1 to 10         |
 
 The reported metrics are precision, recall and F1 for each class on the validation chips, at the fAIr defaults for
-confidence, window overlap, edge band and group merge, with IoU above 0.4. Two counts, `val_trees` and
-`val_tree_groups`, give the number of labelled boxes each class's scores rest on; 0 means that class was not scored, and
-its scores read 0.
+confidence, window overlap and edge band, with the fixed `overlap` group merge and IoU above 0.4. Two counts,
+`val_trees` and `val_tree_groups`, give the number of labelled boxes each class's scores rest on; 0 means that class
+was not scored, and its scores read 0.
 
 Prediction takes three parameters. `confidence_threshold` (default 0.175, 0 to 1) keeps the boxes scoring above it, for
 trees and tree groups alike; a value the caller sends, including 0, always wins. `window_overlap` (default 0.125, 0 to
 0.5) is the overlap of neighbouring windows as a share of the window side; 0.25 needs about a third more window passes
-than the default and 0.5 about 2.7 times as many. `group_merge` (default `overlap`) chooses how tree-group boxes cut by
-a window edge are combined: `overlap` joins a cut box with boxes from other windows that cover more than half of the
-smaller box, `join` with any box from another window it overlaps, and `drop_edge` drops cut boxes. A value outside these
-ranges, or a `group_merge` other than these three, is refused with an error that names the parameter. Other parameters
-are ignored with a warning, so predictions use the settings the metrics were scored with. The per-class thresholds a
-fine-tune picks on validation are stored in its model file, but this pack always hands the library one threshold, the
-caller's or 0.175, so the stored ones are not used on fAIr. Live predictions keep only the boxes whose centre lies in
-the requested area; batch predictions keep every box on the given chips. Chips of several zoom levels are predicted
-separately.
+than the default and 0.5 about 2.7 times as many. `edge_band` (default 0.02, 0 to 0.06) is the share of the window side
+at a seam where tree boxes are dropped and group boxes merged. A value outside these ranges is refused with an error
+that names the parameter. Other parameters are ignored with a warning, so predictions use the settings the metrics were
+scored with. The per-class thresholds a fine-tune picks on validation are stored in its model file, but this pack
+always hands the library one threshold, the caller's or 0.175, so the stored ones are not used on fAIr. Live
+predictions keep only the boxes whose centre lies in the requested area; batch predictions keep every box on the given
+chips. Chips of several zoom levels are predicted separately.
 
 ## Citation
 

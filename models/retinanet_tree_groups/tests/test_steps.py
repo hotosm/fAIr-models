@@ -196,11 +196,6 @@ def _block(name: str) -> tuple[int, int]:
     return x // 4, y // 4
 
 
-def _first_lon_lat(feature: dict[str, Any]) -> list[float]:
-    coordinates = feature["geometry"]["coordinates"]
-    return coordinates if feature["geometry"]["type"] == "Point" else coordinates[0][0]
-
-
 def _state(checkpoint: bytes) -> dict[str, torch.Tensor]:
     return torch.load(io.BytesIO(checkpoint), map_location="cpu", weights_only=True)
 
@@ -745,3 +740,22 @@ def test_a_dataset_of_lines_does_not_fit_the_model(generate_toy_dataset: dict[st
     errors = validate_compatibility(pystac.Item.from_dict(ITEM), _toy_dataset_of(generate_toy_dataset, "line"))
 
     assert any("Geometry type mismatch" in error for error in errors)
+
+
+def _box_feature(class_value: int, in_group: Any) -> dict[str, Any]:
+    ring = [[0.0, 0.0], [0.0, 0.001], [0.001, 0.001], [0.001, 0.0], [0.0, 0.0]]
+    properties = {"class": class_value, "confidence": 0.5, "in_group": in_group}
+    return {"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [ring]}, "properties": properties}
+
+
+def _predictions(*features: dict[str, Any]) -> dict[str, Any]:
+    return {"type": "FeatureCollection", "features": list(features)}
+
+
+def test_in_group_null_passes_validator() -> None:
+    item = pystac.Item.from_dict(ITEM)
+    ok = _predictions(_box_feature(2, None), _box_feature(1, True), _box_feature(1, False))
+    bad = _predictions(_box_feature(1, "yes"))
+
+    assert validate_predictions_geojson(ok, item) == []
+    assert validate_predictions_geojson(bad, item) != []

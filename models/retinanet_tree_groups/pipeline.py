@@ -24,8 +24,8 @@ SPLIT_DESCRIPTION = (
     "Spatial block split on the OAM-x-y-z chip names: chips are grouped into square blocks of block_size tiles at "
     "the lowest zoom present, and whole blocks go to val in a random order (seed 42) until about val_ratio of the "
     "chips are in val; at least one block stays in train. Neighbouring chips share canopy and trees cut at chip "
-    "borders, so they stay on one side. A dataset that fits in one block gets an empty val split and trains without "
-    "validation. Chips must be named OAM-x-y-z.tif; chips with other names are not read."
+    "borders, so they stay on one side. "
+    "Chips must be named OAM-x-y-z.tif; chips with other names are not read."
 )
 TRAINING_KEYS = ("trainable_layers", "epochs", "batch_size", "learning_rate", "patience")  # passed to fine_tune
 

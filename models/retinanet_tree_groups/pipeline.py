@@ -13,6 +13,7 @@ from fair.stac.inputs import IMAGE_INPUT
 from fair.utils.data import resolve_directory, resolve_path
 from fair.zenml.instrumentation import log_evaluation_results, mlflow_training_context
 from fair.zenml.materializers import CheckpointBytesMaterializer, ONNXMaterializer
+from fair.zenml.metrics import log_baseline_metrics, log_loss_history
 
 from .predict import INFERENCE_DEFAULTS, WINDOWS_M
 from .predict import postprocess as postprocess
@@ -84,6 +85,24 @@ def _restore(checkpoint: bytes) -> Any:
         return build_model(path, trainable_layers=0).eval()
 
 
+def _scores(run_fn: Any, regions: list[Any]) -> dict[str, Any]:
+    """Per-class precision, recall, F1 and label count of `run_fn` on `regions`, at the serving settings."""
+    from fair_trees.evaluate import evaluate_units, region_units
+    from fair_trees.params import CLASSES
+
+    params = _serving_params()
+    scores: dict[str, Any] = {}
+    for index, name in enumerate(CLASSES):
+        report = evaluate_units(run_fn, region_units(regions, label=index + 1), params, class_index=index)
+        scores |= {
+            f"precision_{name}": round(float(report.precision), 4),
+            f"recall_{name}": round(float(report.recall), 4),
+            f"f1_{name}": round(float(report.f1), 4),
+            f"val_{name}s": int(sum(unit["tp"] + unit["fn"] for unit in report.units)),
+        }
+    return scores
+
+
 @step
 def split_dataset(
     dataset_chips: dict[str, str],
@@ -135,7 +154,8 @@ def train_model(
     base_model_id: str | None = None,
     dataset_id: str | None = None,
 ) -> tuple[Annotated[bytes, "trained_model_artifact"], Annotated[dict[str, Any], "serving_metadata"]]:
-    """Fine-tune on the train chips with `fair_trees.train.fine_tune`, validating on the val chips.
+    """Fine-tune on the train chips with `fair_trees.train.fine_tune`, validating on the val chips, and log the
+    train and val loss (classification + box regression) of each epoch.
 
     Returns the best epoch's state dict (`best.pt` bytes) and the thresholds and windows `export_onnx` writes
     into the model: steps run in separate pods, so they travel as an artifact, not as files.
@@ -168,6 +188,10 @@ def train_model(
                 device=_device(),
                 tmp_dir=work / "staging",
             )
+        log_loss_history(
+            [row["train/loss_cls"] + row["train/loss_reg"] for row in result.history],
+            [row["val/loss_cls"] + row["val/loss_reg"] for row in result.history],
+        )
         # train writes a threshold only for a class validation scored, and windows.json only beside one; the
         # model carries a threshold per class (the default where none was picked) and the windows it validated at.
         picked = checkpoint_thresholds(result.best_checkpoint) or {}
@@ -186,36 +210,30 @@ def evaluate_model(
     dataset_labels: str,
     hyperparameters: dict[str, Any],
     split_info: dict[str, Any],
+    base_model_weights: str,
     class_names: list[str] | None = None,
 ) -> Annotated[dict[str, Any], "metrics"]:
-    """Per-class precision, recall and F1 on the val chips, at the settings fAIr serves the model with.
+    """Per-class precision, recall and F1 on the val chips, at the settings fAIr serves the model with, for the
+    fine-tuned model and, as its baseline, the base model.
 
-    The trained torch model runs here, not the exported ONNX: `fair_trees.evaluate` slides the serving windows
-    over each val mosaic and decodes with the serving parameters (threshold, overlap, edge band, group merge)
-    and decode path, then matches boxes one-to-one (Hungarian, IoU > 0.4) against the labels of that class;
-    counts are pooled over the chips.
+    The torch models run here, not the exported ONNX: `fair_trees.evaluate` slides the serving windows over each
+    val mosaic and decodes with the serving parameters (threshold, overlap, edge band, group merge) and decode
+    path, then matches boxes one-to-one (Hungarian on the pairs with IoU > 0.4) against the labels of that class;
+    tree labels and tree predictions inside a labelled tree group are not scored. Counts are pooled over the chips.
     """
     import torch
     from fair_trees.dataset import load_fair_dataset
-    from fair_trees.evaluate import evaluate_units, region_units
-    from fair_trees.params import CLASSES
-    from fair_trees.train import torch_run_fn
+    from fair_trees.train import build_model, torch_run_fn
 
     chips_dir = _chips_dir(dataset_chips)
     regions = load_fair_dataset(
         [chips_dir / name for name in split_info["val_chip_names"]], _labels_file(dataset_labels), split="val"
     )
-    run_fn = torch_run_fn(_restore(trained_model), torch.device(_device()))
-    params = _serving_params()
-    metrics: dict[str, Any] = {}
-    for index, name in enumerate(CLASSES):
-        report = evaluate_units(run_fn, region_units(regions, label=index + 1), params, class_index=index)
-        metrics |= {
-            f"precision_{name}": round(float(report.precision), 4),
-            f"recall_{name}": round(float(report.recall), 4),
-            f"f1_{name}": round(float(report.f1), 4),
-            f"val_{name}s": int(sum(unit["tp"] + unit["fn"] for unit in report.units)),
-        }
+    device = torch.device(_device())
+    metrics = _scores(torch_run_fn(_restore(trained_model), device), regions)
+    with tempfile.TemporaryDirectory() as tmp:
+        base = build_model(_start_weights(base_model_weights, Path(tmp) / "base"), trainable_layers=0).eval()
+    log_baseline_metrics(_scores(torch_run_fn(base, device), regions))
     log_evaluation_results(metrics)
     return metrics
 
@@ -273,6 +291,7 @@ def training_pipeline(
         dataset_labels=dataset_labels,
         hyperparameters=hyperparameters,
         split_info=split_info,
+        base_model_weights=base_model_weights,
     )
     export_onnx(trained_model=trained_model, hyperparameters=hyperparameters, serving_metadata=serving_metadata)
 

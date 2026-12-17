@@ -32,6 +32,8 @@
     "description": "RetinaNet (ResNet-50 FPN) that finds single trees and groups of trees in RGB aerial imagery and returns one box polygon per tree (class 1) and per tree group (class 2); each tree also says whether its centre lies inside a detected group. The weights start from DeepForest's NEON tree-crown checkpoint, were trained further on NeonTreeEvaluation and OAM-TCD, and were then fine-tuned with a frozen backbone on HOT's Freetown trees and tree groups (OpenStreetMap natural=tree points, each with its crown box redrawn on the imagery, and natural=tree_group polygons; imagery at zoom 19 to 21, about 30 to 7.5 cm per pixel). At the default settings (confidence 0.175, window overlap 0.125, edge band 0.02, group merge \"overlap\") the held-out Freetown test split, scored at zoom 20 against the redrawn crown boxes with boxes matched at IoU above 0.4, gives tree F1 0.685 and tree-group F1 0.330. Inference slides 60 m windows for trees and 120 m windows for groups over the chip mosaic, cuts windows at a fixed ground size from each chip's GSD and resizes each to 800 px, so the network sees about 7.5 cm per pixel for trees and 15 cm for groups whatever the imagery resolution, and runs the raw network in ONNX Runtime; anchors, box decoding, NMS, merging across windows and georeferencing run in the MIT-licensed fair_trees library. The weights are CC-BY-NC-4.0 (non-commercial use only) because part of OAM-TCD is.",
     "mlm:name": "retinanet-tree-groups",
     "mlm:architecture": "RetinaNet ResNet-50 FPN",
+    "mlm:total_parameters": 32221814,
+    "fair:flops": 254324894208,
     "mlm:tasks": ["object-detection"],
     "mlm:framework": "PyTorch",
     "mlm:framework_version": "2.11.0",

@@ -107,11 +107,12 @@ boxes.
   polygon, tree predictions are not penalised in training, and neither tree labels nor tree predictions are scored
   (for scoring, a box counts as inside when its centre is).
 - The weights are for non-commercial use only (CC-BY-NC-4.0), and so are models fine-tuned from them.
-- Sliding windows are slow on CPU. One window took about 1.3 s with ONNX Runtime limited to 2 threads, measured on a
-  laptop, not on fAIr's servers. At the default overlap, an area of about 200 m square at zoom 20 needs about 34
-  windows, so live predictions suit small areas; larger areas belong in batch predictions. Each prediction stitches its
-  chips into mosaics, and the bounding rectangles of those mosaics may add up to at most 268,435,456 pixels
-  (16,384 x 16,384).
+- Sliding windows are slow on CPU. In the inference image limited to 2 CPUs and 3 GiB of memory (fAIr's default serving
+  limits), a prediction on 25 sample chips made 29 forward passes in about 41 s, about 1.4 s per window including the
+  library's decoding and merging; this was measured on a laptop, not on fAIr's servers. At the default overlap, an area
+  of about 200 m square at zoom 20 needs about 34 windows, so live predictions suit small areas; larger areas belong in
+  batch predictions. Each prediction stitches its chips into mosaics, and the bounding rectangles of those mosaics may
+  add up to at most 268,435,456 pixels (16,384 x 16,384).
 - Training requests a GPU. Each training crop is cut at a random ground size of 30 to 80 m, measured from the chip's GSD, and
   resized to 800 px on its short side, so memory per crop is high.
 

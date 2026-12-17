@@ -22,7 +22,7 @@ import pytest
 import torch
 from fair_trees.evaluate import MIN_PICK_GT, PRIOR_THRESHOLD
 from fair_trees.georef import parse_oam_name, tile_bounds_4326
-from fair_trees.params import THRESHOLDS_KEY, WINDOWS_KEY, parse_inference_params
+from fair_trees.params import MAX_WINDOW_OVERLAP, THRESHOLDS_KEY, WINDOWS_KEY, parse_inference_params
 from fair_trees.train import build_model, checkpoint_num_classes
 
 from fair.stac.validators import validate_predictions_geojson
@@ -557,6 +557,12 @@ def test_inference_defaults_match_item() -> None:
         assert defaults[f"inference.{key}"] == spec[key]["default"] == INFERENCE_DEFAULTS[key], key
     # The caller's inference keys are exactly the item's; group_merge is the pack's, not the caller's.
     assert {key for key in defaults if key.startswith("inference.")} == {f"inference.{k}" for k in USER_INFERENCE_KEYS}
+
+
+def test_window_overlap_max_is_the_librarys() -> None:
+    spec = {entry["key"]: entry for entry in ITEM["properties"]["fair:hyperparameters_spec"]}
+
+    assert spec["window_overlap"]["max"] == MAX_WINDOW_OVERLAP
 
 
 def test_inference_params_ignores_undeclared_keys() -> None:

@@ -24,23 +24,24 @@ The model code, preprocessing, sliding-window prediction, fine-tuning and scorin
   made by this pack carry 60 m and 120 m; they are not a setting. Windows are cut at that fixed ground size from each
   chip's GSD (ground sample distance), scaled to [0, 1], normalised with the ImageNet mean and std, resized (bilinear)
   so the short side is 800 px and the long side at most 1333 px, and zero-padded to a multiple of 32. The network
-  therefore sees about 7.5 cm per pixel whatever the imagery resolution, and a window costs the same at every zoom.
+  therefore sees about 7.5 cm per pixel in tree windows and 15 cm in group windows whatever the imagery resolution,
+  and a window costs the same at every zoom.
 - Each window side that borders another window has a narrow edge band, 2% of the window side (1.2 m for trees, 2.4 m
   for groups). Tree boxes reaching into it are dropped, and tree-group boxes reaching into it are combined with boxes
   from other windows by the `overlap` rule (a cut box joins boxes from other windows that cover more than half of the
   smaller box; fixed, not a setting). Sides with no neighbouring window keep their boxes. The band is the `edge_band`
   setting: at the default overlap neighbouring tree windows share 7.5 m, and the library's own band of 5% would drop
-  most tree boxes lying across that strip. With 2%, a tree crown wider than about 5 m lying across a window seam can
-  still be missed. Keep the band under half the window overlap, or both windows drop the trees in a strip at each
-  seam.
+  most tree boxes lying across that strip. A tree box lying across a seam can be dropped by both windows when it is
+  wider than (window overlap - 2 x edge band) x 60 m: about 5.1 m at the defaults (0.125 and 0.02), and 1.5 m at
+  overlap 0.125 with a band of 0.05.
 - Each feature carries `class`, `confidence` and `in_group`. `confidence` is the sigmoid score of the box's class,
   rounded to 4 decimals; a tree group joined across windows carries the highest score of its parts. `in_group` is
   true on a tree whose box centre lies inside a tree-group box predicted on the same chips, false on other trees, and
   null on tree groups. In live predictions it is set before the result is cut to the requested area, so a tree can say
   `true` while its group's centre lies outside the area and the group is not returned.
-- Both container images take `fair_trees` from its GitHub repository at one pinned commit, the `FAIR_TREES_REF`
-  argument of the Dockerfile: the commit of the library's `v0.1.0` release tag. A library change reaches fAIr only
-  after that argument moves to a new commit.
+- Both container images take `fair_trees` from its GitHub repository at the library's `v0.2.0` release tag, the
+  `FAIR_TREES_REF` argument of the Dockerfile. A library change reaches fAIr only after that argument moves to a newer
+  release.
 
 ## Pretrained source
 
@@ -103,8 +104,8 @@ boxes.
   measured in the field beyond the 46 used for the edge correction.
 - Outside labelled tree-group polygons, every chip of a fAIr dataset counts as fully mapped: a tree there that the
   labels miss is background in training and a false positive in the validation scores. Inside a labelled tree-group
-  polygon, tree predictions are neither penalised in training nor scored (for scoring, a predicted tree counts as inside
-  when its box centre is).
+  polygon, tree predictions are not penalised in training, and neither tree labels nor tree predictions are scored
+  (for scoring, a box counts as inside when its centre is).
 - The weights are for non-commercial use only (CC-BY-NC-4.0), and so are models fine-tuned from them.
 - Sliding windows are slow on CPU. One window took about 1.3 s with ONNX Runtime limited to 2 threads, measured on a
   laptop, not on fAIr's servers. At the default overlap, an area of about 200 m square at zoom 20 needs about 34
@@ -160,11 +161,12 @@ are there, and at least one block stays in train. Training starts from the `v0.2
 only the FPN and the detection heads (`trainable_layers` 0, as the HOT fine-tune did), with SGD at learning rate 0.001
 and a cosine schedule, for up to 10 epochs. It records a validation loss each epoch, stops after 3 epochs without a
 validation F1 improvement and keeps the best epoch. Each epoch draws random crops 30 to 80 m wide, one per train chip.
-Matching of predictions to labels uses Hungarian assignment on pairs with IoU above 0.4, which keeps the most pairs;
-tree labels and tree predictions inside tree-group polygons are ignored in training and scoring. A dataset that labels
-only one class (for example single trees without groups) trains that class, and the model keeps the base model's
-detection of the other. Data whose labels fall on no train chip is refused before training, with a message to check
-that the labels cover the chips' area.
+Matching of predictions to labels uses Hungarian assignment on pairs with IoU above 0.4, which keeps the most pairs.
+Inside tree-group polygons training never tells the model "no tree", but labelled trees there still train as trees;
+scoring leaves out both the tree labels and the tree predictions there. A dataset that labels only one class (for
+example single trees without groups) trains that class, and the model keeps the base model's detection of the other.
+Data whose labels fall on no train chip is refused before training, with a message to check that the labels cover the
+chips' area.
 
 The training settings, with their defaults and allowed ranges, are:
 
@@ -187,10 +189,11 @@ Prediction takes three parameters. `confidence_threshold` (default 0.175, 0 to 1
 trees and tree groups alike; a value the caller sends, including 0, always wins. `window_overlap` (default 0.125, 0 to
 0.5) is the overlap of neighbouring windows as a share of the window side; 0.25 needs about a third more window passes
 than the default and 0.5 about 2.7 times as many. `edge_band` (default 0.02, 0 to 0.06) is the share of the window side
-at a seam where tree boxes are dropped and group boxes merged. A value outside these ranges is refused with an error
-that names the parameter. Other parameters are ignored with a warning, so predictions use the settings the metrics were
-scored with. The per-class thresholds a fine-tune picks on validation are stored in its model file, but this pack
-always hands the library one threshold, the caller's or 0.175, so the stored ones are not used on fAIr. Live
+at a seam where tree boxes are dropped and group boxes merged. fAIr checks these ranges when it builds a request. The
+library itself refuses, with an error that names the parameter, a threshold outside 0 to 1 and an overlap outside 0 to
+0.5, but accepts any band from 0 to just under 0.5. Other parameters are dropped, so predictions use the settings the
+metrics were scored with. The per-class thresholds a fine-tune picks on validation are stored in its model file, but
+this pack always hands the library one threshold, the caller's or 0.175, so the stored ones are not used on fAIr. Live
 predictions keep only the boxes whose centre lies in the requested area; batch predictions keep every box on the given
 chips. Chips of several zoom levels are predicted separately.
 

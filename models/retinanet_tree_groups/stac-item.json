@@ -29,7 +29,7 @@
     "created": "2026-11-13T00:00:00Z",
     "updated": "2026-11-13T00:00:00Z",
     "title": "Detect trees and tree groups",
-    "description": "RetinaNet (ResNet-50 FPN) that finds single trees and groups of trees in RGB aerial imagery and returns one box polygon per tree (class 1) and per tree group (class 2); each tree also says whether its centre lies inside a detected group. The weights start from DeepForest's NEON tree-crown checkpoint, were trained further on NeonTreeEvaluation and OAM-TCD, and were then fine-tuned with a frozen backbone on HOT's Freetown trees and tree groups (OpenStreetMap natural=tree points, each with its crown box redrawn on the imagery, and natural=tree_group polygons; imagery at zoom 19 to 21, about 30 to 7.5 cm per pixel). At the default settings (confidence 0.175, window overlap 0.125, edge band 0.02, group merge \"overlap\") the held-out Freetown test split, scored at zoom 20 against the redrawn crown boxes with boxes matched at IoU above 0.4, gives tree F1 0.685 and tree-group F1 0.330. Inference slides 60 m windows for trees and 120 m windows for groups over the chip mosaic, cuts windows at a fixed ground size from each chip's GSD and resizes each to 800 px, so the network sees about 7.5 cm per pixel whatever the imagery resolution, and runs the raw network in ONNX Runtime; anchors, box decoding, NMS, merging across windows and georeferencing run in the MIT-licensed fair_trees library. The weights are CC-BY-NC-4.0 (non-commercial use only) because part of OAM-TCD is.",
+    "description": "RetinaNet (ResNet-50 FPN) that finds single trees and groups of trees in RGB aerial imagery and returns one box polygon per tree (class 1) and per tree group (class 2); each tree also says whether its centre lies inside a detected group. The weights start from DeepForest's NEON tree-crown checkpoint, were trained further on NeonTreeEvaluation and OAM-TCD, and were then fine-tuned with a frozen backbone on HOT's Freetown trees and tree groups (OpenStreetMap natural=tree points, each with its crown box redrawn on the imagery, and natural=tree_group polygons; imagery at zoom 19 to 21, about 30 to 7.5 cm per pixel). At the default settings (confidence 0.175, window overlap 0.125, edge band 0.02, group merge \"overlap\") the held-out Freetown test split, scored at zoom 20 against the redrawn crown boxes with boxes matched at IoU above 0.4, gives tree F1 0.685 and tree-group F1 0.330. Inference slides 60 m windows for trees and 120 m windows for groups over the chip mosaic, cuts windows at a fixed ground size from each chip's GSD and resizes each to 800 px, so the network sees about 7.5 cm per pixel for trees and 15 cm for groups whatever the imagery resolution, and runs the raw network in ONNX Runtime; anchors, box decoding, NMS, merging across windows and georeferencing run in the MIT-licensed fair_trees library. The weights are CC-BY-NC-4.0 (non-commercial use only) because part of OAM-TCD is.",
     "mlm:name": "retinanet-tree-groups",
     "mlm:architecture": "RetinaNet ResNet-50 FPN",
     "mlm:tasks": ["object-detection"],
@@ -91,7 +91,7 @@
       {
         "key": "recall_tree",
         "name": "Tree recall @ IoU>0.4",
-        "description": "Fraction of labelled tree boxes on the val split matched by a predicted tree box (one-to-one Hungarian matching, IoU > 0.4), pooled over all val chips, at the default confidence threshold. 0 when the val split has no tree labels (see val_trees)."
+        "description": "Fraction of labelled tree boxes on the val split matched by a predicted tree box (one-to-one Hungarian assignment on pairs with IoU > 0.4, which keeps the most pairs), pooled over all val chips, at the default confidence threshold. 0 when the val split has no tree labels (see val_trees)."
       },
       {
         "key": "f1_tree",
@@ -101,12 +101,12 @@
       {
         "key": "precision_tree_group",
         "name": "Tree group precision @ IoU>0.4",
-        "description": "Fraction of predicted tree-group boxes on the val split that match a labelled tree-group box. Matching is one-to-one (Hungarian assignment on pairs with IoU > 0.4, which keeps the most pairs); predicted and labelled tree boxes inside tree-group polygons are not scored; counts are pooled over all val chips (micro-average), at the default confidence threshold and group merge rule. 0 when the val split has no tree_group labels (see val_tree_groups)."
+        "description": "Fraction of predicted tree-group boxes on the val split that match a labelled tree-group box. Matching is one-to-one (Hungarian assignment on pairs with IoU > 0.4, which keeps the most pairs); counts are pooled over all val chips (micro-average), at the default confidence threshold and group merge rule. 0 when the val split has no tree_group labels (see val_tree_groups)."
       },
       {
         "key": "recall_tree_group",
         "name": "Tree group recall @ IoU>0.4",
-        "description": "Fraction of labelled tree-group boxes on the val split matched by a predicted tree-group box (one-to-one Hungarian matching, IoU > 0.4), pooled over all val chips, at the default confidence threshold. 0 when the val split has no tree_group labels (see val_tree_groups)."
+        "description": "Fraction of labelled tree-group boxes on the val split matched by a predicted tree-group box (one-to-one Hungarian assignment on pairs with IoU > 0.4, which keeps the most pairs), pooled over all val chips, at the default confidence threshold. 0 when the val split has no tree_group labels (see val_tree_groups)."
       },
       {
         "key": "f1_tree_group",
@@ -127,7 +127,7 @@
     "mlm:input": [
       {
         "name": "image",
-        "description": "One sliding window of the chip mosaic (60 m for trees, 120 m for tree groups by default): uint8 RGB scaled to [0, 1] and normalised with the ImageNet mean and std, resized (bilinear), after the cut at a fixed ground size, so its short side is 800 px (about 7.5 cm per pixel) and its long side at most 1333 px, then zero-padded to a multiple of 32.",
+        "description": "One sliding window of the chip mosaic (60 m for trees, 120 m for tree groups by default): uint8 RGB scaled to [0, 1] and normalised with the ImageNet mean and std, resized (bilinear), after the cut at a fixed ground size, so its short side is 800 px (about 7.5 cm per pixel for trees, 15 cm for groups) and its long side at most 1333 px, then zero-padded to a multiple of 32.",
         "bands": [{ "name": "red" }, { "name": "green" }, { "name": "blue" }],
         "input": {
           "shape": [1, 3, -1, -1],
@@ -353,7 +353,7 @@
         "default": 0.125,
         "min": 0.0,
         "max": 0.5,
-        "description": "Overlap of neighbouring sliding windows as a share of the window side (windows of 60 m for trees and 120 m for groups unless the model file says otherwise). The default, 0.125, was chosen for serving cost: 0.25 needs about a third more network passes and gave higher tree recall on HOT validation (0.544 against 0.517), and 0.5 needs about 2.7 times the passes. Where a window borders another, an edge band of 2% of the window side drops tree boxes and merges group boxes, so a tree crown wider than about 5 m lying across a window seam can be missed."
+        "description": "Overlap of neighbouring sliding windows as a share of the window side (windows of 60 m for trees and 120 m for groups unless the model file says otherwise). The default, 0.125, was chosen for serving cost: 0.25 needs about a third more network passes and gave higher tree recall on HOT validation against the redrawn crown boxes (0.764 against 0.720), and 0.5 needs about 2.7 times the passes. Where a window borders another, an edge band of 2% of the window side drops tree boxes and merges group boxes, so a tree box wider than about 5 m lying across a window seam can be missed."
       },
       {
         "key": "edge_band",
@@ -361,7 +361,7 @@
         "default": 0.02,
         "min": 0.0,
         "max": 0.06,
-        "description": "Share of the window side at a seam where tree boxes are dropped and group boxes merged. Keep it under half the window overlap, or both windows drop the trees in a strip at each seam; 0.02 recovers tree boxes lying across seams at overlap 0.125."
+        "description": "Share of the window side at a seam where tree boxes are dropped and group boxes merged. A tree box lying across a seam can be dropped by both windows when it is wider than (window overlap - 2 x edge band) x 60 m: about 5.1 m at overlap 0.125 with 0.02, and 1.5 m with 0.05."
       }
     ]
   },

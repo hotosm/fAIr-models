@@ -55,7 +55,7 @@ The test split was never used to select a checkpoint, and the test scores are at
 
 ### Model size
 
-- **Parameters:** 9.5 M (fused); about 13.2 GFLOPs per 512 × 512 input
+- **Parameters:** 9.5 M (fused); about 13.3 GFLOPs per 512 × 512 input
 - **Inference input:** fixed batch-1 `float32` tensor of `1 × 3 × 512 × 512`
 - **Output:** `1 × 5 × 5376`
 - **File size:** 19 MB (`.pt`), 36 MB (`.onnx`)

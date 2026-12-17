@@ -39,7 +39,7 @@ See [Getting started](docs/getting-started.md) for the full guide. For Kubernete
 
 ## Models
 
-`models/` holds four reference models; [Reference implementations](docs/contributing/model.md#reference-implementations) says what each is the example for.
+`models/` holds five reference models; [Reference implementations](docs/contributing/model.md#reference-implementations) says what each is the example for.
 
 ## Commands
 

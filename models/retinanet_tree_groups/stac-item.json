@@ -297,7 +297,7 @@
         "default": 4,
         "min": 1,
         "max": 16,
-        "description": "Training crops per batch. Each crop is cut at a fixed ground size and resized to 800 px on its short side before the network, so memory per crop is high."
+        "description": "Training crops per batch. Each crop is cut at a random ground size of 30 to 80 m, measured from the chip's GSD, and resized to 800 px on its short side before the network, so memory per crop is high."
       },
       {
         "key": "learning_rate",

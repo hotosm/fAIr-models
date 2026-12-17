@@ -112,8 +112,8 @@ boxes.
   windows, so live predictions suit small areas; larger areas belong in batch predictions. Each prediction stitches its
   chips into mosaics, and the bounding rectangles of those mosaics may add up to at most 268,435,456 pixels
   (16,384 x 16,384).
-- Training requests a GPU. Each training crop is cut at a fixed ground size and resized to 800 px on its short side, so
-  memory per crop is high.
+- Training requests a GPU. Each training crop is cut at a random ground size of 30 to 80 m, measured from the chip's GSD, and
+  resized to 800 px on its short side, so memory per crop is high.
 
 ## Usage
 

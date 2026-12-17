@@ -41,10 +41,11 @@ def preprocess(image_path: Any) -> Any:
     """An OAM chip as the network input of one window, the steps of `fair_trees.preprocess.preprocess_window`:
 
     1. read the chip as uint8 RGB;
-    2. normalise with the ImageNet mean and standard deviation;
-    3. resize so the short side is 800 px (the long side at most 1333 px);
-    4. zero-pad height and width to a multiple of 32;
-    5. return a (1, 3, H, W) float32 array.
+    2. scale to [0, 1];
+    3. normalise with the ImageNet mean and standard deviation;
+    4. resize (bilinear) so the short side is 800 px (the long side at most 1333 px);
+    5. zero-pad height and width to a multiple of 32;
+    6. return a (1, 3, H, W) float32 array.
 
     `predict` first cuts the mosaic into windows of a fixed ground size (60 m for trees, 120 m for groups) from the
     chip's GSD, and each window goes through these steps; this function treats one chip as one window.

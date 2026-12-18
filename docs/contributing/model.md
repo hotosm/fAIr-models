@@ -562,8 +562,9 @@ and `just`, and is tested on Linux only. Run `just down` first: fAIr's stack use
 | `just try <PR number>` | Try the model a pull request changes. Its code gets your Docker socket, so read the diff first. |
 
 It starts fAIr with Docker Compose, builds the model images, registers the base model, fine-tunes
-it and publishes the result. Without `--labels` it fine-tunes on `sample/`, which only shows that
-the pipeline runs. The run ends by printing the try-now URL and both model names.
+it and publishes the result. Without `--labels` it fine-tunes on the item's
+[fine-tune example](model-item.md#fine-tune-example); `--sample` fine-tunes on `sample/`, which
+only shows that the pipeline runs. The run ends by printing the try-now URL and both model names.
 
 1. Open `http://localhost:8000/try-fair`. fAIr signs in with its development token.
 2. Switch to Advanced mode and pick the base model.
@@ -571,8 +572,8 @@ the pipeline runs. The run ends by printing the try-now URL and both model names
 
 [![DINOv3 ConvNeXt buildings base model in try-now: 574 buildings detected over its Banepa preview at zoom 19](images/try-advanced.jpg)](images/try-advanced.jpg)
 
-To compare the two models, pass labels for an area the base model didn't train on, a tile URL per
-input and optionally a zoom, which defaults to the `fair:preview` recommended zoom. Each label's
+To fine-tune on another area, pass its labels, a tile URL per input and optionally a zoom, which
+defaults to the `fair:preview` recommended zoom. Each label's
 `class` property names one of the model's classes; `--class-property` reads another property.
 
 ```bash
@@ -580,7 +581,7 @@ just try your_model --labels labels.geojson --imagery '<tile URL with {z}/{x}/{y
 ```
 
 The [DINOv3 damage README](https://github.com/hotosm/fAIr-models/blob/develop/models/dinov3_damage/README.md#usage)
-runs a real fine-tune this way, with pre and post imagery.
+shows the command with pre and post imagery.
 
 To read the scores, open the model picker, pick the fine-tuned model and click View details.
 "Accuracy" lists each metric in `fair:metrics_spec` with the fine-tuned score and its change from
@@ -614,7 +615,7 @@ Fill in the
 - [ ] `evaluate_model` scores the test split, or val when there is none, and logs the base model's scores on it
 - [ ] Classes trained from OSM labels declare `fair:osm_tags`
 - [ ] The weights are at public URLs that don't change
-- [ ] For a trainable model, the fine-tuned model beats the base model on held-out labels of the area in the pull request
+- [ ] A trainable model's fine-tune beats the base model on its fine-tune example ([`just try`](#trying-a-model-in-fair), View details)
 
 ## CI checks
 
@@ -634,6 +635,7 @@ trainable model, `build-model-images.yml` also:
 - times `predict` on the 25 chips nearest the center of `sample/`, in a container capped at
   `fair:cpu_limit` and `fair:memory_limit` (2 CPUs and 3Gi when unset), and flags a median of 3
   runs over 120 s in the job summary without failing
+- fails when `mlm:training` declares `mlm:accelerator: cuda` and the training image's torch is CPU-only
 - fails when onnx-opcounter can't count the model's FLOPs, or when `mlm:total_parameters` or
   `fair:flops` is missing or differs from the measured value
 

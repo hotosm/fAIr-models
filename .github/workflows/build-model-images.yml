@@ -132,6 +132,17 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.name }}
           cache-to: type=gha,mode=max,scope=${{ matrix.name }}
 
+      - name: Check the training image ships CUDA
+        if: matrix.trainable
+        run: |
+          accelerator=$(jq -r '.assets["mlm:training"]["mlm:accelerator"] // empty' "${{ matrix.path }}/stac-item.json")
+          if [[ "$accelerator" != "cuda" ]]; then
+            echo "mlm:training declares ${accelerator:-no accelerator}; no CUDA check"
+            exit 0
+          fi
+          docker run --rm --entrypoint "" "${{ matrix.name }}:runtime" python -c \
+            "import torch; assert torch.version.cuda, f'mlm:training declares cuda but torch {torch.__version__} is CPU-only'; print('torch', torch.__version__, 'CUDA', torch.version.cuda)"
+
       - name: Push runtime image
         if: ${{ !github.event.pull_request.head.repo.fork }}
         run: |

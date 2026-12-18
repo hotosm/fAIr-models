@@ -1,0 +1,42 @@
+{
+  "type": "Feature",
+  "stac_version": "1.1.0",
+  "id": "dinov3-damage-finetune-example",
+  "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+      [
+        [85.130012, 27.880015],
+        [85.139993, 27.880015],
+        [85.139993, 27.899922],
+        [85.130012, 27.899922],
+        [85.130012, 27.880015]
+      ]
+    ]
+  },
+  "bbox": [85.130012, 27.880015, 85.139993, 27.899922],
+  "properties": {
+    "title": "Trishuli building damage fine-tune example",
+    "description": "OpenStreetMap building footprints near Trishuli, Nepal, labeled no-damage or destroyed on OpenAerialMap pre- and post-event imagery (Vantor, CC BY-NC 4.0). The base model didn't train on this area.",
+    "datetime": "2026-12-18T00:00:00Z"
+  },
+  "links": [
+    {
+      "rel": "source",
+      "href": "https://api.imagery.hotosm.org/raster/collections/openaerialmap/tiles/WebMercatorQuad/{z}/{x}/{y}?assets=visual&ids=6a92f09910691da75dd828c3",
+      "title": "Imagery for input pre"
+    },
+    {
+      "rel": "source",
+      "href": "https://api.imagery.hotosm.org/raster/collections/openaerialmap/tiles/WebMercatorQuad/{z}/{x}/{y}?assets=visual&ids=6a9fc8629626406760102f7d",
+      "title": "Imagery for input post"
+    }
+  ],
+  "assets": {
+    "labels": {
+      "href": "https://huggingface.co/datasets/kshitijrajsharma/share/resolve/main/dinov3_damage/trishuli_finetune_labels.geojson",
+      "type": "application/geo+json",
+      "roles": ["labels"]
+    }
+  }
+}

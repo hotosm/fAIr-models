@@ -663,6 +663,12 @@
   },
   "links": [
     {
+      "rel": "fair:finetune-example",
+      "href": "./finetune-example.json",
+      "type": "application/geo+json",
+      "title": "Trishuli building damage fine-tune example"
+    },
+    {
       "rel": "license",
       "href": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode",
       "type": "text/html",

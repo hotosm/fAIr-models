@@ -1,6 +1,7 @@
 import importlib.util
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -58,3 +59,57 @@ def test_sample_imagery_and_zoom_come_from_the_packed_sample(tmp_path: Path) -> 
 
     assert data.imagery == {"post": "https://post/{z}/{x}/{y}", "pre": "https://pre/{z}/{x}/{y}"}
     assert data.zoom == ZOOM
+
+
+def test_finetune_example_gives_its_imagery_and_downloaded_labels(tmp_path: Path, monkeypatch) -> None:
+    model_dir = Path(__file__).parent.parent / "models" / "dinov3_damage"
+    item = json.loads((model_dir / "stac-item.json").read_text())
+    link = next(link for link in item["links"] if link["rel"] == try_script.FINETUNE_EXAMPLE_REL)
+    labels = {
+        "type": "FeatureCollection",
+        "features": [
+            {
+                "type": "Feature",
+                "properties": {"class": "destroyed"},
+                "geometry": {
+                    "type": "Polygon",
+                    "coordinates": [[[85.13, 27.88], [85.14, 27.88], [85.14, 27.9], [85.13, 27.88]]],
+                },
+            }
+        ],
+    }
+    monkeypatch.setattr(try_script, "CACHE", tmp_path)
+    monkeypatch.setattr(try_script.httpx, "get", lambda href, **kwargs: try_script.httpx.Response(200, json=labels))
+
+    data = try_script.TrainingData.from_example(model_dir, link, ["pre", "post"], 18)
+
+    assert data.imagery["pre"].endswith("ids=6a92f09910691da75dd828c3")
+    assert data.imagery["post"].endswith("ids=6a9fc8629626406760102f7d")
+    assert json.loads(data.labels.read_text()) == labels
+    assert data.bounds == (85.13, 27.88, 85.14, 27.9)
+    assert data.zoom == 18
+
+
+def _trial(model: str, **args: object) -> Any:
+    trial = try_script.Trial.__new__(try_script.Trial)
+    defaults = {"labels": None, "imagery": None, "zoom": None, "class_property": None, "sample": False}
+    trial.args = try_script.argparse.Namespace(**(defaults | args))
+    trial.source = try_script.ModelSource.from_checkout(model, Path(__file__).parent.parent)
+    return trial
+
+
+def test_training_data_defaults_to_the_finetune_example(monkeypatch) -> None:
+    monkeypatch.setattr(try_script.TrainingData, "from_example", classmethod(lambda cls, *args: "example"))
+
+    assert _trial("dinov3_damage").training_data() == "example"
+
+
+def test_training_data_uses_the_sample_when_asked(monkeypatch) -> None:
+    monkeypatch.setattr(try_script.TrainingData, "from_sample", classmethod(lambda cls, *args: "sample"))
+
+    assert _trial("dinov3_damage", sample=True).training_data() == "sample"
+
+
+def test_training_data_without_a_finetune_example_stops() -> None:
+    with pytest.raises(try_script.StepError, match="doesn't link a fair:finetune-example"):
+        _trial("chesapeake_rsc_v2").training_data()

@@ -76,19 +76,23 @@ def _validate_resource_limits(item: pystac.Item) -> list[str]:
 
 def _validate_osm_tags(item: pystac.Item) -> list[str]:
     errors: list[str] = []
-    for output in item.properties.get("mlm:output", []):
-        for cls in output.get("classification:classes", []):
-            tags = cls.get("fair:osm_tags")
-            if tags is None:
-                continue
-            valid = isinstance(tags, dict) and all(
-                isinstance(values, list) and values and all(isinstance(v, str) for v in values)
-                for values in tags.values()
-            )
-            if not valid:
-                errors.append(
-                    f"class {cls.get('name')!r}: fair:osm_tags must map each OSM key to a list of values, got {tags!r}"
-                )
+    tagged = [
+        (f"class {cls.get('name')!r}", cls)
+        for output in item.properties.get("mlm:output", [])
+        for cls in output.get("classification:classes", [])
+    ]
+    tagged += [
+        (f"parameter {entry.get('key')!r}", entry) for entry in item.properties.get("fair:hyperparameters_spec", [])
+    ]
+    for owner, entry in tagged:
+        tags = entry.get("fair:osm_tags")
+        if tags is None:
+            continue
+        valid = isinstance(tags, dict) and all(
+            isinstance(values, list) and values and all(isinstance(v, str) for v in values) for values in tags.values()
+        )
+        if not valid:
+            errors.append(f"{owner}: fair:osm_tags must map each OSM key to a list of values, got {tags!r}")
     return errors
 
 

@@ -17,13 +17,13 @@ Both files are the best-epoch checkpoint of one training run, hosted at [ranjan-
 
 The base is the COCO-pretrained [YOLO26s](https://github.com/ultralytics/ultralytics) detector (9.5 M parameters) from Ultralytics. It was fine-tuned on 1,133 tiles (256 px, upscaled to 512 px) of OpenAerialMap imagery served through the HOT imagery tile server, with 1,884 labelled rooftop tanks:
 
-| Source | Zoom | Train images / tanks | Val images / tanks | Test images / tanks |
-| ------ | ---: | -------------------: | -----------------: | ------------------: |
-| Kathmandu, Nepal | 21 | 646 / 1,164 | 193 / 287 | 100 / 195 |
-| Dhaka, Bangladesh | 22 | 134 / 161 | 30 / 41 | 30 / 36 |
-| **Total** | | **780 / 1,325** | **223 / 328** | **130 / 231** |
+| Source | Zoom | Train images / tanks / negatives | Val images / tanks / negatives | Test images / tanks / negatives |
+| ------ | ---: | -------------------------------: | -----------------------------: | ------------------------------: |
+| Kathmandu, Nepal | 21 | 646 / 1,164 / 227 | 193 / 287 / 89 | 100 / 195 / 32 |
+| Dhaka, Bangladesh | 22 | 134 / 161 / 22 | 30 / 41 / 4 | 30 / 36 / 4 |
+| **Total** | | **780 / 1,325 / 249** | **223 / 328 / 93** | **130 / 231 / 36** |
 
-378 of the tiles (33 %) contain no tank and are kept as negative examples; the empty Kathmandu train tiles were screened by eye and only verified-empty tiles were kept. Each source keeps its own spatial train, validation and test split, so no tile appears in more than one split. Kathmandu labels were produced with EdgeTAM-assisted annotation as rotated boxes. Each label is clipped to its tile and converted to an axis-aligned box; boxes with less than 30 % of their area on a tile are dropped.
+Negatives are tiles with no tank: 378 of the tiles (33 %) are kept as negative examples; the empty Kathmandu train tiles were screened by eye and only verified-empty tiles were kept. Each source keeps its own spatial train, validation and test split, so no tile appears in more than one split. Kathmandu labels were produced with EdgeTAM-assisted annotation as rotated boxes. Each label is clipped to its tile and converted to an axis-aligned box; boxes with less than 30 % of their area on a tile are dropped.
 
 ## Architecture
 

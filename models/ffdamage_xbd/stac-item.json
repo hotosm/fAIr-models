@@ -117,12 +117,12 @@
       {
         "key": "building_recall",
         "name": "Building recall",
-        "description": "Fraction of ground-truth buildings on the val split matched by a predicted point at the validation-chosen score threshold. A point matches a building when it lies inside the footprint buffered by 1.5 m; matching is greedy one-to-one by descending score."
+        "description": "Fraction of ground-truth buildings on the held-out chips matched by a predicted point at the validation-chosen score threshold. A point matches a building when it lies inside the footprint buffered by 1.5 m; matching is greedy one-to-one by descending score."
       },
       {
         "key": "damaged_recall",
         "name": "Damaged recall",
-        "description": "Fraction of ground-truth damaged buildings on the val split matched by a point whose p_damaged is at least the damage threshold. 0 when the val labels carry no damaged flag."
+        "description": "Fraction of ground-truth damaged buildings on the held-out chips matched by a point whose p_damaged is at least the damage threshold. 0 when the held-out labels carry no damaged flag."
       },
       {
         "key": "precision",
@@ -413,6 +413,19 @@
       "inference.damage_threshold": 0.5,
       "inference.damage_weight": 0.0
     },
+    "fair:metrics": {
+      "building_recall": 0.7087,
+      "damaged_recall": 0.5586,
+      "precision": 0.7812,
+      "duplicates_per_building": 0.0519,
+      "inspections_per_damaged": 1.4929,
+      "score_threshold": 0.3062
+    },
+    "fair:split": {
+      "train_count": 7907,
+      "val_count": 943,
+      "test_count": 2184
+    },
     "fair:split_spec": {
       "strategy": "random",
       "default_ratio": 0.2,
@@ -503,8 +516,8 @@
     ],
     "fair:preview": {
       "center": [
-        85.1475,
-        27.9225
+        -118.132,
+        34.195
       ],
       "zoom": {
         "recommended": 18,
@@ -512,15 +525,15 @@
         "max": 19
       },
       "imagery": {
-        "url": "https://titiler.hotosm.org/cog/tiles/WebMercatorQuad/{z}/{x}/{y}@1x?url=https%3A%2F%2Fproduction-raw-data-api.s3.amazonaws.com%2FISO3%2FNPL%2Fbuildings%2Fhot_flood_npl_buildings_damage_post.tif",
+        "url": "https://titiler.hotosm.org/cog/tiles/WebMercatorQuad/{z}/{x}/{y}@1x?url=https%3A%2F%2Foin-hotosm-temp.s3.us-east-1.amazonaws.com%2F67911e4358af4b00017c6dd5%2F0%2F67911e4358af4b00017c6dd6.tif",
         "type": "tms",
-        "name": "Vantor post-flood composite, 27 Aug - 8 Sep 2026",
-        "attribution": "Vantor open data, via HOT (HDX hot_flood_npl_buildings_damage)"
+        "name": "Maxar post-fire image, 14 Jan 2025 (Eaton fire)",
+        "attribution": "Maxar, CC BY-NC 4.0, via OpenAerialMap"
       },
       "place": {
-        "name": "Bidur (Trishuli), Nuwakot",
-        "country": "Nepal",
-        "country_code": "NP"
+        "name": "Altadena, Los Angeles County, California",
+        "country": "United States",
+        "country_code": "US"
       }
     },
     "fair:label_geometry_types": [
@@ -606,6 +619,14 @@
         "metadata"
       ],
       "title": "Model README"
+    },
+    "splits": {
+      "href": "https://raw.githubusercontent.com/MikyLanfra/ffdamage/f6c2a1c9902e4f28e9772ab26ee030d02a992c2b/splits/xbd_splits.geojson",
+      "type": "application/geo+json",
+      "title": "xBD train, validation and test areas, one feature per split and event (tiles with buildings)",
+      "roles": [
+        "metadata"
+      ]
     }
   },
   "links": [

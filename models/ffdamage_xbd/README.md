@@ -49,7 +49,8 @@ property, or map the dataset's own classes with `class_map` (for example `{"dama
 tags say nothing about damage, so no class declares `fair:osm_tags`; a plain OSM building dataset needs a `class_map`
 and then trains every building as that class. No pre-event imagery and no damage severity levels are used.
 
-The CI sample in `sample/` covers the preview area, Bidur (Trishuli) in Nuwakot, Nepal, on the Vantor post-flood
+The preview area is the edge of the Eaton fire burn in Altadena (see [Example: Eaton fire](#example-eaton-fire)). The CI
+sample in `sample/` covers Bidur (Trishuli) in Nuwakot, Nepal, on the Vantor post-flood
 composite of the 2026 Nepal floods. Its labels come from HOT's HDX dataset `hot_flood_npl_buildings_damage`: damaged
 buildings are the ones OSM mappers tagged as destroyed or damaged and HOT manually validated; undamaged ones are
 footprints HOT's AI layer scored as showing no visible damage, which nobody has checked by hand. Many destroyed

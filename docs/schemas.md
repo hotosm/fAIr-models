@@ -29,7 +29,7 @@ MLM and the other extensions don't define these, so fAIr adds them:
 - `fair:hyperparameters_spec`: the type, default and bounds of each hyperparameter
 - `fair:label_geometry_types`: the label geometries a model trains on
 - `fair:flops`: the compute cost of a prediction
-- `fair:osm_tags`: the OSM tags that belong to a class ([Classification](https://github.com/stac-extensions/classification#class-object) doesn't define one)
+- `fair:osm_tags`: the OSM tags that belong to a class, or that a `*_geojson_uri` input fetches by default ([Classification](https://github.com/stac-extensions/classification#class-object) doesn't define one)
 - `fair:optional`: an input a prediction may leave out ([MLM input](https://github.com/stac-extensions/mlm/blob/v1.5.1/README.md#model-input-object) doesn't define one)
 
 [Model STAC item](contributing/model-item.md) documents every field.

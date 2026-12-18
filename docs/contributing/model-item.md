@@ -236,6 +236,13 @@ class matches nothing, the fine-tune stops and lists the classes on both sides. 
 `class_map`, from a dataset class as `property=value` to a model class `name`, such as
 `fair model train ... --class-map '{"roof=iron": "metal_sheet"}'`.
 
+fAIr treats an inference hyperparameter of type `str` whose key ends in `_geojson_uri` as a GeoJSON
+input. Unless the user supplies a GeoJSON, fAIr fills it with the OSM features matching the tags
+of all classes. To fetch a different set, set `fair:osm_tags` on that entry in
+`fair:hyperparameters_spec`. It replaces the class tags, so list every tag, as
+[dinov3_damage](https://github.com/hotosm/fAIr-models/blob/develop/models/dinov3_damage/stac-item.json)
+does with `building`, `damaged:building` and `destroyed:building`.
+
 ## Hyperparameters
 
 `mlm:hyperparameters` holds the defaults. Keys starting `training.` go to `training_pipeline`

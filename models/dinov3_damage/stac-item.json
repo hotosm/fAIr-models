@@ -586,7 +586,12 @@
         "key": "buildings_geojson_uri",
         "type": "str",
         "default": "",
-        "description": "https:// URL of a GeoJSON of the footprints to grade; empty uses OpenStreetMap building=*, damaged:building=* and destroyed:building=* footprints in the area"
+        "description": "https:// URL of a GeoJSON of the footprints to grade; empty uses OpenStreetMap building=*, damaged:building=* and destroyed:building=* footprints in the area",
+        "fair:osm_tags": {
+          "building": ["*"],
+          "damaged:building": ["*"],
+          "destroyed:building": ["*"]
+        }
       }
     ]
   },

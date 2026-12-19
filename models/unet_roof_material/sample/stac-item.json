@@ -1,0 +1,118 @@
+{
+  "type": "Feature",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://stac-extensions.github.io/label/v1.0.1/schema.json",
+    "https://stac-extensions.github.io/file/v2.1.0/schema.json",
+    "https://stac-extensions.github.io/version/v1.2.0/schema.json",
+    "https://hotosm.github.io/fAIr-models/schemas/v1.0.0/dataset/schema.json"
+  ],
+  "id": "unet-roof-material-sample",
+  "geometry": {
+    "type": "MultiPolygon",
+    "coordinates": [
+      [
+        [
+          [
+            40.687526321411134,
+            -14.526423661587417
+          ],
+          [
+            40.6902660369873,
+            -14.526423661587417
+          ],
+          [
+            40.6902660369873,
+            -14.523771732618842
+          ],
+          [
+            40.687526321411134,
+            -14.523771732618842
+          ],
+          [
+            40.687526321411134,
+            -14.526423661587417
+          ]
+        ]
+      ]
+    ]
+  },
+  "bbox": [
+    40.687526321411134,
+    -14.526423661587417,
+    40.6902660369873,
+    -14.523771732618842
+  ],
+  "properties": {
+    "title": "unet-roof-material-sample",
+    "description": "Sample for the unet_roof_material pipeline: OSM buildings with a roof:material tag over the #MapeandoMeuBairro drone image of Ribaue, Nacala, Mozambique (OpenAerialMap, 2021, CC BY-SA 4.0).",
+    "label:type": "vector",
+    "label:tasks": [
+      "semantic-segmentation"
+    ],
+    "label:classes": [
+      {
+        "name": "roof:material",
+        "classes": [
+          "concrete",
+          "metal_sheet",
+          "thatch"
+        ]
+      }
+    ],
+    "label:properties": [
+      "roof:material"
+    ],
+    "keywords": [
+      "building",
+      "roof",
+      "roof-material",
+      "housing",
+      "semantic-segmentation",
+      "polygon"
+    ],
+    "fair:user_id": "anonymous",
+    "version": "1",
+    "deprecated": false,
+    "providers": [
+      {
+        "name": "anonymous",
+        "roles": [
+          "producer"
+        ]
+      }
+    ],
+    "fair:source_imagery": "https://tiles.openaerialmap.org/61b0cd230348c500089be90c/0/61b0cd230348c500089be90d/{z}/{x}/{y}",
+    "fair:geometry_type": "polygon",
+    "license": "ODbL-1.0",
+    "label:description": "OpenStreetMap building outlines with roof:material metal_sheet, thatch, asbestos or concrete (© OpenStreetMap contributors, ODbL).",
+    "created": "2026-12-07T09:31:26.104590+00:00",
+    "updated": "2026-12-07T09:31:26.104590+00:00",
+    "datetime": "2026-12-07T09:31:26.104590Z"
+  },
+  "links": [
+    {
+      "rel": "source",
+      "href": "https://tiles.openaerialmap.org/61b0cd230348c500089be90c/0/61b0cd230348c500089be90d/{z}/{x}/{y}",
+      "title": "Imagery for input image"
+    }
+  ],
+  "assets": {
+    "chips-image": {
+      "href": "image.tif",
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+      "title": "Chips for input image",
+      "roles": [
+        "data"
+      ]
+    },
+    "labels": {
+      "href": "labels.parquet",
+      "type": "application/vnd.apache.parquet",
+      "title": "Training labels",
+      "roles": [
+        "labels"
+      ]
+    }
+  }
+}

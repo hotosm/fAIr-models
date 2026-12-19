@@ -655,7 +655,7 @@ trainable model, `build-model-images.yml` also:
 - times `predict` on the 25 chips nearest the center of `sample/`, in a container capped at
   `fair:cpu_limit` and `fair:memory_limit` (2 CPUs and 3Gi when unset), and flags a median of 3
   runs over 120 s in the job summary without failing
-- fails when `mlm:training` declares `mlm:accelerator: cuda` and the training image's torch is CPU-only
+- fails when `mlm:training`, or else the item, declares `mlm:accelerator: cuda` and the training image's torch is CPU-only
 - fails when onnx-opcounter can't count the model's FLOPs, or when `mlm:total_parameters` or
   `fair:flops` is missing or differs from the measured value
 

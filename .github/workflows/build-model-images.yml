@@ -142,7 +142,7 @@ jobs:
       - name: Check the training image ships CUDA
         if: matrix.trainable
         run: |
-          accelerator=$(jq -r '.assets["mlm:training"]["mlm:accelerator"] // empty' "${{ matrix.path }}/stac-item.json")
+          accelerator=$(jq -r '.assets["mlm:training"]["mlm:accelerator"] // .properties["mlm:accelerator"] // empty' "${{ matrix.path }}/stac-item.json")
           if [[ "$accelerator" != "cuda" ]]; then
             echo "mlm:training declares ${accelerator:-no accelerator}; no CUDA check"
             exit 0

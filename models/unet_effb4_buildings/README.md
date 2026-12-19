@@ -78,8 +78,9 @@ it costs eight forward passes per chip. On the predecessor of this model,
 dropping it cost about 1 PQ. Setting `tta` to true reproduces the table.
 
 The scores fAIr shows for the base model (`fair:metrics` in `stac-item.json`)
-come from the benchmark evaluation in the table: building pixel IoU 0.744,
-instance precision 0.724, recall 0.616, F1 0.666 and PQ 0.511.
+use the same protocol on the 389 benchmark chips outside the training and
+validation areas: building pixel IoU 0.743, instance precision 0.725, recall
+0.615, F1 0.666 and PQ 0.511.
 
 ### Breakdown (PQ, this model)
 

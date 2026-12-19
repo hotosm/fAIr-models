@@ -381,6 +381,12 @@
   },
   "links": [
     {
+      "rel": "fair:finetune-example",
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/unet_effb4_buildings/finetune-example.json",
+      "type": "application/geo+json",
+      "title": "Banepa buildings fine-tune example"
+    },
+    {
       "rel": "license",
       "href": "https://www.apache.org/licenses/LICENSE-2.0",
       "type": "text/html",

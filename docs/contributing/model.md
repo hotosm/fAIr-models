@@ -426,10 +426,12 @@ def spatial_split(chips: list[Path], val_ratio: float, seed: int, block_size: in
 
 ## Weights
 
-Publish the base model's checkpoint and its ONNX export at public URLs that don't change, such as
-a Hugging Face URL pinned to a commit or a GitHub release asset, and point the `checkpoint` and
-`model` assets at them. The DINOv3 ConvNeXt buildings model builds both files with
+Publish the base model's checkpoint and its ONNX export at public URLs pinned to a commit, and
+point the `checkpoint` and `model` assets at them. The DINOv3 ConvNeXt buildings model builds both
+files with
 [`scripts/build_checkpoint.py`](https://github.com/hotosm/fAIr-models/blob/develop/models/dinov3_convnext_buildings/scripts/build_checkpoint.py).
+Pin all other assets and links outside this repository to a commit too, such as `splits`, datasets
+and the fine-tune example, wherever the host allows.
 
 ## Dockerfile
 
@@ -632,7 +634,7 @@ Fill in the
 - [ ] `split_dataset` keeps neighboring samples in one split
 - [ ] `evaluate_model` scores the test split, or val when there is none, and logs the base model's scores on it
 - [ ] Classes trained from OSM labels declare `fair:osm_tags`
-- [ ] The weights are at public URLs that don't change
+- [ ] Weights and all other assets and links outside this repository are pinned to a commit where the host allows
 - [ ] A trainable model's fine-tune beats the base model on its fine-tune example ([`just try`](#trying-a-model-in-fair), View details)
 
 ## CI checks

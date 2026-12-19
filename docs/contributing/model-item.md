@@ -110,7 +110,7 @@ A trainable base item links one fine-tune area outside its `train` split:
 ```json
 {
   "rel": "fair:finetune-example",
-  "href": "https://huggingface.co/datasets/hotosm/fAIr-guru-td-buildings/raw/v0.4.1/stac/project-50793/project-50793.json",
+  "href": "https://huggingface.co/datasets/hotosm/fAIr-guru-td-buildings/raw/ab31a2cb91c3ab4084a94697cbc15622a6095a65/stac/project-50793/project-50793.json",
   "type": "application/geo+json"
 }
 ```

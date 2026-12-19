@@ -141,10 +141,6 @@ OpenStreetMap labels).
 - **Merges versus splits**: centreness seeds split fewer large buildings than
   distance-transform seeds but merge more touching ones. This was measured on
   the predecessor of this model, which uses the same recipe.
-- **Fine-tuning supervises only the mask channel.** The decoder is shared by
-  all four channels, so fine-tuning may also shift the centreness channel that
-  separates touching buildings. How well buildings are separated after
-  fine-tuning has not been measured.
 
 ## Ethical Considerations
 
@@ -188,7 +184,10 @@ transpose averaging, default off).
 
 **Fine-tuning.** fAIr supplies OpenAerialMap chips and a GeoJSON of building
 polygons. The pipeline loads the published weights, freezes the encoder and
-trains the decoder with a BCE plus Dice loss on the mask channel, using a
+trains the decoder on all four output channels with the targets and loss of
+the base training: from each label mask it derives the per-building distance
+transform, the shared-wall boundary and one centreness peak per building, so
+the channel that separates touching buildings keeps learning. It uses a
 spatial block split (4 × 4 OpenAerialMap tiles, smaller when an area fits in
 one block) so that neighbouring chips do not leak between training and
 validation. The default budget is 15 epochs,

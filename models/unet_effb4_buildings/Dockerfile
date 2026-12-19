@@ -64,7 +64,7 @@ RUN --mount=type=cache,target=/python/.cache/uv \
     Pillow==13.0.0 \
     scipy==1.18.1 \
     scikit-image==0.26.0
-COPY models/unet_effb4_buildings/predict.py /app/models/unet_effb4_buildings/predict.py
+COPY models/unet_effb4_buildings/__init__.py models/unet_effb4_buildings/predict.py models/unet_effb4_buildings/decode.py /app/models/unet_effb4_buildings/
 
 # Inference stage: distroless live-serving runtime.
 FROM gcr.io/distroless/python3-debian12:nonroot AS inference

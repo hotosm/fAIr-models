@@ -12,8 +12,19 @@ import json
 from pathlib import Path
 
 import numpy as np
+import onnx
 import pytest
+import rasterio
 import scipy.ndimage
+import torch
+from rasterio.transform import from_origin
+from shapely.geometry import shape
+
+from models.unet_effb4_buildings import pipeline
+from models.unet_effb4_buildings.decode import IMAGENET_MEAN, IMAGENET_STD, d4_mean, d4_views
+from models.unet_effb4_buildings.pipeline import _spatial_block_split, export_onnx, split_dataset, train_model
+from models.unet_effb4_buildings.predict import postprocess, predict, preprocess
+from models.unet_effb4_buildings.train import build_model, dist4_loss, dist4_targets, instance_scores, normalise_batch
 
 MODEL_DIR = Path(__file__).resolve().parents[1]
 
@@ -58,28 +69,20 @@ def instance_count(labels: np.ndarray) -> int:
 
 
 def test_watershed_separates_what_the_mask_merges() -> None:
-    from models.unet_effb4_buildings.predict import postprocess
-
     chip = Chip().terrace()
     assert chip.mask_components() == 1, "fixture must present a single blob"
     assert instance_count(postprocess(chip.logits)) == 2
 
 
 def test_single_building_stays_one_instance() -> None:
-    from models.unet_effb4_buildings.predict import postprocess
-
     assert instance_count(postprocess(Chip().single().logits)) == 1
 
 
 def test_empty_prediction_yields_no_instances() -> None:
-    from models.unet_effb4_buildings.predict import postprocess
-
     assert instance_count(postprocess(Chip().logits)) == 0
 
 
 def test_labels_are_integers_with_zero_background() -> None:
-    from models.unet_effb4_buildings.predict import postprocess
-
     labels = postprocess(Chip().terrace().logits)
     assert np.issubdtype(labels.dtype, np.integer)
     assert labels.min() == 0
@@ -87,20 +90,16 @@ def test_labels_are_integers_with_zero_background() -> None:
 
 
 def test_threshold_cannot_grow_the_footprint() -> None:
-    from models.unet_effb4_buildings.predict import postprocess
-
     chip = Chip().terrace()
-    loose = (postprocess(chip.logits, threshold=0.1) > 0).sum()
-    tight = (postprocess(chip.logits, threshold=0.9) > 0).sum()
+    loose = (postprocess(chip.logits, {"confidence_threshold": 0.1}) > 0).sum()
+    tight = (postprocess(chip.logits, {"confidence_threshold": 0.9}) > 0).sum()
     assert tight <= loose
 
 
 def test_small_instances_are_dropped() -> None:
-    from models.unet_effb4_buildings.predict import postprocess
-
     chip = Chip().single().speck()
     assert instance_count(postprocess(chip.logits)) == 1
-    assert instance_count(postprocess(chip.logits, min_instance_px=0)) == 2
+    assert instance_count(postprocess(chip.logits, {"min_instance_px": 0})) == 2
 
 
 class FakeSession:
@@ -124,9 +123,6 @@ RES = 3e-6  # degrees per pixel, about 30 cm
 
 
 def _write_chip(path: Path, rgb: np.ndarray, west: float, north: float) -> None:
-    import rasterio
-    from rasterio.transform import from_origin
-
     with rasterio.open(
         path,
         "w",
@@ -147,10 +143,6 @@ def _building(rgb: np.ndarray, rows: slice, cols: slice, centre: tuple[slice, sl
 
 
 def test_predict_keeps_a_building_whole_across_chip_borders(tmp_path: Path) -> None:
-    from shapely.geometry import shape
-
-    from models.unet_effb4_buildings.predict import predict
-
     left, right = np.zeros((3, 256, 256), np.uint8), np.zeros((3, 256, 256), np.uint8)
     _building(left, slice(100, 156), slice(200, 256), (slice(126, 130), slice(226, 230)))
     _building(right, slice(100, 156), slice(0, 60), (slice(0, 0), slice(0, 0)))  # no centre in this chip
@@ -165,10 +157,6 @@ def test_predict_keeps_a_building_whole_across_chip_borders(tmp_path: Path) -> N
 
 @pytest.mark.parametrize("size", [512, 100])
 def test_predict_georeferences_chips_of_any_size(tmp_path: Path, size: int) -> None:
-    from shapely.geometry import shape
-
-    from models.unet_effb4_buildings.predict import predict
-
     rgb = np.zeros((3, size, size), np.uint8)
     top, left = size - 70, size - 60
     centre = (slice(top + 18, top + 22), slice(left + 18, left + 22))
@@ -184,24 +172,25 @@ def test_predict_georeferences_chips_of_any_size(tmp_path: Path, size: int) -> N
 
 def test_d4_views_round_trip() -> None:
     """Every TTA view must be mapped back onto the original pixel grid."""
-    from models.unet_effb4_buildings.predict import _d4_mean, _d4_views
-
     batch = np.random.rand(1, 4, 16, 16).astype(np.float32)
-    views = _d4_views(batch)
+    views = d4_views(batch)
     assert views.shape == (8, 4, 16, 16)
     assert len({v.tobytes() for v in views}) == 8, "views must be distinct"
-    np.testing.assert_allclose(_d4_mean(views), batch[0], rtol=1e-6)
+    np.testing.assert_allclose(d4_mean(views), batch[0], rtol=1e-6)
 
 
-def test_preprocess_normalises_and_binarises() -> None:
-    torch = pytest.importorskip("torch")
-    from models.unet_effb4_buildings.predict import preprocess
+def test_preprocess_gives_the_model_input() -> None:
+    x = preprocess(np.full((3, 256, 256), 255, np.uint8))
+    assert x.shape == (1, 3, 256, 256) and x.dtype == np.float32
+    np.testing.assert_allclose(x[0, :, 0, 0], (1 - np.array(IMAGENET_MEAN)) / np.array(IMAGENET_STD), rtol=1e-6)
 
+
+def test_normalise_batch_normalises_and_binarises() -> None:
     batch = {
         "image": torch.full((2, 3, 64, 64), 255, dtype=torch.uint8),
         "mask": torch.full((2, 1, 64, 64), 3, dtype=torch.long),
     }
-    images, masks = preprocess(batch)
+    images, masks = normalise_batch(batch)
     assert images.shape == (2, 3, 64, 64)
     assert images.dtype == torch.float32
     assert set(masks.unique().tolist()) <= {0, 1}, "mask must be clamped to binary"
@@ -211,6 +200,47 @@ def test_preprocess_normalises_and_binarises() -> None:
 def test_stac_item_declares_instance_segmentation() -> None:
     item = json.loads((MODEL_DIR / "stac-item.json").read_text())
     assert item["properties"]["mlm:tasks"] == ["instance-segmentation"]
+
+
+# ---------------------------------------------------------------------------
+# Fine-tuning targets and loss
+# ---------------------------------------------------------------------------
+
+
+def _two_buildings_with_an_alley() -> np.ndarray:
+    mask = np.zeros((80, 100), np.uint8)
+    mask[30:50, 20:40] = 1
+    mask[30:50, 43:63] = 1  # 3 px alley at columns 40-42
+    return mask
+
+
+def test_dist4_targets_follow_base_training() -> None:
+    mask = _two_buildings_with_an_alley()
+    targets, weight = dist4_targets(mask)
+    assert targets.shape == (4, 80, 100) and weight.shape == (80, 100)
+    np.testing.assert_array_equal(targets[0], mask)
+
+    labels, n = scipy.ndimage.label(mask)
+    assert n == 2
+    for i in (1, 2):
+        inside = labels == i
+        assert targets[1][inside].max() == pytest.approx(1.0), "EDT is normalised per building"
+        assert ((targets[3] == 1.0) & inside).sum() == 1, "one centreness peak per building"
+    assert not targets[1][mask == 0].any() and not targets[3][mask == 0].any()
+
+    # each building dilated by 2 px reaches column 41 from both sides: that column is their shared boundary
+    assert targets[2][30:50, 41].all() and targets[2].sum() == 20
+    assert weight[40, 41] > 5.0, "alley pixels cost more"
+    assert weight[0, 0] == pytest.approx(1.0, abs=1e-3), "open ground keeps weight 1"
+
+
+def test_finetune_loss_reaches_every_output_channel() -> None:
+    """Fine-tuning once supervised only the mask, so the centreness that seeds the watershed drifted unsupervised."""
+    model = build_model()
+    targets, weight = (torch.from_numpy(a)[None] for a in dist4_targets(_two_buildings_with_an_alley()[:64, :64]))
+    dist4_loss(model(torch.randn(1, 3, 64, 64)), targets, weight).backward()
+    grad = model.segmentation_head[0].weight.grad  # one row per output channel
+    assert all(grad[c].abs().sum() > 0 for c in range(4))
 
 
 # ---------------------------------------------------------------------------
@@ -230,8 +260,6 @@ TOY_HYPERPARAMETERS: dict = {
 
 
 def test_split_dataset(generate_toy_dataset: dict[str, Path]) -> None:
-    from models.unet_effb4_buildings.pipeline import split_dataset
-
     info = split_dataset.entrypoint(
         dataset_chips={"image": str(generate_toy_dataset["chips"])},
         dataset_labels=str(generate_toy_dataset["labels"]),
@@ -246,8 +274,6 @@ def test_split_dataset(generate_toy_dataset: dict[str, Path]) -> None:
 
 
 def test_spatial_block_split_keeps_blocks_whole() -> None:
-    from models.unet_effb4_buildings.pipeline import _spatial_block_split
-
     names = [f"OAM-{x}-{y}-19.tif" for x in range(386688, 386694) for y in range(220236, 220242)]
     train, val, used = _spatial_block_split(names, val_ratio=0.2, seed=42, block_size=4)
     assert used == 4
@@ -262,8 +288,6 @@ def test_spatial_block_split_keeps_blocks_whole() -> None:
 
 
 def test_spatial_block_split_shrinks_blocks_for_a_small_area() -> None:
-    from models.unet_effb4_buildings.pipeline import _spatial_block_split
-
     # 2x2 chips inside one 4x4 block and one 2x2 block: only single-chip blocks can split them
     names = [f"OAM-{x}-{y}-19.tif" for x in (386688, 386689) for y in (220236, 220237)]
     train, val, used = _spatial_block_split(names, val_ratio=0.2, seed=42, block_size=4)
@@ -275,8 +299,6 @@ def test_spatial_block_split_shrinks_blocks_for_a_small_area() -> None:
 
 
 def _train_one_epoch(toy: dict[str, Path]):
-    from models.unet_effb4_buildings.pipeline import split_dataset, train_model
-
     info = split_dataset.entrypoint(
         dataset_chips={"image": str(toy["chips"])},
         dataset_labels=str(toy["labels"]),
@@ -294,7 +316,6 @@ def _train_one_epoch(toy: dict[str, Path]):
 
 
 def test_train_model(generate_toy_dataset: dict[str, Path]) -> None:
-    pytest.importorskip("torch")
     model, _ = _train_one_epoch(generate_toy_dataset)
     assert model is not None
     assert hasattr(model, "parameters")
@@ -302,9 +323,6 @@ def test_train_model(generate_toy_dataset: dict[str, Path]) -> None:
 
 
 def test_evaluate_model(generate_toy_dataset: dict[str, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    torch = pytest.importorskip("torch")
-    from models.unet_effb4_buildings import pipeline
-
     model, info = _train_one_epoch(generate_toy_dataset)
     base_weights = tmp_path / "base.pth"
     torch.save(model.state_dict(), base_weights)
@@ -330,8 +348,6 @@ def test_evaluate_model(generate_toy_dataset: dict[str, Path], tmp_path: Path, m
 
 
 def test_instance_scores_match_at_iou_above_half() -> None:
-    from models.unet_effb4_buildings.pipeline import _instance_scores
-
     truth = np.zeros((40, 40), np.int32)
     truth[0:10, 0:10] = 1
     truth[20:30, 20:30] = 2
@@ -339,7 +355,7 @@ def test_instance_scores_match_at_iou_above_half() -> None:
     pred[0:10, 0:10] = 5  # the first building exactly; ids need not be consecutive
     pred[20:30, 20:24] = 7  # 40 of the second building's 100 px: IoU 0.4, no match
 
-    scores = _instance_scores([(pred, truth)])
+    scores = instance_scores([(pred, truth)])
     assert scores["pixel_iou"] == pytest.approx(140 / 200)
     assert scores["instance_precision"] == scores["instance_recall"] == scores["instance_f1"] == 0.5
     assert scores["panoptic_quality"] == pytest.approx(1.0 / (1 + 0.5 + 0.5))
@@ -348,10 +364,6 @@ def test_instance_scores_match_at_iou_above_half() -> None:
 def test_export_onnx(generate_toy_dataset: dict[str, Path]) -> None:
     """The exported graph must name every dynamic axis, or a serving layer
     cannot tell height from batch."""
-    onnx = pytest.importorskip("onnx")
-    pytest.importorskip("torch")
-    from models.unet_effb4_buildings.pipeline import export_onnx
-
     model, _ = _train_one_epoch(generate_toy_dataset)
     blob = export_onnx.entrypoint(
         trained_model=model,

@@ -17,17 +17,17 @@ _spec.loader.exec_module(try_script)
 TITILER = "https://titiler.example/cog/tiles/WebMercatorQuad/{z}/{x}/{y}@1x?url=https%3A%2F%2Fexample%2Fpost.tif"
 
 
-@pytest.mark.parametrize("settings", [{}, {"PIPELINE_STEP_RUNTIME": ""}])
-def test_steps_get_the_gpu_when_docker_has_the_nvidia_runtime(settings: dict[str, str]) -> None:
-    assert try_script.wants_gpu_steps(settings, {"runc": {}, "nvidia": {}})
-
-
-def test_steps_keep_the_default_runtime_without_nvidia() -> None:
-    assert not try_script.wants_gpu_steps({}, {"runc": {}})
-
-
-def test_a_runtime_set_in_the_settings_is_kept() -> None:
-    assert not try_script.wants_gpu_steps({"PIPELINE_STEP_RUNTIME": "runc"}, {"runc": {}, "nvidia": {}})
+@pytest.mark.parametrize(
+    ("settings", "runtimes", "expected"),
+    [
+        ({}, {"runc": {}, "nvidia": {}}, True),
+        ({"PIPELINE_STEP_RUNTIME": ""}, {"runc": {}, "nvidia": {}}, True),
+        ({}, {"runc": {}}, False),
+        ({"PIPELINE_STEP_RUNTIME": "runc"}, {"runc": {}, "nvidia": {}}, False),
+    ],
+)
+def test_steps_use_the_gpu_only_when_nvidia_is_there_and_unset(settings, runtimes, expected) -> None:
+    assert try_script.wants_gpu_steps(settings, runtimes) is expected
 
 
 def test_bare_imagery_url_goes_to_the_only_input() -> None:

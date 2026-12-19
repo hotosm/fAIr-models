@@ -600,19 +600,12 @@ the base model's score on the same split. "Data splits" maps the train and valid
 
 [![Model details of a fine-tuned DINOv3 ConvNeXt buildings model, with each score and its change from the base model](images/try-details-scores.jpg){ width="520" }](images/try-details-scores.jpg)
 
-When Docker has the
-[NVIDIA runtime](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html),
-`just try` sets `PIPELINE_STEP_RUNTIME=nvidia` so fine-tuning can use the GPU. To keep it on the
-CPU, pass `--env-file` with a copy of fAIr's
-[`env_example`](https://github.com/hotosm/fAIr/blob/develop/env_example) that sets
-`PIPELINE_STEP_RUNTIME=runc`.
-
-fAIr reads this setting only when it first creates its ZenML stack. To change it afterwards,
-remove fAIr, which deletes its models and datasets, then run `just try` again:
-
-```bash
-docker compose -p fair -f ~/.cache/fair-try/fair/docker-compose.yml down -v
-```
+When Docker has the NVIDIA runtime, `just try` fine-tunes on the GPU. To stay on the CPU, set
+`PIPELINE_STEP_RUNTIME=runc` in a copy of fAIr's
+[`env_example`](https://github.com/hotosm/fAIr/blob/develop/env_example) and pass it with
+`--env-file`. fAIr reads the setting only when it first creates its stack, so to switch, remove the
+stack with `docker compose -p fair -f ~/.cache/fair-try/fair/docker-compose.yml down -v`, which also
+deletes its models and datasets.
 
 ## Prediction-only models
 

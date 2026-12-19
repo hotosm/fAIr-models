@@ -372,6 +372,11 @@
         "metadata"
       ],
       "title": "Model README"
+    },
+    "splits": {
+      "href": "https://huggingface.co/nilsho01/unet-buildings-autorun-v2/resolve/main/splits.geojson",
+      "type": "application/geo+json",
+      "title": "Train, validation and test areas of the published checkpoint, one feature per split and project",      "roles": ["metadata"]
     }
   },
   "links": [

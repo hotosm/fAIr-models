@@ -1,0 +1,6 @@
+# BuildKit uses <Dockerfile>.dockerignore automatically (no repo-level side effects)
+*
+!models/yolo_rooftop_tank_detection/
+!models/conftest.py
+!models/test_integration.py
+models/yolo_rooftop_tank_detection/sample/

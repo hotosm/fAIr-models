@@ -1,0 +1,113 @@
+{
+  "type": "Feature",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://stac-extensions.github.io/label/v1.0.1/schema.json",
+    "https://stac-extensions.github.io/file/v2.1.0/schema.json",
+    "https://stac-extensions.github.io/version/v1.2.0/schema.json",
+    "https://hotosm.github.io/fAIr-models/schemas/v1.0.0/dataset/schema.json"
+  ],
+  "id": "yolo_rooftop_tank_detection-sample",
+  "geometry": {
+    "type": "MultiPolygon",
+    "coordinates": [
+      [
+        [
+          [
+            85.27690887451172,
+            27.68383210501055
+          ],
+          [
+            85.27776718139648,
+            27.68383210501055
+          ],
+          [
+            85.27776718139648,
+            27.684592154364676
+          ],
+          [
+            85.27690887451172,
+            27.684592154364676
+          ],
+          [
+            85.27690887451172,
+            27.68383210501055
+          ]
+        ]
+      ]
+    ]
+  },
+  "bbox": [
+    85.27690887451172,
+    27.68383210501055,
+    85.27776718139648,
+    27.684592154364676
+  ],
+  "properties": {
+    "title": "yolo_rooftop_tank_detection-sample",
+    "description": "Sample for the yolo_rooftop_tank_detection pipeline: a 5 x 5 block of zoom-21 OpenAerialMap tiles over Kathmandu, Nepal, with rooftop-tank labels on every tile (axis-aligned boxes from the EdgeTAM-assisted, human-reviewed training labels; boxes split by a tile border are merged into one).",
+    "label:type": "vector",
+    "label:tasks": [
+      "object-detection"
+    ],
+    "label:classes": [
+      {
+        "name": "class",
+        "classes": [
+          "rooftop_tank"
+        ]
+      }
+    ],
+    "label:properties": [
+      "class"
+    ],
+    "keywords": [
+      "rooftop-tank",
+      "object-detection",
+      "polygon"
+    ],
+    "fair:user_id": "anonymous",
+    "version": "1",
+    "deprecated": false,
+    "providers": [
+      {
+        "name": "anonymous",
+        "roles": [
+          "producer"
+        ]
+      }
+    ],
+    "fair:source_imagery": "https://tiles.imagery.hotosm.org/raster/collections/openaerialmap/items/cf265022-88fb-4302-9ccb-4c3a066f269d/tiles/WebMercatorQuad/{z}/{x}/{y}?assets=visual&bidx=1&bidx=2&bidx=3",
+    "fair:geometry_type": "polygon",
+    "license": "CC-BY-4.0",
+    "label:description": "Axis-aligned box polygons around rooftop water tanks; every visible tank in the block is labelled. `class` names the model class.",
+    "created": "2026-12-14T10:34:21.243711+00:00",
+    "updated": "2026-12-14T10:34:21.243711+00:00",
+    "datetime": "2026-12-14T10:34:21.243711Z"
+  },
+  "links": [
+    {
+      "rel": "source",
+      "href": "https://tiles.imagery.hotosm.org/raster/collections/openaerialmap/items/cf265022-88fb-4302-9ccb-4c3a066f269d/tiles/WebMercatorQuad/{z}/{x}/{y}?assets=visual&bidx=1&bidx=2&bidx=3",
+      "title": "Imagery for input image"
+    }
+  ],
+  "assets": {
+    "chips-image": {
+      "href": "image.tif",
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+      "title": "Chips for input image",
+      "roles": [
+        "data"
+      ]
+    },
+    "labels": {
+      "href": "labels.parquet",
+      "type": "application/vnd.apache.parquet",
+      "title": "Training labels",
+      "roles": [
+        "labels"
+      ]
+    }
+  }
+}

@@ -1,0 +1,338 @@
+{
+  "type": "Feature",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://stac-extensions.github.io/mlm/v1.5.1/schema.json",
+    "https://stac-extensions.github.io/version/v1.2.0/schema.json",
+    "https://stac-extensions.github.io/classification/v2.0.0/schema.json",
+    "https://stac-extensions.github.io/file/v2.1.0/schema.json",
+    "https://stac-extensions.github.io/raster/v1.1.0/schema.json",
+    "https://stac-extensions.github.io/datacube/v2.3.0/schema.json",
+    "https://hotosm.github.io/fAIr-models/schemas/v1.0.0/base-model/schema.json"
+  ],
+  "id": "yolo_rooftop_tank_detection",
+  "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+      [
+        [-180, -90],
+        [180, -90],
+        [180, 90],
+        [-180, 90],
+        [-180, -90]
+      ]
+    ]
+  },
+  "bbox": [-180, -90, 180, 90],
+  "properties": {
+    "datetime": "2026-11-27T00:00:00Z",
+    "created": "2026-11-30T00:00:00Z",
+    "updated": "2026-12-14T00:00:00Z",
+    "title": "Detect rooftop water tanks",
+    "description": "YOLO26s object detector for rooftop water tanks in very-high-resolution RGB aerial imagery, one box polygon per tank. The COCO-pretrained YOLO26s checkpoint is fine-tuned on 780 OpenAerialMap chips (256 px, upscaled to 512 px) with 1,325 tank boxes from two cities: Kathmandu, Nepal (zoom 21) and Dhaka, Bangladesh (zoom 22); Kathmandu supplies about 83% of the training chips. On the held-out spatial test split (130 chips, 231 tanks) it reaches box precision 0.91, recall 0.90, mAP50 0.93 and mAP50-95 0.57. Inference runs one ONNX pass per chip; confidence filtering, NMS and georeferencing run in numpy.",
+    "mlm:name": "yolo-rooftop-tank-detection",
+    "mlm:architecture": "YOLO26s",
+    "mlm:tasks": ["object-detection"],
+    "mlm:framework": "PyTorch",
+    "mlm:framework_version": "2.10.0",
+    "mlm:pretrained": true,
+    "mlm:pretrained_source": "https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26s.pt",
+    "mlm:total_parameters": 9492453,
+    "fair:flops": 13328348672,
+    "gsd": 0.066,
+    "mlm:accelerator": "amd64",
+    "mlm:accelerator_count": 1,
+    "fair:preview": {
+      "center": [85.27734, 27.68421],
+      "zoom": { "recommended": 21, "min": 20, "max": 22 },
+      "imagery": {
+        "url": "https://tiles.imagery.hotosm.org/raster/collections/openaerialmap/items/cf265022-88fb-4302-9ccb-4c3a066f269d/tiles/WebMercatorQuad/{z}/{x}/{y}?assets=visual&bidx=1&bidx=2&bidx=3",
+        "type": "tms",
+        "name": "OpenAerialMap - Kathmandu",
+        "attribution": "OpenAerialMap"
+      },
+      "place": { "name": "Kathmandu", "country": "Nepal", "country_code": "NP" }
+    },
+    "keywords": ["rooftop-tank", "water-tank", "object-detection", "polygon"],
+    "license": "AGPL-3.0-only",
+    "version": "1",
+    "deprecated": false,
+    "providers": [
+      {
+        "name": "Ultralytics",
+        "roles": ["producer", "licensor"],
+        "url": "https://github.com/ultralytics/ultralytics",
+        "description": "Authors of the YOLO26 architecture and the COCO-pretrained checkpoint (AGPL-3.0)."
+      },
+      {
+        "name": "HOTOSM",
+        "roles": ["processor", "host"],
+        "url": "https://www.hotosm.org",
+        "description": "Humanitarian OpenStreetMap Team; rooftop-tank labels and fine-tuning."
+      }
+    ],
+    "fair:metrics_spec": [
+      {
+        "key": "precision",
+        "name": "Box Precision",
+        "description": "Mean box precision on the test split at the confidence that maximises F1 (Ultralytics detection validation, IoU>=0.5)."
+      },
+      {
+        "key": "recall",
+        "name": "Box Recall",
+        "description": "Mean box recall on the test split at the confidence that maximises F1 (Ultralytics detection validation, IoU>=0.5)."
+      },
+      {
+        "key": "map50",
+        "name": "mAP@0.5",
+        "description": "Box mean average precision at IoU 0.5 on the test split (COCO-style 101-point interpolation, Ultralytics)."
+      },
+      {
+        "key": "map50_95",
+        "name": "mAP@0.5:0.95",
+        "description": "Box mean average precision averaged over IoU thresholds 0.50 to 0.95 in steps of 0.05 on the test split."
+      }
+    ],
+    "mlm:input": [
+      {
+        "name": "image",
+        "bands": [{ "name": "red" }, { "name": "green" }, { "name": "blue" }],
+        "input": {
+          "shape": [-1, 3, 512, 512],
+          "dim_order": ["batch", "bands", "height", "width"],
+          "data_type": "float32"
+        },
+        "pre_processing_function": {
+          "format": "python",
+          "expression": "models.yolo_rooftop_tank_detection.pipeline:preprocess"
+        }
+      }
+    ],
+    "mlm:output": [
+      {
+        "name": "candidate detections",
+        "description": "ONNX output0: per anchor cx, cy, w, h in model-input pixels followed by the rooftop_tank score, before NMS.",
+        "tasks": ["object-detection"],
+        "result": {
+          "shape": [1, 5, -1],
+          "dim_order": ["batch", "channel", "detections"],
+          "data_type": "float32"
+        },
+        "classification:classes": [
+          {
+            "name": "rooftop_tank",
+            "value": 1,
+            "description": "Water storage tank on a building roof",
+            "fair:osm_tags": { "man_made": ["water_tank", "storage_tank"] }
+          }
+        ],
+        "post_processing_function": {
+          "format": "python",
+          "expression": "models.yolo_rooftop_tank_detection.pipeline:postprocess"
+        },
+        "bands": []
+      },
+      {
+        "name": "rooftop tanks",
+        "description": "Rooftop tank boxes after confidence filtering and non-maximum suppression, one polygon per feature.",
+        "tasks": ["object-detection"],
+        "result": { "shape": [-1, 2], "dim_order": ["batch", "variables"], "data_type": "float32" },
+        "variables": ["class", "confidence"],
+        "classification:classes": [
+          { "name": "rooftop_tank", "value": 1, "description": "Water storage tank on a building roof" }
+        ],
+        "post_processing_function": {
+          "format": "python",
+          "expression": "models.yolo_rooftop_tank_detection.pipeline:postprocess"
+        }
+      }
+    ],
+    "cube:dimensions": {
+      "features": {
+        "type": "geometry",
+        "bbox": [-180, -90, 180, 90],
+        "geometry_types": ["Polygon"],
+        "reference_system": 4326
+      }
+    },
+    "cube:variables": {
+      "class": {
+        "dimensions": ["features"],
+        "type": "data",
+        "description": "Predicted class value (1 = rooftop tank).",
+        "values": [1],
+        "data_type": "uint8"
+      },
+      "confidence": {
+        "dimensions": ["features"],
+        "type": "data",
+        "description": "Detection score of the box.",
+        "extent": [0, 1],
+        "data_type": "float32"
+      }
+    },
+    "mlm:hyperparameters": {
+      "training.epochs": 50,
+      "training.batch_size": 16,
+      "training.learning_rate": 0.01,
+      "training.optimizer": "auto",
+      "training.freeze_layers": 0,
+      "training.val_ratio": 0.2,
+      "training.test_ratio": 0.1,
+      "training.split_seed": 42,
+      "inference.confidence_threshold": 0.25,
+      "inference.iou_threshold": 0.5
+    },
+    "fair:split_spec": {
+      "strategy": "spatial",
+      "default_ratio": 0.2,
+      "seed": 42,
+      "block_size": 8,
+      "description": "Spatial block split on OAM-x-y-z tile coords: chips grouped into (x // block_size, y // block_size) blocks and whole blocks assigned to train, val or test, so neighbouring chips (and tanks cut at chip borders) never straddle splits. Chips must be named OAM-x-y-z.tif; any other name is rejected. Datasets too small to fill every split halve the block size until they do. Train chips without labels are set aside as likely missed labels."
+    },
+    "fair:hyperparameters_spec": [
+      {
+        "key": "epochs",
+        "type": "int",
+        "default": 50,
+        "min": 1,
+        "max": 500,
+        "description": "Maximum fine-tuning epochs; training stops earlier when validation mAP has not improved for 30 epochs."
+      },
+      {
+        "key": "batch_size",
+        "type": "int",
+        "default": 16,
+        "min": 1,
+        "max": 128,
+        "description": "Chips per training batch."
+      },
+      {
+        "key": "learning_rate",
+        "type": "float",
+        "default": 0.01,
+        "min": 1e-6,
+        "max": 1.0,
+        "description": "Initial learning rate (Ultralytics lr0). Ignored when optimizer is auto, which picks the optimizer and rate from the dataset size."
+      },
+      {
+        "key": "optimizer",
+        "type": "str",
+        "default": "auto",
+        "values": ["auto", "SGD", "AdamW", "Adam", "MuSGD"],
+        "description": "Optimizer; auto lets Ultralytics choose from the number of training iterations."
+      },
+      {
+        "key": "freeze_layers",
+        "type": "int",
+        "default": 0,
+        "min": 0,
+        "max": 22,
+        "description": "Number of first YOLO layers to freeze; 0 trains all layers. Freezing the backbone (10) helps with very small datasets."
+      },
+      {
+        "key": "val_ratio",
+        "type": "float",
+        "default": 0.2,
+        "min": 0.05,
+        "max": 0.5,
+        "description": "Target fraction of chips (in whole spatial blocks) used for validation and early stopping."
+      },
+      {
+        "key": "test_ratio",
+        "type": "float",
+        "default": 0.1,
+        "min": 0.0,
+        "max": 0.5,
+        "description": "Target fraction of chips (in whole spatial blocks) held out for the final metrics; 0 reports metrics on validation."
+      },
+      {
+        "key": "split_seed",
+        "type": "int",
+        "default": 42,
+        "min": 0,
+        "max": 2147483647,
+        "description": "Seed for the spatial block order in the split."
+      },
+      {
+        "key": "confidence_threshold",
+        "type": "float",
+        "default": 0.25,
+        "min": 0.0,
+        "max": 1.0,
+        "description": "Minimum detection score of a kept tank box. Raise it to cut false positives, lower it to find more candidates."
+      },
+      {
+        "key": "iou_threshold",
+        "type": "float",
+        "default": 0.5,
+        "min": 0.0,
+        "max": 1.0,
+        "description": "IoU above which overlapping boxes in one chip are suppressed (NMS)."
+      }
+    ]
+  },
+  "assets": {
+    "checkpoint": {
+      "href": "https://huggingface.co/ranjan-stha/yolo_rooftop_tank_detection/resolve/437f24bd26b64d12855b0d751707f45ea673d630/yolo26s_512_final_best.pt",
+      "title": "YOLO26s rooftop-tank detector fine-tuned on OAM chips of Kathmandu and Dhaka at 512 px (Ultralytics checkpoint)",
+      "type": "application/octet-stream; framework=pytorch",
+      "file:size": 20299845,
+      "file:checksum": "1220770a93a6c7a7456b76d6e611846e71dc4921ba5d9caabe6c34ffe5c3f51a0950",
+      "roles": ["mlm:model", "mlm:weights"],
+      "mlm:artifact_type": "torch.save",
+      "raster:bands": [{ "name": "red" }, { "name": "green" }, { "name": "blue" }]
+    },
+    "model": {
+      "href": "https://huggingface.co/ranjan-stha/yolo_rooftop_tank_detection/resolve/437f24bd26b64d12855b0d751707f45ea673d630/yolo26s_512_final_best.onnx",
+      "title": "Portable YOLO26s rooftop-tank ONNX model (images 1x3x512x512 in [0,1] -> output0 1x5xN, no NMS)",
+      "type": "application/octet-stream; framework=onnx",
+      "file:size": 38095536,
+      "file:checksum": "1220b95b318f37383d6cc6bfa19dae7923c8ee3d858b6e3d3bf78bc128baab37f68d",
+      "roles": ["mlm:model", "mlm:compiled"],
+      "mlm:artifact_type": "onnx",
+      "raster:bands": [{ "name": "red" }, { "name": "green" }, { "name": "blue" }]
+    },
+    "source-code": {
+      "href": "https://github.com/hotosm/fAIr-models/tree/develop/models/yolo_rooftop_tank_detection",
+      "type": "text/html",
+      "roles": ["code"],
+      "mlm:entrypoint": "models.yolo_rooftop_tank_detection.pipeline:predict"
+    },
+    "mlm:training": {
+      "href": "ghcr.io/hotosm/fair-models/yolo_rooftop_tank_detection:latest",
+      "type": "application/vnd.oci.image.index.v1+json",
+      "title": "Training Docker Image",
+      "roles": ["mlm:training-runtime"],
+      "mlm:accelerator": "cuda",
+      "mlm:accelerator_count": 1
+    },
+    "mlm:inference": {
+      "href": "ghcr.io/hotosm/fair-models/yolo_rooftop_tank_detection:latest-inference",
+      "type": "application/vnd.oci.image.index.v1+json",
+      "title": "Inference Docker Image",
+      "roles": ["mlm:inference-runtime"],
+      "mlm:accelerator": "amd64"
+    },
+    "readme": {
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/yolo_rooftop_tank_detection/README.md",
+      "type": "text/markdown",
+      "roles": ["metadata"],
+      "title": "Model README"
+    }
+  },
+  "links": [
+    {
+      "rel": "license",
+      "href": "https://spdx.org/licenses/AGPL-3.0-only.html",
+      "type": "text/html",
+      "title": "GNU Affero General Public License v3.0 only"
+    },
+    {
+      "rel": "cite-as",
+      "href": "https://github.com/ultralytics/ultralytics",
+      "type": "text/html",
+      "title": "Ultralytics YOLO26"
+    }
+  ]
+}

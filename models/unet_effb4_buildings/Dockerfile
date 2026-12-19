@@ -1,4 +1,4 @@
-# Builder stage: training + batch dependencies (CPU torch).
+# Builder stage: training + batch dependencies (CUDA torch; it falls back to the CPU without a GPU).
 FROM ghcr.io/astral-sh/uv:0.11.8-python3.13-trixie-slim AS builder
 ENV UV_SYSTEM_PYTHON=1 UV_LINK_MODE=copy
 ARG FAIR_PY_OPS_VERSION=0.7.1
@@ -9,7 +9,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv pip install \
-    --extra-index-url https://download.pytorch.org/whl/cpu \
+    --extra-index-url https://download.pytorch.org/whl/cu126 \
     --index-strategy unsafe-best-match \
     torch==2.10.0 \
     torchgeo==0.9.0 \

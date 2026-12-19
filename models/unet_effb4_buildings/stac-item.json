@@ -42,7 +42,7 @@
     "mlm:framework_version": "2.10.0",
     "mlm:pretrained": true,
     "mlm:pretrained_source": "https://huggingface.co/nilsho01/unet-buildings-autorun-v2",
-    "mlm:accelerator": "cuda",
+    "mlm:accelerator": "amd64",
     "mlm:accelerator_count": 1,
     "keywords": [
       "building",
@@ -355,7 +355,9 @@
       "title": "Training Docker Image",
       "roles": [
         "mlm:training-runtime"
-      ]
+      ],
+      "mlm:accelerator": "cuda",
+      "mlm:accelerator_count": 1
     },
     "mlm:inference": {
       "href": "ghcr.io/hotosm/fair-models/unet_effb4_buildings:latest-inference",
@@ -363,7 +365,8 @@
       "title": "Inference Docker Image",
       "roles": [
         "mlm:inference-runtime"
-      ]
+      ],
+      "mlm:accelerator": "amd64"
     },
     "readme": {
       "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/unet_effb4_buildings/README.md",

@@ -1,0 +1,113 @@
+{
+  "type": "Feature",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://stac-extensions.github.io/label/v1.0.1/schema.json",
+    "https://stac-extensions.github.io/file/v2.1.0/schema.json",
+    "https://stac-extensions.github.io/version/v1.2.0/schema.json",
+    "https://hotosm.github.io/fAIr-models/schemas/v1.0.0/dataset/schema.json"
+  ],
+  "id": "rfdetr-n-solar-panels-sample",
+  "geometry": {
+    "type": "MultiPolygon",
+    "coordinates": [
+      [
+        [
+          [
+            -13.272169303894042,
+            8.47780717842196
+          ],
+          [
+            -13.270799446105958,
+            8.47780717842196
+          ],
+          [
+            -13.270799446105958,
+            8.479162027922031
+          ],
+          [
+            -13.272169303894042,
+            8.479162027922031
+          ],
+          [
+            -13.272169303894042,
+            8.47780717842196
+          ]
+        ]
+      ]
+    ]
+  },
+  "bbox": [
+    -13.272169303894042,
+    8.47780717842196,
+    -13.270799446105958,
+    8.479162027922031
+  ],
+  "properties": {
+    "title": "rfdetr-n-solar-panels-sample",
+    "description": "Sample for the rfdetr_n_solar_panels pipeline: OSM rooftop solar generators over OpenAerialMap imagery of Freetown, Sierra Leone (an 8 x 8 zoom-21 tile window of the dataset's test split, never used in training).",
+    "label:type": "vector",
+    "label:tasks": [
+      "object-detection"
+    ],
+    "label:classes": [
+      {
+        "name": "generator:source",
+        "classes": [
+          "solar"
+        ]
+      }
+    ],
+    "label:properties": [
+      "generator:source"
+    ],
+    "keywords": [
+      "solar-panel",
+      "object-detection",
+      "polygon"
+    ],
+    "fair:user_id": "anonymous",
+    "version": "1",
+    "deprecated": false,
+    "providers": [
+      {
+        "name": "anonymous",
+        "roles": [
+          "producer"
+        ]
+      }
+    ],
+    "fair:source_imagery": "https://tiles.openaerialmap.org/690585b76415e43597ffd7ea/0/690585b76415e43597ffd7eb/{z}/{x}/{y}",
+    "fair:geometry_type": "polygon",
+    "license": "ODbL-1.0",
+    "label:description": "OSM `generator:source=solar` polygons with their tags.",
+    "created": "2026-12-07T21:59:13.617068+00:00",
+    "updated": "2026-12-07T21:59:13.617068+00:00",
+    "datetime": "2026-12-07T21:59:13.617068Z"
+  },
+  "links": [
+    {
+      "rel": "source",
+      "href": "https://tiles.openaerialmap.org/690585b76415e43597ffd7ea/0/690585b76415e43597ffd7eb/{z}/{x}/{y}",
+      "title": "Imagery for input image"
+    }
+  ],
+  "assets": {
+    "chips-image": {
+      "href": "image.tif",
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+      "title": "Chips for input image",
+      "roles": [
+        "data"
+      ]
+    },
+    "labels": {
+      "href": "labels.parquet",
+      "type": "application/vnd.apache.parquet",
+      "title": "Training labels",
+      "roles": [
+        "labels"
+      ]
+    }
+  }
+}

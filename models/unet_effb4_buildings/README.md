@@ -77,6 +77,10 @@ fAIr runs inference without the flip and transpose averaging by default because
 it costs eight forward passes per chip. On the predecessor of this model,
 dropping it cost about 1 PQ. Setting `tta` to true reproduces the table.
 
+The scores fAIr shows for the base model (`fair:metrics` in `stac-item.json`)
+come from the benchmark evaluation in the table: building pixel IoU 0.744,
+instance precision 0.724, recall 0.616, F1 0.666 and PQ 0.511.
+
 ### Breakdown (PQ, this model)
 
 | stratum | val | bench |
@@ -187,8 +191,11 @@ trains the decoder with a BCE plus Dice loss on the mask channel, using a
 spatial block split (4 × 4 OpenAerialMap tiles, smaller when an area fits in
 one block) so that neighbouring chips do not leak between training and
 validation. The default budget is 15 epochs,
-batch 8, learning rate 5e-5. Validation reports pixel accuracy, mean IoU and
-per-class IoU, and the result is exported to ONNX.
+batch 8, learning rate 5e-5. Evaluation decodes each validation chip as
+inference does, with the default parameters, and reports building pixel IoU and
+instance precision, recall, F1 and panoptic quality (matches at IoU > 0.5) for
+the fine-tuned model and, as the baseline, the published weights. The result is
+exported to ONNX.
 
 ## Hardware Requirements
 

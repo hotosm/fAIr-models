@@ -4,18 +4,8 @@ Entrypoints referenced by models/unet_effb4_buildings/stac-item.json.
 Pretrained weights: nilsho01/unet-buildings-autorun-v2 (Hugging Face).
 
 Architecture: smp.Unet(encoder_name="efficientnet-b4", encoder_weights=None,
-              in_channels=3, classes=4)
-Output channels (dist4 head):
-  [0] mask logit        — binary building / background
-  [1] normalised EDT    — distance transform (auxiliary, not used at inference)
-  [2] boundary logit    — building boundary (auxiliary, not used at inference)
-  [3] centreness logit  — instance centres, seeds the watershed
-
-Postprocessing uses marker-controlled watershed:
-  seeds  = scipy.ndimage.label(h_maxima(centreness, h) & mask)[0]
-  labels = skimage.segmentation.watershed(-edt(mask), markers=seeds, mask=mask)
-then drops instances smaller than min_instance_px. Optional d4 TTA averages
-sigmoid outputs over the 8 flips/transposes before decoding.
+              in_channels=3, classes=4); predict.py documents the output channels and
+              the watershed decoding.
 
 Fine-tuning: encoder frozen, decoder only; BCE+Dice on mask channel; spatial
 block split (block_size=4 on OAM tile coords).
@@ -31,22 +21,25 @@ from zenml import log_metadata, pipeline, step
 from fair.stac.inputs import IMAGE_INPUT
 from fair.zenml.instrumentation import log_evaluation_results, mlflow_training_context
 from fair.zenml.materializers import ONNXMaterializer
+from fair.zenml.metrics import log_baseline_metrics
 
-MODEL_INPUT_SIZE = 256
-IMAGENET_MEAN = (0.485, 0.456, 0.406)
-IMAGENET_STD = (0.229, 0.224, 0.225)
+from .predict import (
+    DEFAULT_CONFIDENCE_THRESHOLD,
+    DEFAULT_MIN_INSTANCE_PX,
+    DEFAULT_SEED_H,
+    MASK_CHANNEL,
+    MODEL_INPUT_SIZE,
+    _decode,
+    _mosaic,
+    _sliding_probabilities,
+)
+from .predict import postprocess as postprocess
+from .predict import predict as predict
+from .predict import preprocess as preprocess
 
 HF_REPO = "nilsho01/unet-buildings-autorun-v2"
 HF_REVISION = "ec78f888714a093c177e09c23476e083acd1d035"
 NUM_OUTPUT_CHANNELS = 4
-MASK_CHANNEL, CENTRENESS_CHANNEL = 0, 3
-
-# Decode config selected on validation (best_threshold.json["decode"] on HF)
-DEFAULT_SEED_H = 0.4
-DEFAULT_MIN_INSTANCE_PX = 30
-
-# d4 group as (quarter turns, horizontal flip); applied in this order, undone in reverse
-D4_TRANSFORMS = tuple((k, flip) for k in range(4) for flip in (False, True))
 
 
 # ---------------------------------------------------------------------------
@@ -174,257 +167,131 @@ def _build_model(num_output_channels: int = NUM_OUTPUT_CHANNELS) -> Any:
     )
 
 
-def _normalise(arr: Any) -> Any:
-    """Apply ImageNet normalisation to a CHW float32 array in [0, 1]."""
-    import numpy as np
-
-    mean = np.array(IMAGENET_MEAN, dtype=np.float32)[:, None, None]
-    std = np.array(IMAGENET_STD, dtype=np.float32)[:, None, None]
-    return (arr - mean) / std
-
-
-# ---------------------------------------------------------------------------
-# Public preprocessing / postprocessing (referenced from stac-item.json)
-# ---------------------------------------------------------------------------
-
-
-def preprocess(batch: dict[str, Any]) -> tuple[Any, Any]:
-    """Normalise a torchgeo batch for training: images → float32 ImageNet-normed,
-    masks → binary long tensor (0/1).  Only the mask channel (label polygon
-    rasterisation) is used as supervision target.
-    """
+def _load_base_model(base_model_weights: str, device: str) -> Any:
+    """The network with `base_model_weights` loaded (an hf:// reference or a checkpoint URL or path); randomly
+    initialised when it is empty."""
     import torch
 
-    images = batch["image"].float() / 255.0
-    mean = torch.tensor(IMAGENET_MEAN, dtype=torch.float32).view(1, 3, 1, 1)
-    std = torch.tensor(IMAGENET_STD, dtype=torch.float32).view(1, 3, 1, 1)
-    images = (images - mean) / std
-
-    # masks from VectorDataset arrive as (B, 1, H, W); clamp to binary 0/1
-    masks = batch["mask"].long().squeeze(1).clamp(0, 1)
-    return images, masks
-
-
-def decode_probabilities(
-    prob: Any,
-    threshold: float = 0.5,
-    h: float = DEFAULT_SEED_H,
-    min_instance_px: int = DEFAULT_MIN_INSTANCE_PX,
-) -> Any:
-    """Watershed instance segmentation from 4-channel sigmoid probabilities (4, H, W).
-
-    Seeds are h-maxima of the centreness channel inside the mask; instances
-    smaller than min_instance_px are dropped to background.
-    """
-    return _decode(prob[MASK_CHANNEL], prob[CENTRENESS_CHANNEL], threshold, h, min_instance_px)
+    model = _build_model()
+    if base_model_weights and base_model_weights.startswith("hf://"):
+        state_dict, _ = _load_hf_weights(device)
+        model.load_state_dict(state_dict, strict=False)
+    elif base_model_weights:
+        local_path = _download_checkpoint(base_model_weights)
+        state = torch.load(local_path, map_location=device, weights_only=True)
+        state_dict = state.get("model", state)
+        model.load_state_dict(state_dict, strict=False)
+    return model.to(device)
 
 
-def _decode(mask_prob: Any, centreness_prob: Any, threshold: float, h: float, min_instance_px: int) -> Any:
-    """`decode_probabilities` on the mask and centreness probability maps (H, W)."""
-    import numpy as np
-    from scipy import ndimage
-    from skimage.morphology import h_maxima
-    from skimage.segmentation import watershed
+class _TorchSession:
+    """The two ONNX session methods `predict` calls, over a torch model, so evaluation decodes as serving does."""
 
-    mask = mask_prob > threshold
-    if not mask.any():
-        return np.zeros(mask.shape, np.int32)
+    class _Input:
+        name = "input"
 
-    # Flatten the centreness outside the mask so no maximum is found there
-    centreness = centreness_prob.astype(np.float64)
-    centreness[~mask] = centreness[mask].min()
-    seeds = ndimage.label(h_maxima(centreness, h).astype(bool) & mask)[0]
-    if seeds.max() == 0:
-        seeds = ndimage.label(mask)[0]
+    def __init__(self, model: Any, device: str) -> None:
+        self.model = model.to(device).eval()
+        self.device = device
 
-    labels = watershed(-ndimage.distance_transform_edt(mask), markers=seeds, mask=mask)
-    sizes = np.bincount(labels.ravel())
-    labels[np.isin(labels, np.flatnonzero(sizes < min_instance_px))] = 0
-    return labels.astype(np.int32)
+    def get_inputs(self) -> list[Any]:
+        return [self._Input()]
+
+    def run(self, _outputs: Any, feed: dict[str, Any]) -> list[Any]:
+        import torch
+
+        with torch.no_grad():
+            x = torch.from_numpy(next(iter(feed.values()))).to(self.device)
+            return [self.model(x).cpu().numpy()]
 
 
-def postprocess(
-    logits: Any,
-    threshold: float = 0.5,
-    h: float = DEFAULT_SEED_H,
-    min_instance_px: int = DEFAULT_MIN_INSTANCE_PX,
-) -> Any:
-    """Watershed instance segmentation from 4-channel raw model output.
+def _label_polygons(labels_path: str) -> list[Any]:
+    """The polygons of the labels GeoJSON (a file, or a folder of them), in EPSG:4326."""
+    import json
 
-    Args:
-        logits: numpy array (4, H, W) — raw model output before activation.
-        threshold: sigmoid threshold applied to the mask channel.
-        h: minimum peak height for a centreness maximum to seed an instance.
-        min_instance_px: instances below this area (pixels) are removed.
+    from shapely.geometry import shape
 
-    Returns:
-        Integer label array (H, W): 0 = background, 1..N = individual instances.
-    """
-    # scipy's expit rather than 1/(1+exp(-x)): the naive form overflows for
-    # logits below about -700 and emits a RuntimeWarning on every chip with a
-    # confidently empty region, which is most of them.
-    from scipy.special import expit
-
-    return decode_probabilities(expit(logits), threshold=threshold, h=h, min_instance_px=min_instance_px)
-
-
-def _d4_views(batch: Any) -> Any:
-    """Stack the 8 d4 views of a (1, C, H, W) batch into (8, C, H, W)."""
-    import numpy as np
-
-    views = []
-    for k, flip in D4_TRANSFORMS:
-        view = np.rot90(batch, k, axes=(2, 3))
-        views.append(view[..., ::-1] if flip else view)
-    return np.ascontiguousarray(np.concatenate(views, axis=0))
-
-
-def _d4_mean(outputs: Any) -> Any:
-    """Undo each d4 view of an (8, C, H, W) output and average to (C, H, W)."""
-    import numpy as np
-
-    restored = []
-    for out, (k, flip) in zip(outputs, D4_TRANSFORMS, strict=True):
-        out = out[..., ::-1] if flip else out
-        restored.append(np.rot90(out, -k, axes=(1, 2)))
-    return np.mean(restored, axis=0)
-
-
-def _mosaic(img_paths: list[Any]) -> tuple[Any, Any, Any, Any]:
-    """Stitch georeferenced chips into one RGB mosaic at their native resolution.
-
-    Returns (uint8 image (3, H, W), boolean map of the pixels a chip covers, transform, crs).
-    """
-    import numpy as np
-    import rasterio
-    from rasterio.merge import merge
-    from rasterio.windows import from_bounds
-
-    sources = [rasterio.open(p) for p in img_paths]
-    try:
-        if len({str(s.crs) for s in sources}) > 1:
-            raise ValueError("input chips must share one CRS to be stitched")
-        image, transform = merge(sources, indexes=[1, 2, 3])
-        covered = np.zeros(image.shape[1:], bool)
-        for s in sources:
-            window = from_bounds(*s.bounds, transform=transform).round_offsets().round_lengths()
-            covered[window.toslices()] = True
-        return image.astype(np.uint8), covered, transform, sources[0].crs
-    finally:
-        for s in sources:
-            s.close()
-
-
-def _hann_window(size: int) -> Any:
-    """2-D periodic Hann weights; copies shifted by half the size sum to exactly 1."""
-    import numpy as np
-
-    w = np.sin(np.pi * np.arange(size) / size) ** 2
-    return np.outer(w, w).astype(np.float32)
-
-
-def _sliding_probabilities(session: Any, image: Any, tta: bool) -> tuple[Any, Any]:
-    """Mask and centreness probabilities of a uint8 (3, H, W) image of any size.
-
-    The model sees MODEL_INPUT_SIZE windows at half-window stride over the image, reflect-padded
-    by half a window so every pixel lies inside the windows that cover it. Overlapping windows are
-    blended with Hann weights, so a window's edges, where the model lacks context, count least.
-    Sums are kept in float64 and returned as float32: where the windows agree, a pixel gets back
-    the model's exact value, so a flat centreness peak stays flat instead of splitting into
-    several seeds on rounding noise.
-    """
-    import numpy as np
-    from scipy.special import expit
-
-    size, step = MODEL_INPUT_SIZE, MODEL_INPUT_SIZE // 2
-    height, width = image.shape[1:]
-    padded = np.pad(image, ((0, 0), (step, step + (-height) % step), (step, step + (-width) % step)), mode="reflect")
-    weight = _hann_window(size).astype(np.float64)
-    mask = np.zeros(padded.shape[1:], np.float64)
-    centreness = np.zeros(padded.shape[1:], np.float64)
-    total = np.zeros(padded.shape[1:], np.float64)
-    input_name = session.get_inputs()[0].name
-    for y in range(0, padded.shape[1] - size + 1, step):
-        for x in range(0, padded.shape[2] - size + 1, step):
-            batch = _normalise(padded[:, y : y + size, x : x + size].astype(np.float32) / 255.0)[np.newaxis]
-            if tta:
-                prob = _d4_mean(expit(session.run(None, {input_name: _d4_views(batch)})[0]))
-            else:
-                prob = expit(session.run(None, {input_name: batch})[0][0])  # (4, size, size)
-            mask[y : y + size, x : x + size] += prob[MASK_CHANNEL] * weight
-            centreness[y : y + size, x : x + size] += prob[CENTRENESS_CHANNEL] * weight
-            total[y : y + size, x : x + size] += weight
-    inner = (slice(step, step + height), slice(step, step + width))
-    total = total[inner]  # every inner pixel lies in two windows per axis, so its weights sum to 1
-    return (mask[inner] / total).astype(np.float32), (centreness[inner] / total).astype(np.float32)
-
-
-def _vectorize_instance_labels(label_map: Any, mask_prob: Any, transform: Any, crs: Any) -> list[dict[str, Any]]:
-    """Convert an integer instance label map to GeoJSON features in EPSG:4326.
-
-    Each feature carries class 1 (building) and its mean mask probability as confidence.
-    """
-    import numpy as np
-    import rasterio.features
-    from pyproj import Transformer
-    from scipy import ndimage
-
-    needs_reproject = crs is not None and str(crs) != "EPSG:4326"
-    transformer = Transformer.from_crs(crs, "EPSG:4326", always_xy=True) if needs_reproject else None
-
-    label_map = label_map.astype(np.int32)
-    ids = np.unique(label_map[label_map > 0])
-    scores = dict(zip(ids.tolist(), ndimage.mean(mask_prob, labels=label_map, index=ids), strict=True))
-    features = []
-    for geom, value in rasterio.features.shapes(label_map, transform=transform):
-        if value < 1:
-            continue
-        if transformer:
-            coords = geom["coordinates"]
-            geom["coordinates"] = [[list(transformer.transform(x, y)) for x, y in ring] for ring in coords]
-        properties = {"class": 1, "confidence": round(float(scores[int(value)]), 4)}
-        features.append({"type": "Feature", "properties": properties, "geometry": geom})
-    return features
-
-
-def _build_feature_collection(features: list[dict[str, Any]]) -> dict[str, Any]:
-    return {"type": "FeatureCollection", "features": features}
-
-
-def predict(session: Any, input_images: dict[str, str], params: dict[str, Any]) -> dict[str, Any]:
-    """Run ONNX inference and return a GeoJSON FeatureCollection of building instances.
-
-    The chips are stitched into one mosaic at their native resolution, predicted with
-    overlapping windows and decoded once, so a building that crosses a chip border
-    comes out as one polygon.
-
-    Args:
-        session:      ONNX InferenceSession.
-        input_images: {"image": path (local or cloud) to a directory of GeoTIFF chips}.
-        params:       Must contain "confidence_threshold" (float 0-1). Optional:
-                      "seed_h", "min_instance_px", "tta" (d4 test-time augmentation,
-                      8 forward passes per window).
-    """
     from fair.utils.data import resolve_directory
 
-    if "confidence_threshold" not in params:
-        raise ValueError("params['confidence_threshold'] is required")
-    threshold = float(params["confidence_threshold"])
-    h = float(params.get("seed_h", DEFAULT_SEED_H))
-    min_instance_px = int(params.get("min_instance_px", DEFAULT_MIN_INSTANCE_PX))
-    tta = bool(params.get("tta", False))
+    source = resolve_directory(labels_path, "*.geojson")
+    files = [source] if source.is_file() else sorted(source.glob("*.geojson"))
+    if not files:
+        raise FileNotFoundError(f"no GeoJSON labels in {labels_path}")
+    polygons = []
+    for path in files:
+        for feature in json.loads(path.read_text())["features"]:
+            geometry = shape(feature["geometry"]) if feature.get("geometry") else None
+            if geometry is not None and geometry.geom_type in ("Polygon", "MultiPolygon") and not geometry.is_empty:
+                polygons.append(geometry)
+    return polygons
 
-    input_dir = resolve_directory(input_images[IMAGE_INPUT])
-    img_paths = sorted(p for pat in ("*.tif", "*.tiff") for p in input_dir.glob(pat))
-    if not img_paths:
-        msg = f"No input GeoTIFF chips found in {input_dir}"
-        raise FileNotFoundError(msg)
 
-    image, covered, transform, crs = _mosaic(img_paths)
-    mask_prob, centreness_prob = _sliding_probabilities(session, image, tta)
-    mask_prob[~covered] = 0.0  # no buildings in gaps between chips
-    label_map = _decode(mask_prob, centreness_prob, threshold, h, min_instance_px)
-    return _build_feature_collection(_vectorize_instance_labels(label_map, mask_prob, transform, crs))
+def _true_instances(tree: Any, polygons: list[Any], transform: Any, crs: Any, shape: tuple[int, int]) -> Any:
+    """The label polygons that reach into a chip, painted as instance ids 1..N on its pixel grid (a later polygon
+    over an earlier one)."""
+    import numpy as np
+    from rasterio.features import rasterize
+    from rasterio.transform import array_bounds
+    from rasterio.warp import transform_bounds, transform_geom
+    from shapely.geometry import box, mapping
+
+    bounds = transform_bounds(crs, "EPSG:4326", *array_bounds(*shape, transform))
+    shapes = []
+    for i, index in enumerate(sorted(tree.query(box(*bounds))), 1):
+        geometry = mapping(polygons[index])
+        if str(crs) != "EPSG:4326":
+            geometry = transform_geom("EPSG:4326", crs, geometry)
+        shapes.append((geometry, i))
+    if not shapes:
+        return np.zeros(shape, np.int32)
+    return rasterize(shapes, out_shape=shape, transform=transform, fill=0, dtype="int32")
+
+
+def _instance_scores(chips: list[tuple[Any, Any]]) -> dict[str, float]:
+    """Pixel IoU and instance precision, recall, F1 and panoptic quality, pooled over (predicted, true) instance id
+    maps. A predicted and a true instance match at IoU > 0.5, which makes the match unique."""
+    import numpy as np
+
+    inter = union = tp = n_pred = n_true = 0
+    iou_sum = 0.0
+    for pred, truth in chips:
+        inter += int(((pred > 0) & (truth > 0)).sum())
+        union += int(((pred > 0) | (truth > 0)).sum())
+        p, t = int(pred.max()), int(truth.max())
+        counts = np.bincount(pred.ravel().astype(np.int64) * (t + 1) + truth.ravel(), minlength=(p + 1) * (t + 1))
+        counts = counts.reshape(p + 1, t + 1)
+        both = counts[1:, 1:].astype(np.float64)
+        area_pred, area_true = counts[1:].sum(1)[:, None], counts[:, 1:].sum(0)[None]
+        iou = both / np.maximum(area_pred + area_true - both, 1)
+        tp += int((iou > 0.5).sum())
+        iou_sum += float(iou[iou > 0.5].sum())
+        n_pred += int((area_pred > 0).sum())
+        n_true += int((area_true > 0).sum())
+    precision = tp / n_pred if n_pred else 0.0
+    recall = tp / n_true if n_true else 0.0
+    return {
+        "pixel_iou": inter / union if union else 0.0,
+        "instance_precision": precision,
+        "instance_recall": recall,
+        "instance_f1": 2 * precision * recall / (precision + recall) if precision + recall else 0.0,
+        "panoptic_quality": iou_sum / (tp + 0.5 * (n_pred - tp) + 0.5 * (n_true - tp)) if n_pred + n_true else 0.0,
+    }
+
+
+def _evaluate(session: Any, chip_paths: list[Path], polygons: list[Any]) -> dict[str, float]:
+    """`_instance_scores` of each chip decoded as `predict` decodes it with the default inference parameters."""
+    from shapely import STRtree
+
+    tree = STRtree(polygons)
+    chips = []
+    for path in chip_paths:
+        image, _, transform, crs = _mosaic([path])
+        mask_prob, centreness_prob = _sliding_probabilities(session, image, tta=False)
+        pred = _decode(
+            mask_prob, centreness_prob, DEFAULT_CONFIDENCE_THRESHOLD, DEFAULT_SEED_H, DEFAULT_MIN_INSTANCE_PX
+        )
+        chips.append((pred, _true_instances(tree, polygons, transform, crs, pred.shape)))
+    return _instance_scores(chips)
 
 
 # ---------------------------------------------------------------------------
@@ -592,19 +459,7 @@ def train_model(
         device = _get_device()
         # num_classes counts the semantic classes (background, building); the head always
         # has NUM_OUTPUT_CHANNELS channels (mask, distance, boundary, centreness).
-        model = _build_model()
-
-        # Load pretrained weights from HF or a supplied URL
-        if base_model_weights and base_model_weights.startswith("hf://"):
-            state_dict, _ = _load_hf_weights(device)
-            model.load_state_dict(state_dict, strict=False)
-        elif base_model_weights:
-            local_path = _download_checkpoint(base_model_weights)
-            state = torch.load(local_path, map_location=device, weights_only=True)
-            state_dict = state.get("model", state)
-            model.load_state_dict(state_dict, strict=False)
-
-        model.to(device)
+        model = _load_base_model(base_model_weights, device)
 
         if freeze_encoder:
             for param in model.encoder.parameters():
@@ -688,55 +543,24 @@ def evaluate_model(
     dataset_labels: str,
     hyperparameters: dict[str, Any],
     split_info: dict[str, Any],
+    base_model_weights: str,
     num_classes: int = 2,
     class_names: list[str] | None = None,
 ) -> Annotated[dict[str, Any], "metrics"]:
-    """Evaluate on the val split using pixel accuracy and mean IoU on the binary mask."""
-    import torch
-
-    chip_size = hyperparameters.get("chip_size", MODEL_INPUT_SIZE)
+    """Pixel IoU and instance precision / recall / F1 / panoptic quality on the val chips, decoded as `predict`
+    decodes them with the default inference parameters, for the fine-tuned model and, as its baseline, the base
+    model."""
+    from fair.utils.data import resolve_directory
 
     device = _get_device()
-    model = trained_model.to(device)
-    model.eval()
+    by_name = {p.name: p for p in resolve_directory(dataset_chips[IMAGE_INPUT], "OAM-*").rglob("OAM-*.tif")}
+    val_chips = [by_name[name] for name in split_info["val_chip_names"]]
+    polygons = _label_polygons(dataset_labels)
 
-    loader = _build_dataset(
-        dataset_chips[IMAGE_INPUT],
-        split_info["val_chip_names"],
-        dataset_labels,
-        chip_size,
-        length=0,
-        split="val",
-        seed=split_info["seed"],
-    )
-
-    # Evaluate the binary mask channel (background vs building)
-    n_classes = 2
-    total_correct = total_pixels = 0
-    intersection = [0] * n_classes
-    union = [0] * n_classes
-
-    with torch.no_grad():
-        for batch in loader:
-            images, masks = preprocess(batch)
-            images, masks = images.to(device), masks.to(device)
-            output = model(images)
-            import torch as _torch
-
-            preds = (_torch.sigmoid(output[:, 0, :, :]) > 0.5).long()
-            total_correct += (preds == masks).sum().item()
-            total_pixels += masks.numel()
-            for c in range(n_classes):
-                intersection[c] += ((preds == c) & (masks == c)).sum().item()
-                union[c] += ((preds == c) | (masks == c)).sum().item()
-
-    resolved_names = class_names if class_names and len(class_names) == n_classes else ["background", "building"]
-    per_class_iou = {resolved_names[c]: intersection[c] / max(union[c], 1) for c in range(n_classes)}
-
-    accuracy = total_correct / max(total_pixels, 1)
-    mean_iou = sum(per_class_iou.values()) / n_classes
-    metrics = {"accuracy": accuracy, "mean_iou": mean_iou, "per_class_iou": per_class_iou}
+    metrics = _evaluate(_TorchSession(trained_model, device), val_chips, polygons)
     log_evaluation_results(metrics)
+    base = _load_base_model(base_model_weights, device)
+    log_baseline_metrics(_evaluate(_TorchSession(base, device), val_chips, polygons))
     return metrics
 
 
@@ -828,6 +652,7 @@ def training_pipeline(
         dataset_labels=dataset_labels,
         hyperparameters=hyperparameters,
         split_info=split_info,
+        base_model_weights=base_model_weights,
         num_classes=num_classes,
     )
     export_onnx(

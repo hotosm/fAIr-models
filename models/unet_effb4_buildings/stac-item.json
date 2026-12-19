@@ -27,7 +27,7 @@
   "properties": {
     "datetime": "2026-09-30T00:00:00Z",
     "created": "2026-09-30T00:00:00Z",
-    "updated": "2026-10-28T00:00:00Z",
+    "updated": "2026-12-18T00:00:00Z",
     "title": "UNet EfficientNet-B4 Building Instance Segmentation",
     "description": "UNet with EfficientNet-B4 encoder for building instance segmentation from very high resolution RGB aerial imagery. Trained on 19 199 chips from hotosm/vhr-building-segmentation plus the Open Cities AI Challenge (tier 1). Outputs four channels: binary mask logit, normalised Euclidean distance transform (EDT), boundary logit, and centreness logit. Instance segmentation is performed via marker-controlled watershed seeded by h-maxima of the centreness channel at inference.",
     "mlm:name": "unet-effb4-buildings",
@@ -65,19 +65,29 @@
     ],
     "fair:metrics_spec": [
       {
-        "key": "accuracy",
-        "name": "Pixel Accuracy",
-        "description": "Fraction of correctly classified pixels (building vs background) on the binary mask channel"
+        "key": "pixel_iou",
+        "name": "Pixel IoU",
+        "description": "Building pixel IoU over the held-out chips: pixels inside predicted buildings against pixels inside labelled ones."
       },
       {
-        "key": "mean_iou",
-        "name": "Mean Intersection over Union (macro)",
-        "description": "Macro-averaged IoU across background and building classes on the binary mask channel"
+        "key": "instance_precision",
+        "name": "Instance Precision @ IoU>0.5",
+        "description": "Share of predicted buildings that match a labelled building at IoU > 0.5, over the held-out chips."
       },
       {
-        "key": "per_class_iou",
-        "name": "Per-class Intersection over Union",
-        "description": "IoU for background and building classes, keyed by class name"
+        "key": "instance_recall",
+        "name": "Instance Recall @ IoU>0.5",
+        "description": "Share of labelled buildings matched by a predicted building at IoU > 0.5, over the held-out chips."
+      },
+      {
+        "key": "instance_f1",
+        "name": "Instance F1 @ IoU>0.5",
+        "description": "Harmonic mean of instance precision and recall."
+      },
+      {
+        "key": "panoptic_quality",
+        "name": "Panoptic Quality",
+        "description": "Sum of matched IoUs divided by TP + FP/2 + FN/2, with matches at IoU > 0.5, over the held-out chips."
       }
     ],
     "mlm:input": [
@@ -194,20 +204,25 @@
       "training.epochs": 15,
       "training.batch_size": 8,
       "training.learning_rate": 0.00005,
-      "training.weight_decay": 0.0001,
       "training.samples_per_epoch": 500,
-      "training.optimizer": "AdamW",
-      "training.loss": "bce_dice",
       "training.val_ratio": 0.2,
-      "training.split_seed": 42,
-      "training.block_size": 4,
-      "training.scheduler": "cosine",
-      "training.max_grad_norm": 1.0,
       "training.freeze_encoder": true,
       "inference.confidence_threshold": 0.5,
       "inference.seed_h": 0.4,
       "inference.min_instance_px": 30,
       "inference.tta": false
+    },
+    "fair:metrics": {
+      "pixel_iou": 0.7441,
+      "instance_precision": 0.7244,
+      "instance_recall": 0.6164,
+      "instance_f1": 0.666,
+      "panoptic_quality": 0.5108
+    },
+    "fair:split": {
+      "train_count": 19199,
+      "val_count": 2651,
+      "test_count": 400
     },
     "fair:split_spec": {
       "strategy": "spatial_block",
@@ -242,14 +257,6 @@
         "description": "Optimizer learning rate (decoder only; encoder frozen)"
       },
       {
-        "key": "weight_decay",
-        "type": "float",
-        "default": 0.0001,
-        "min": 0.0,
-        "max": 1.0,
-        "description": "L2 regularization weight decay"
-      },
-      {
         "key": "samples_per_epoch",
         "type": "int",
         "default": 500,
@@ -258,57 +265,12 @@
         "description": "Number of random samples drawn per epoch from the dataset"
       },
       {
-        "key": "loss",
-        "type": "str",
-        "default": "bce_dice",
-        "values": ["bce_dice", "bce"],
-        "description": "Segmentation loss on the mask channel"
-      },
-      {
-        "key": "optimizer",
-        "type": "str",
-        "default": "AdamW",
-        "values": ["AdamW", "Adam", "SGD"],
-        "description": "Optimizer algorithm"
-      },
-      {
         "key": "val_ratio",
         "type": "float",
         "default": 0.2,
         "min": 0.05,
         "max": 0.5,
         "description": "Fraction of data held out for validation"
-      },
-      {
-        "key": "split_seed",
-        "type": "int",
-        "default": 42,
-        "min": 0,
-        "max": 2147483647,
-        "description": "Random seed for reproducible train/val split"
-      },
-      {
-        "key": "block_size",
-        "type": "int",
-        "default": 4,
-        "min": 1,
-        "max": 64,
-        "description": "Block size (in OAM tile coordinates) for spatial block split"
-      },
-      {
-        "key": "scheduler",
-        "type": "str",
-        "default": "cosine",
-        "values": ["cosine", "none"],
-        "description": "Learning rate scheduler applied per epoch"
-      },
-      {
-        "key": "max_grad_norm",
-        "type": "float",
-        "default": 1.0,
-        "min": 0.1,
-        "max": 100.0,
-        "description": "Maximum gradient norm for clipping"
       },
       {
         "key": "freeze_encoder",
@@ -345,14 +307,6 @@
         "type": "bool",
         "default": false,
         "description": "Average predictions over the 8 flips/transposes of each chip (about +1 PQ, 8x slower inference)"
-      },
-      {
-        "key": "sample_fraction",
-        "type": "float",
-        "default": 1.0,
-        "min": 0.001,
-        "max": 1.0,
-        "description": "Fraction of chip files used during training (stride-sampled; <1.0 enables fast smoke / CI runs)"
       }
     ]
   },

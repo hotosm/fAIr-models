@@ -58,7 +58,7 @@ def instance_count(labels: np.ndarray) -> int:
 
 
 def test_watershed_separates_what_the_mask_merges() -> None:
-    from models.unet_effb4_buildings.pipeline import postprocess
+    from models.unet_effb4_buildings.predict import postprocess
 
     chip = Chip().terrace()
     assert chip.mask_components() == 1, "fixture must present a single blob"
@@ -66,19 +66,19 @@ def test_watershed_separates_what_the_mask_merges() -> None:
 
 
 def test_single_building_stays_one_instance() -> None:
-    from models.unet_effb4_buildings.pipeline import postprocess
+    from models.unet_effb4_buildings.predict import postprocess
 
     assert instance_count(postprocess(Chip().single().logits)) == 1
 
 
 def test_empty_prediction_yields_no_instances() -> None:
-    from models.unet_effb4_buildings.pipeline import postprocess
+    from models.unet_effb4_buildings.predict import postprocess
 
     assert instance_count(postprocess(Chip().logits)) == 0
 
 
 def test_labels_are_integers_with_zero_background() -> None:
-    from models.unet_effb4_buildings.pipeline import postprocess
+    from models.unet_effb4_buildings.predict import postprocess
 
     labels = postprocess(Chip().terrace().logits)
     assert np.issubdtype(labels.dtype, np.integer)
@@ -87,7 +87,7 @@ def test_labels_are_integers_with_zero_background() -> None:
 
 
 def test_threshold_cannot_grow_the_footprint() -> None:
-    from models.unet_effb4_buildings.pipeline import postprocess
+    from models.unet_effb4_buildings.predict import postprocess
 
     chip = Chip().terrace()
     loose = (postprocess(chip.logits, threshold=0.1) > 0).sum()
@@ -96,7 +96,7 @@ def test_threshold_cannot_grow_the_footprint() -> None:
 
 
 def test_small_instances_are_dropped() -> None:
-    from models.unet_effb4_buildings.pipeline import postprocess
+    from models.unet_effb4_buildings.predict import postprocess
 
     chip = Chip().single().speck()
     assert instance_count(postprocess(chip.logits)) == 1
@@ -149,7 +149,7 @@ def _building(rgb: np.ndarray, rows: slice, cols: slice, centre: tuple[slice, sl
 def test_predict_keeps_a_building_whole_across_chip_borders(tmp_path: Path) -> None:
     from shapely.geometry import shape
 
-    from models.unet_effb4_buildings.pipeline import predict
+    from models.unet_effb4_buildings.predict import predict
 
     left, right = np.zeros((3, 256, 256), np.uint8), np.zeros((3, 256, 256), np.uint8)
     _building(left, slice(100, 156), slice(200, 256), (slice(126, 130), slice(226, 230)))
@@ -167,7 +167,7 @@ def test_predict_keeps_a_building_whole_across_chip_borders(tmp_path: Path) -> N
 def test_predict_georeferences_chips_of_any_size(tmp_path: Path, size: int) -> None:
     from shapely.geometry import shape
 
-    from models.unet_effb4_buildings.pipeline import predict
+    from models.unet_effb4_buildings.predict import predict
 
     rgb = np.zeros((3, size, size), np.uint8)
     top, left = size - 70, size - 60
@@ -184,7 +184,7 @@ def test_predict_georeferences_chips_of_any_size(tmp_path: Path, size: int) -> N
 
 def test_d4_views_round_trip() -> None:
     """Every TTA view must be mapped back onto the original pixel grid."""
-    from models.unet_effb4_buildings.pipeline import _d4_mean, _d4_views
+    from models.unet_effb4_buildings.predict import _d4_mean, _d4_views
 
     batch = np.random.rand(1, 4, 16, 16).astype(np.float32)
     views = _d4_views(batch)
@@ -195,7 +195,7 @@ def test_d4_views_round_trip() -> None:
 
 def test_preprocess_normalises_and_binarises() -> None:
     torch = pytest.importorskip("torch")
-    from models.unet_effb4_buildings.pipeline import preprocess
+    from models.unet_effb4_buildings.predict import preprocess
 
     batch = {
         "image": torch.full((2, 3, 64, 64), 255, dtype=torch.uint8),
@@ -301,23 +301,48 @@ def test_train_model(generate_toy_dataset: dict[str, Path]) -> None:
     assert next(model.parameters()).device.type == "cpu"
 
 
-def test_evaluate_model(generate_toy_dataset: dict[str, Path]) -> None:
-    pytest.importorskip("torch")
-    from models.unet_effb4_buildings.pipeline import evaluate_model
+def test_evaluate_model(generate_toy_dataset: dict[str, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    torch = pytest.importorskip("torch")
+    from models.unet_effb4_buildings import pipeline
 
     model, info = _train_one_epoch(generate_toy_dataset)
-    metrics = evaluate_model.entrypoint(
+    base_weights = tmp_path / "base.pth"
+    torch.save(model.state_dict(), base_weights)
+    baselines: list[dict] = []
+    monkeypatch.setattr(pipeline, "log_baseline_metrics", baselines.append)
+
+    metrics = pipeline.evaluate_model.entrypoint(
         trained_model=model,
         dataset_chips={"image": str(generate_toy_dataset["chips"])},
         dataset_labels=str(generate_toy_dataset["labels"]),
         hyperparameters=TOY_HYPERPARAMETERS,
         split_info=info,
+        base_model_weights=str(base_weights),
         num_classes=4,
     )
-    assert isinstance(metrics, dict) and metrics
-    for name, value in metrics.items():
-        if isinstance(value, float) and ("iou" in name or "accuracy" in name or "f1" in name):
-            assert 0.0 <= value <= 1.0, f"{name} out of range: {value}"
+    declared = {
+        m["key"] for m in json.loads((MODEL_DIR / "stac-item.json").read_text())["properties"]["fair:metrics_spec"]
+    }
+    assert set(metrics) == declared, "promotion fails when a declared metric is missing"
+    assert all(0.0 <= value <= 1.0 for value in metrics.values()), metrics
+    # the base weights are the trained ones here, so the baseline must score the same
+    assert baselines == [metrics]
+
+
+def test_instance_scores_match_at_iou_above_half() -> None:
+    from models.unet_effb4_buildings.pipeline import _instance_scores
+
+    truth = np.zeros((40, 40), np.int32)
+    truth[0:10, 0:10] = 1
+    truth[20:30, 20:30] = 2
+    pred = np.zeros((40, 40), np.int32)
+    pred[0:10, 0:10] = 5  # the first building exactly; ids need not be consecutive
+    pred[20:30, 20:24] = 7  # 40 of the second building's 100 px: IoU 0.4, no match
+
+    scores = _instance_scores([(pred, truth)])
+    assert scores["pixel_iou"] == pytest.approx(140 / 200)
+    assert scores["instance_precision"] == scores["instance_recall"] == scores["instance_f1"] == 0.5
+    assert scores["panoptic_quality"] == pytest.approx(1.0 / (1 + 0.5 + 0.5))
 
 
 def test_export_onnx(generate_toy_dataset: dict[str, Path]) -> None:

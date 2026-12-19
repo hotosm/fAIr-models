@@ -27,7 +27,7 @@ repos:
         name: oxfmt
         files: ^
         exclude: ^(?:CHANGELOG\.md|uv\.lock|(?:models|archive)/[^/]+/sample/)
-        entry: oxfmt --no-error-on-unmatched-pattern --write
+        entry: oxfmt --no-error-on-unmatched-pattern --threads=1 --write
         language: node
         types: [text]
         additional_dependencies: ["oxfmt@0.35.0"]

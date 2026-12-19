@@ -394,6 +394,25 @@ class TestBuildLocalModelItem:
         )
         assert local.assets["readme"].href == "https://example.com/README.md"
 
+    def test_names_the_base_model_as_its_pretraining_source(self):
+        base = _base_model()
+        local = build_local_model_item(
+            base_model_item=base,
+            item_id="local-v1",
+            checkpoint_href="https://example.com/finetuned.pt",
+            onnx_href="https://example.com/finetuned.onnx",
+            mlm_hyperparameters={"epochs": 1},
+            keywords=["building"],
+            base_model_href="../base-models/example-unet/example-unet.json",
+            dataset_href="../datasets/ds-1/ds-1.json",
+            version="1",
+            title="Local UNet v1",
+            description="Finetuned model.",
+            user_id="osm-42",
+            providers=_PROVIDERS,
+        )
+        assert local.properties["mlm:pretrained_source"] == "Example UNet"
+
     def test_inherits_base_and_overrides(self):
         base = _base_model()
         local = build_local_model_item(
@@ -513,27 +532,6 @@ class TestBuildLocalModelItem:
                 jsonschema.validate(local.to_dict(), schema)
         else:
             jsonschema.validate(local.to_dict(), schema)
-
-    def test_recommended_zoom_not_copied_to_local_top_level(self):
-        base = _base_model()
-        base.properties["fair:recommended_zoom"] = 19
-        local = build_local_model_item(
-            base_model_item=base,
-            item_id="local-v1",
-            checkpoint_href="https://example.com/finetuned.pt",
-            onnx_href="https://example.com/finetuned.onnx",
-            mlm_hyperparameters={"epochs": 1},
-            keywords=["building"],
-            base_model_href="../base-models/example-unet/example-unet.json",
-            dataset_href="../datasets/ds-1/ds-1.json",
-            version="2",
-            title="Local UNet v2",
-            description="Finetuned model.",
-            user_id="osm-42",
-            providers=_PROVIDERS,
-        )
-        # Zoom is carried inside fair:preview, not as a top-level field.
-        assert "fair:recommended_zoom" not in local.properties
 
     def test_prediction_variables_inherited_with_local_extent(self):
         base = _base_model()
@@ -862,6 +860,13 @@ class TestDeriveLocationProps:
         assert modern["fair:preview_country"] == legacy["fair:preview_country"]
         assert modern["fair:preview_country"]
 
+    def test_a_bbox_spanning_several_regions_is_global(self) -> None:
+        from fair.stac.location import coverage_from_bbox
+
+        assert coverage_from_bbox([-154.9327, -34.5324, 138.9175, 40.0249]) == "global"
+        assert coverage_from_bbox([-20.0, -35.0, 50.0, 70.0]) == "global"
+        assert coverage_from_bbox([80.0, 26.3, 88.2, 30.5]) == "Nepal"
+
     def test_no_preview_yields_only_coverage(self) -> None:
         from fair.stac.location import derive_location_props
 
@@ -869,9 +874,34 @@ class TestDeriveLocationProps:
         assert "fair:preview_place" not in props
         assert "fair:coverage" in props
 
+    def test_far_point_yields_country_without_a_place(self) -> None:
+        from fair.stac.location import derive_location_props
+
+        props = derive_location_props({"fair:preview": {"center": [85.135, 27.89]}}, [85.13, 27.88, 85.14, 27.90])
+        assert "fair:preview_place" not in props
+        assert props["fair:preview_country"] == "Nepal"
+
+
+class TestPlaceFromCenter:
+    def test_names_no_city_far_from_the_point(self) -> None:
+        from fair.stac.location import place_from_center
+
+        # Trishuli valley; the nearest listed city, Kirtipur, is 27 km away.
+        assert place_from_center(85.135, 27.89) == {"country": "Nepal", "country_code": "NP"}
+
+    def test_drops_stray_combining_marks(self) -> None:
+        from fair.stac.location import place_from_center
+
+        assert place_from_center(85.276, 27.679)["name"] == "Kirtipur"
+
+    def test_keeps_letters_with_accents(self) -> None:
+        from fair.stac.location import place_from_center
+
+        assert place_from_center(85.314, 27.677)["name"] == "Pātan"
+
 
 def test_base_model_without_training_runtime_is_valid() -> None:
-    item = json.loads((Path(__file__).parents[1] / "models/lundai_convnext_buildings/stac-item.json").read_text())
+    item = json.loads((Path(__file__).parents[1] / "models/dinov3_convnext_buildings/stac-item.json").read_text())
     del item["assets"]["mlm:training"]
     schema = json.loads(files("fair.schemas").joinpath("v1.0.0/base-model/schema.json").read_text())
 
@@ -907,3 +937,16 @@ def test_local_preview_takes_pre_imagery_from_the_training_dataset() -> None:
     preview = local.properties["fair:preview"]
     assert preview["imagery"]["url"] == "https://area-post/{z}/{x}/{y}"
     assert preview["pre_imagery"]["url"] == "https://area-pre/{z}/{x}/{y}"
+
+
+@pytest.mark.parametrize(("splits_type", "valid"), [("application/geo+json", True), ("application/json", False)])
+def test_base_model_splits_asset_must_be_geojson(splits_type: str, valid: bool) -> None:
+    item = json.loads((Path(__file__).parents[1] / "models/dinov3_convnext_buildings/stac-item.json").read_text())
+    item["assets"]["splits"] = {"href": "https://example.com/splits.geojson", "type": splits_type}
+    schema = json.loads(files("fair.schemas").joinpath("v1.0.0/base-model/schema.json").read_text())
+
+    if valid:
+        jsonschema.validate(item, schema)
+    else:
+        with pytest.raises(jsonschema.ValidationError):
+            jsonschema.validate(item, schema)

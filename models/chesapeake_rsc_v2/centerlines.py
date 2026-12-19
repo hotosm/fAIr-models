@@ -14,9 +14,10 @@ from skimage.morphology import skeletonize
 Pixel = tuple[int, int]
 
 
-def probability_ridges(probability: np.ndarray, valid: np.ndarray, minimum: float) -> np.ndarray:
-    """Find cross-road probability peaks with bounded scratch space."""
+def probability_ridges(probability: np.ndarray, valid: np.ndarray, minimum: float) -> tuple[np.ndarray, np.ndarray]:
+    """Find cross-road probability peaks with bounded scratch space; also return the smoothed probabilities."""
     ridges = np.empty(valid.shape, dtype=bool)
+    smoothed_map = np.empty(valid.shape, dtype=np.float32)
     height, width = valid.shape
     radius = 6
     # Gaussian support, one interpolation pixel, and two pixels for closing.
@@ -53,7 +54,8 @@ def probability_ridges(probability: np.ndarray, valid: np.ndarray, minimum: floa
         peaks &= valid[first:last]
         closed = ndi.binary_closing(peaks, structure=structure)
         np.logical_and(closed[start - first : stop - first], valid[start:stop], out=ridges[start:stop])
-    return ridges
+        smoothed_map[start:stop] = smoothed[start - first : stop - first]
+    return ridges, smoothed_map
 
 
 def _edges(skeleton: np.ndarray) -> Iterator[tuple[Pixel, Pixel]]:
@@ -70,16 +72,24 @@ def _edges(skeleton: np.ndarray) -> Iterator[tuple[Pixel, Pixel]]:
             yield (col, row), (c, r)
 
 
-def trace(mask: np.ndarray, grid: Affine, crs: CRS, probability: np.ndarray) -> list[dict]:
-    """Return WGS84 road features, pruning short terminal spurs at junctions."""
-    edges = list(_edges(skeletonize(mask)))
+def trace(mask: np.ndarray, grid: Affine, crs: CRS, probability: np.ndarray, min_length: float = 0) -> list[dict]:
+    """Return WGS84 road features, dropping networks shorter than `min_length` pixels and short spurs."""
+    skeleton = skeletonize(mask)
+    edges = list(_edges(skeleton))
     if not edges:
         return []
     merged = line_merge(MultiLineString(edges))
     lines = [merged] if isinstance(merged, LineString) else list(merged.geoms)
+    networks, _ = ndi.label(skeleton, structure=np.ones((3, 3), dtype=bool))
+    network = [networks[int(line.coords[0][1]), int(line.coords[0][0])] for line in lines]
+    network_length = Counter()
+    for label, line in zip(network, lines, strict=True):
+        network_length[label] += line.length
     degree = Counter(point for line in lines for point in (line.coords[0], line.coords[-1]))
     features = []
-    for line in lines:
+    for label, line in zip(network, lines, strict=True):
+        if network_length[label] < min_length:
+            continue
         start, end = line.coords[0], line.coords[-1]
         degrees = sorted((degree[start], degree[end]))
         if line.length < 4 and degrees[0] == 1 and degrees[1] >= 3:

@@ -18,14 +18,25 @@ def input_names(model_item: pystac.Item) -> list[str]:
     return [entry["name"] for entry in model_item.properties.get("mlm:input", [])]
 
 
+def optional_input_names(model_item: pystac.Item) -> list[str]:
+    """Inputs marked `fair:optional`, which a prediction may leave out."""
+    return [entry["name"] for entry in model_item.properties.get("mlm:input", []) if entry.get("fair:optional")]
+
+
 def require_imagery_for_inputs(model_item: pystac.Item, imagery_names: Iterable[str]) -> list[str]:
-    """The model's input names; raises ValueError unless they are slugs and the imagery names are exactly those."""
+    """The model's input names that have imagery, in item order; raises ValueError unless the names are slugs,
+    every required input has imagery and every imagery name is an input."""
     names = input_names(model_item)
     if invalid := [name for name in names if not INPUT_NAME_PATTERN.fullmatch(name)]:
         raise ValueError(f"Model '{model_item.id}' has input names that are not slugs: {invalid}")
-    if sorted(imagery_names) != sorted(names):
-        raise ValueError(f"Model '{model_item.id}' reads imagery for inputs {names}, got {sorted(imagery_names)}")
-    return names
+    given = set(imagery_names)
+    optional = optional_input_names(model_item)
+    required = [name for name in names if name not in optional]
+    if not set(required) <= given <= set(names):
+        raise ValueError(
+            f"Model '{model_item.id}' reads imagery for inputs {names}, got {sorted(given)}; optional: {optional}"
+        )
+    return [name for name in names if name in given]
 
 
 def input_chips_asset(input_name: str) -> str:

@@ -2,7 +2,7 @@
 ONNX from PgStac, POST /predict against OAM TMS over the benchmark test AOI,
 print response.
 
-Usage: test_serve.py <model-dir-name>   (e.g. test_serve.py lundai_convnext_buildings)
+Usage: test_serve.py <model-dir-name>   (e.g. test_serve.py dinov3_convnext_buildings)
 """
 
 import json
@@ -91,7 +91,7 @@ def main() -> int:
             "--network",
             "host",
             "-e",
-            f"MODEL_MODULE=models.{model}.pipeline",
+            f"MODEL_MODULE=models.{model}.predict",
             image,
             "fair.serve.base:create_app",
             "--factory",

@@ -12,9 +12,11 @@ from fair.zenml.instrumentation import log_evaluation_results, mlflow_training_c
 from fair.zenml.materializers import CheckpointBytesMaterializer, ONNXMaterializer
 from fair.zenml.metrics import log_baseline_metrics
 
-MODEL_INPUT_SIZE = 128
-CELL_SIZE_M = 5.0
-CLASS_NAMES = ("background", "waste")
+from .grid import build_grid_gdf, build_mosaic, pick_utm_crs, read_cell_array_from_mosaic
+from .predict import CELL_SIZE_M, CLASS_NAMES, MODEL_INPUT_SIZE
+from .predict import postprocess as postprocess
+from .predict import predict as predict
+from .predict import preprocess as preprocess
 
 
 def _get_device() -> str:
@@ -40,12 +42,10 @@ def _log_yolo_loss_history(model: Any) -> None:
 
     from fair.zenml.metrics import log_loss_history
 
-    save_dir = getattr(model.trainer, "save_dir", None) if hasattr(model, "trainer") else None
-    if save_dir is None:
-        return
-    results_csv = Path(save_dir) / "results.csv"
+    results_csv = Path(model.trainer.save_dir) / "results.csv"
     if not results_csv.exists():
-        return
+        msg = f"YOLO training wrote no loss history at {results_csv}"
+        raise FileNotFoundError(msg)
 
     train_losses: list[float] = []
     val_losses: list[float] = []
@@ -53,19 +53,22 @@ def _log_yolo_loss_history(model: Any) -> None:
         reader = csv.DictReader(f)
         for row in reader:
             stripped = {k.strip(): v.strip() for k, v in row.items()}
-            train_loss = stripped.get("train/loss")
-            val_loss = stripped.get("val/loss")
-            if train_loss is not None and val_loss is not None:
-                train_losses.append(float(train_loss))
-                val_losses.append(float(val_loss))
+            if "train/loss" not in stripped or "val/loss" not in stripped:
+                msg = f"{results_csv} has no train/loss and val/loss columns"
+                raise ValueError(msg)
+            train_losses.append(float(stripped["train/loss"]))
+            val_losses.append(float(stripped["val/loss"]))
 
-    if train_losses:
-        import mlflow
+    if not train_losses:
+        msg = f"{results_csv} has no epochs"
+        raise ValueError(msg)
 
-        for epoch, (tl, vl) in enumerate(zip(train_losses, val_losses, strict=True)):
-            mlflow.log_metric("train_loss", tl, step=epoch)  # ty: ignore[possibly-missing-attribute]
-            mlflow.log_metric("val_loss", vl, step=epoch)  # ty: ignore[possibly-missing-attribute]
-        log_loss_history(train_losses, val_losses)
+    import mlflow
+
+    for epoch, (tl, vl) in enumerate(zip(train_losses, val_losses, strict=True)):
+        mlflow.log_metric("train_loss", tl, step=epoch)  # ty: ignore[possibly-missing-attribute]
+        mlflow.log_metric("val_loss", vl, step=epoch)  # ty: ignore[possibly-missing-attribute]
+    log_loss_history(train_losses, val_losses)
 
 
 def _restore_checkpoint(trained_model: Any) -> Any:
@@ -78,118 +81,6 @@ def _restore_checkpoint(trained_model: Any) -> Any:
         checkpoint.write_bytes(trained_model)
         return YOLO(str(checkpoint))
     return YOLO(trained_model)
-
-
-def preprocess(image_path: Any, chip_size: int = MODEL_INPUT_SIZE) -> Any:
-    import numpy as np
-    import rasterio
-    import torch
-    import torch.nn.functional as F
-
-    with rasterio.open(image_path) as src:
-        arr = src.read([1, 2, 3]).astype(np.float32) / 255.0
-    tensor = torch.from_numpy(arr).unsqueeze(0)
-    if tensor.shape[-2:] != (chip_size, chip_size):
-        tensor = F.interpolate(tensor, size=(chip_size, chip_size), mode="bilinear", align_corners=False)
-    return tensor
-
-
-def postprocess(output: Any) -> list[dict[str, Any]]:
-    import numpy as np
-
-    probs = np.atleast_2d(np.asarray(output))
-    class_ids = probs.argmax(axis=1)
-    return [{"class": int(cls), "confidence": round(float(probs[i, int(cls)]), 4)} for i, cls in enumerate(class_ids)]
-
-
-def predict(
-    session: Any, input_images: dict[str, str], params: dict[str, Any], bbox: list[float] | None = None
-) -> dict[str, Any]:
-    import numpy as np
-    import rasterio
-    from PIL import Image
-    from pyproj import Transformer
-    from shapely.geometry import box, mapping
-    from shapely.ops import transform as shapely_transform
-
-    from fair.utils.data import resolve_directory
-
-    if "confidence_threshold" not in params:
-        raise ValueError("predict requires a 'confidence_threshold' parameter")
-    confidence_threshold = float(params["confidence_threshold"])
-    cell_size_m = float(params.get("cell_size_m", CELL_SIZE_M))
-    input_name = session.get_inputs()[0].name
-    waste_idx = CLASS_NAMES.index("waste")
-
-    input_path = resolve_directory(input_images[IMAGE_INPUT])
-    chip_paths = (
-        [input_path]
-        if input_path.is_file()
-        else sorted(p for pat in ("*.tif", "*.tiff") for p in input_path.rglob(pat))
-    )
-    if not chip_paths:
-        msg = f"No georeferenced (.tif/.tiff) chips found in {input_path}"
-        raise FileNotFoundError(msg)
-
-    mosaic_path = build_mosaic(chip_paths)
-    features: list[dict[str, Any]] = []
-    with rasterio.open(mosaic_path) as mosaic:
-        mosaic_crs = mosaic.crs
-        bounds = mosaic.bounds
-        nodata = mosaic.nodata
-
-        centroid_lon = (bounds.left + bounds.right) / 2
-        centroid_lat = (bounds.bottom + bounds.top) / 2
-        target_crs = pick_utm_crs(centroid_lon, centroid_lat) if mosaic_crs.is_geographic else mosaic_crs
-
-        to_proj = Transformer.from_crs(mosaic_crs, target_crs, always_xy=True)
-        xs = [bounds.left, bounds.left, bounds.right, bounds.right]
-        ys = [bounds.bottom, bounds.top, bounds.bottom, bounds.top]
-        px, py = to_proj.transform(xs, ys)
-        bounds_proj = (min(px), min(py), max(px), max(py))
-
-        grid = build_grid_gdf(bounds_proj, cell_size_m, target_crs)
-        if bbox is not None:
-            to_target = Transformer.from_crs("EPSG:4326", target_crs, always_xy=True)
-            west, south, east, north = (float(v) for v in bbox)
-            x0, y0 = to_target.transform(west, south)
-            x1, y1 = to_target.transform(east, north)
-            aoi = box(min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1))
-            grid = grid[grid.intersects(aoi)]
-        utm_to_mosaic = Transformer.from_crs(target_crs, mosaic_crs, always_xy=True)
-        to_wgs84 = Transformer.from_crs(target_crs, "EPSG:4326", always_xy=True)
-
-        cell_ids = grid.index
-        if params.get("show_progress"):
-            from tqdm.auto import tqdm
-
-            cell_ids = tqdm(cell_ids, desc="Predicting cells", unit="cell")
-        for idx in cell_ids:
-            cell_geom = grid.loc[idx, "geometry"]
-            arr = read_cell_array_from_mosaic(mosaic, cell_geom, utm_to_mosaic, nodata)
-            if arr is None or arr.size == 0:
-                continue
-
-            rgb = np.ascontiguousarray(np.transpose(arr, (1, 2, 0)))
-            resized = Image.fromarray(rgb, mode="RGB").resize(
-                (MODEL_INPUT_SIZE, MODEL_INPUT_SIZE), Image.Resampling.BILINEAR
-            )
-            batch = np.asarray(resized).transpose(2, 0, 1)[np.newaxis, ...].astype(np.float32) / 255.0
-
-            probs = np.asarray(session.run(None, {input_name: batch})[0]).reshape(-1)
-            waste_confidence = float(probs[waste_idx])
-            if waste_confidence < confidence_threshold:
-                continue
-
-            geom_wgs84 = shapely_transform(lambda x, y, _z=None: to_wgs84.transform(x, y), cell_geom)
-            features.append(
-                {
-                    "type": "Feature",
-                    "properties": {"class": 1, "confidence": round(waste_confidence, 4)},
-                    "geometry": mapping(geom_wgs84),
-                }
-            )
-    return {"type": "FeatureCollection", "features": features}
 
 
 def dataset_cache_dir(chips_path: str, labels_path: str, threshold: float, cell_size_m: float) -> Path:
@@ -224,41 +115,6 @@ def _subset_chips_dir(chips_path: str, fraction: float) -> str:
     return str(subset)
 
 
-def pick_utm_crs(lon: float, lat: float) -> Any:
-    import geopandas as gpd
-
-    gdf = gpd.GeoSeries(gpd.points_from_xy([lon], [lat]), crs="EPSG:4326")
-    return gdf.estimate_utm_crs()
-
-
-def build_mosaic(chip_paths: list[Path]) -> Path:
-    import rasterio
-    from rasterio.merge import merge
-
-    out_dir = Path(tempfile.mkdtemp(prefix="yolo_cls_mosaic_"))
-    out_path = out_dir / "mosaic.tif"
-
-    with rasterio.open(chip_paths[0]) as ref:
-        profile = ref.profile
-
-    merge(
-        [str(p) for p in chip_paths],
-        indexes=[1, 2, 3],
-        dst_path=str(out_path),
-        dst_kwds={
-            **profile,
-            "driver": "GTiff",
-            "tiled": True,
-            "blockxsize": 512,
-            "blockysize": 512,
-            "compress": "deflate",
-            "photometric": "rgb",
-        },
-        mem_limit=512,
-    )
-    return out_path
-
-
 def load_labels(labels_path: Path, target_crs) -> Any:
     import geopandas as gpd
 
@@ -273,19 +129,20 @@ def load_labels(labels_path: Path, target_crs) -> Any:
 
 
 def split_cells(cells, source_polygons, val_ratio: float, test_ratio: float, seed: int) -> dict[int, str]:
-    """Split complete source label-polygon groups; splits per-cell if there are no source polygons to group by."""
+    """Split complete source label-polygon groups; a cell that overlaps no source polygon is its own group."""
     if source_polygons.empty:
         groups = [[cell_id] for cell_id in cells.index]
     else:
         groups_by_polygon: dict[int, list[int]] = {}
+        sampled_groups: list[list[int]] = []
         for cell_id, cell in cells.iterrows():
             overlap = source_polygons.geometry.intersection(cell.geometry).area
             if overlap.max() <= 0:
-                msg = "Selected cells must overlap a source label polygon"
-                raise ValueError(msg)
+                sampled_groups.append([cell_id])
+                continue
             polygon_id = int(overlap.idxmax())
             groups_by_polygon.setdefault(polygon_id, []).append(cell_id)
-        groups = list(groups_by_polygon.values())
+        groups = [*groups_by_polygon.values(), *sampled_groups]
 
     random.Random(seed).shuffle(groups)
     val_count = round(len(groups) * val_ratio)
@@ -313,27 +170,6 @@ def align_bounds_to_labels(bounds_proj, label_bounds, cell_size: float) -> tuple
     minx = label_minx + math.floor((minx - label_minx) / cell_size) * cell_size
     miny = label_miny + math.floor((miny - label_miny) / cell_size) * cell_size
     return minx, miny, maxx, maxy
-
-
-def build_grid_gdf(bounds_proj, cell_size: float, crs) -> Any:
-    import math
-
-    import geopandas as gpd
-    from shapely.geometry import box
-
-    minx, miny, maxx, maxy = bounds_proj
-    cols = max(1, math.ceil((maxx - minx) / cell_size))
-    rows = max(1, math.ceil((maxy - miny) / cell_size))
-
-    cells = []
-    cell_id = 0
-    for r in range(rows):
-        for c in range(cols):
-            x = minx + c * cell_size
-            y = miny + r * cell_size
-            cells.append({"cell_id": cell_id, "geometry": box(x, y, x + cell_size, y + cell_size)})
-            cell_id += 1
-    return gpd.GeoDataFrame(cells, crs=crs)
 
 
 def classify_cells(
@@ -377,35 +213,6 @@ def cell_nodata_share(mosaic_ds, cell_geom, utm_to_mosaic, nodata) -> float:
     if arr is None or arr.size == 0:
         return 1.0
     return float(((arr == nodata).all(axis=0)).mean())
-
-
-def read_cell_array_from_mosaic(mosaic_ds, cell_geom, utm_to_mosaic, nodata) -> Any:
-    from rasterio.windows import from_bounds
-
-    minx, miny, maxx, maxy = cell_geom.bounds
-    xs = [minx, minx, maxx, maxx]
-    ys = [miny, maxy, miny, maxy]
-    lons, lats = utm_to_mosaic.transform(xs, ys)
-    west, east = min(lons), max(lons)
-    south, north = min(lats), max(lats)
-
-    window = from_bounds(west, south, east, north, transform=mosaic_ds.transform)
-
-    arr = mosaic_ds.read(
-        [1, 2, 3],
-        window=window,
-        boundless=True,
-        fill_value=0,
-        out_dtype="uint8",
-    )
-    if arr.size == 0:
-        return None
-
-    if nodata is not None:
-        mask = (arr == nodata).all(axis=0)
-        if mask.mean() > 0.8:  # drop cells that are more than 80% nodata
-            return None
-    return arr
 
 
 def save_arr_as_png(arr: Any, out_path: Path) -> None:
@@ -473,63 +280,67 @@ def _prepare_yolo_classification_dataset(
     test_counts: dict[str, int] = {cls: 0 for cls in CLASS_NAMES}
     split_geometries: dict[str, list[Any]] = {"train": [], "val": [], "test": []}
 
-    with rasterio.open(build_mosaic(chip_paths)) as mosaic:
-        mosaic_crs = mosaic.crs
-        bounds = mosaic.bounds
-        nodata = mosaic.nodata
+    mosaic_path = build_mosaic(chip_paths)
+    try:
+        with rasterio.open(mosaic_path) as mosaic:
+            mosaic_crs = mosaic.crs
+            bounds = mosaic.bounds
+            nodata = mosaic.nodata
 
-        centroid_lon = (bounds.left + bounds.right) / 2
-        centroid_lat = (bounds.bottom + bounds.top) / 2
-        target_crs = pick_utm_crs(centroid_lon, centroid_lat) if mosaic_crs.is_geographic else mosaic_crs
+            centroid_lon = (bounds.left + bounds.right) / 2
+            centroid_lat = (bounds.bottom + bounds.top) / 2
+            target_crs = pick_utm_crs(centroid_lon, centroid_lat) if mosaic_crs.is_geographic else mosaic_crs
 
-        label_polygons = load_labels(label_file, target_crs)
-        waste_polygons = label_polygons[label_polygons["label"] == 1]
-        if waste_polygons.empty:
-            msg = "At least one label=1 waste polygon is required"
-            raise ValueError(msg)
-        grid_bounds = align_bounds_to_labels(
-            projected_bounds(bounds, mosaic_crs, target_crs), label_polygons.total_bounds, cell_size_m
-        )
-        grid = build_grid_gdf(grid_bounds, cell_size_m, target_crs)
-        utm_to_mosaic = Transformer.from_crs(target_crs, mosaic_crs, always_xy=True)
-        waste_union = waste_polygons.geometry.union_all()
-        background_polygons = label_polygons[label_polygons["label"] == 0]
-        background_union = None if background_polygons.empty else background_polygons.geometry.union_all()
-        grid = classify_cells(
-            grid,
-            waste_union,
-            waste_overlap_threshold,
-            background_union=background_union,
-            seed=seed,
-            mosaic_ds=mosaic,
-            utm_to_mosaic=utm_to_mosaic,
-            nodata=nodata,
-        )
-        for label_value, cls_name in enumerate(CLASS_NAMES):
-            class_cells = grid[grid["label"] == label_value]
-            source_polygons = waste_polygons if label_value == 1 else background_polygons
-            split_by_cell = split_cells(class_cells, source_polygons, val_ratio, test_ratio, seed)
+            label_polygons = load_labels(label_file, target_crs)
+            waste_polygons = label_polygons[label_polygons["label"] == 1]
+            if waste_polygons.empty:
+                msg = "At least one label=1 waste polygon is required"
+                raise ValueError(msg)
+            grid_bounds = align_bounds_to_labels(
+                projected_bounds(bounds, mosaic_crs, target_crs), label_polygons.total_bounds, cell_size_m
+            )
+            grid = build_grid_gdf(grid_bounds, cell_size_m, target_crs)
+            utm_to_mosaic = Transformer.from_crs(target_crs, mosaic_crs, always_xy=True)
+            waste_union = waste_polygons.geometry.union_all()
+            background_polygons = label_polygons[label_polygons["label"] == 0]
+            background_union = None if background_polygons.empty else background_polygons.geometry.union_all()
+            grid = classify_cells(
+                grid,
+                waste_union,
+                waste_overlap_threshold,
+                background_union=background_union,
+                seed=seed,
+                mosaic_ds=mosaic,
+                utm_to_mosaic=utm_to_mosaic,
+                nodata=nodata,
+            )
+            for label_value, cls_name in enumerate(CLASS_NAMES):
+                class_cells = grid[grid["label"] == label_value]
+                source_polygons = waste_polygons if label_value == 1 else background_polygons
+                split_by_cell = split_cells(class_cells, source_polygons, val_ratio, test_ratio, seed)
 
-            for cell_id, cell in class_cells.iterrows():
-                arr = read_cell_array_from_mosaic(mosaic, cell.geometry, utm_to_mosaic, nodata)
-                if arr is None or arr.size == 0:
-                    continue
-                split = split_by_cell[cell_id]
-                split_geometries[split].append(cell.geometry)
-                out_path = yolo_dir / split / cls_name / f"cell_{int(cell.cell_id):08d}.png"
-                save_arr_as_png(arr, out_path)
-                if split == "val":
-                    val_counts[cls_name] += 1
-                elif split == "test":
-                    test_counts[cls_name] += 1
-                else:
-                    train_counts[cls_name] += 1
-        to_wgs84 = Transformer.from_crs(target_crs, "EPSG:4326", always_xy=True)
-        split_areas = {
-            split: mapping(shapely_transform(to_wgs84.transform, unary_union(geometries)))
-            for split, geometries in split_geometries.items()
-            if geometries
-        }
+                for cell_id, cell in class_cells.iterrows():
+                    arr = read_cell_array_from_mosaic(mosaic, cell.geometry, utm_to_mosaic, nodata)
+                    if arr is None or arr.size == 0:
+                        continue
+                    split = split_by_cell[cell_id]
+                    split_geometries[split].append(cell.geometry)
+                    out_path = yolo_dir / split / cls_name / f"cell_{int(cell.cell_id):08d}.png"
+                    save_arr_as_png(arr, out_path)
+                    if split == "val":
+                        val_counts[cls_name] += 1
+                    elif split == "test":
+                        test_counts[cls_name] += 1
+                    else:
+                        train_counts[cls_name] += 1
+            to_wgs84 = Transformer.from_crs(target_crs, "EPSG:4326", always_xy=True)
+            split_areas = {
+                split: mapping(shapely_transform(to_wgs84.transform, unary_union(geometries)))
+                for split, geometries in split_geometries.items()
+                if geometries
+            }
+    finally:
+        shutil.rmtree(mosaic_path.parent)
 
     return yolo_dir, train_counts, val_counts, test_counts, split_areas
 
@@ -684,6 +495,20 @@ def train_model(
     return saved_path.read_bytes()
 
 
+def waste_scores(confusion: Any) -> dict[str, float]:
+    """Waste-class precision, recall and F1 from an Ultralytics confusion matrix indexed [predicted, true]."""
+    waste = CLASS_NAMES.index("waste")
+    true_positives = float(confusion[waste, waste])
+    predicted = float(confusion[waste, :].sum())
+    actual = float(confusion[:, waste].sum())
+    if not actual:
+        raise ValueError("the test split has no waste cells, so waste recall cannot be measured")
+    precision = true_positives / predicted if predicted else 0.0
+    recall = true_positives / actual
+    f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
+    return {"waste_precision": precision, "waste_recall": recall, "waste_f1": f1}
+
+
 @step
 def evaluate_model(
     trained_model: Any,
@@ -714,7 +539,7 @@ def evaluate_model(
         if accuracy is None:
             msg = "YOLO validation did not report top-1 accuracy"
             raise RuntimeError(msg)
-        return {"accuracy": float(accuracy)}
+        return {"accuracy": float(accuracy), **waste_scores(results.confusion_matrix.matrix)}
 
     metrics_dict = score(trained_model)
     log_evaluation_results(metrics_dict)

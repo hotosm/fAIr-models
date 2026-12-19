@@ -12,7 +12,12 @@ import pystac
 
 from fair.params import inference_params
 from fair.schemas import register_fair_schemas
-from fair.stac.constants import BATCH_INFERENCE_ASSET, FAIR_LOCAL_MODEL_SCHEMAS, TRAINING_ASSET
+from fair.stac.constants import (
+    BATCH_INFERENCE_ASSET,
+    FAIR_BASE_MODEL_SCHEMA,
+    FAIR_LOCAL_MODEL_SCHEMAS,
+    TRAINING_ASSET,
+)
 from fair.stac.inputs import (
     INPUT_CHIPS_ASSET_PREFIX,
     INPUT_NAME_PATTERN,
@@ -39,6 +44,7 @@ def validate_item(item: pystac.Item) -> list[str]:
     errors.extend(_validate_label_geometry_types(item))
     errors.extend(_validate_osm_tags(item))
     errors.extend(_validate_resource_limits(item))
+    errors.extend(_validate_model_parameters(item))
     return errors
 
 
@@ -102,6 +108,9 @@ def _validate_input_names(item: pystac.Item) -> list[str]:
     ]
     if duplicates := sorted({name for name in names if names.count(name) > 1}):
         errors.append(f"input names must be unique, repeated: {', '.join(duplicates)}")
+    # Predictions always send the first input; the backend records it as the primary one.
+    if (entries := item.properties.get("mlm:input")) and entries[0].get("fair:optional"):
+        errors.append("the first mlm:input can't be fair:optional")
     return errors
 
 
@@ -124,6 +133,37 @@ def _validate_prediction_confidence(item: pystac.Item) -> list[str]:
     if item.properties.get("cube:variables", {}).get("confidence", {}).get("extent") != [0, 1]:
         return ["cube:variables 'confidence' must have an extent of [0, 1]"]
     return []
+
+
+_REQUIRED_TRAINING_PARAMETERS = ("epochs", "batch_size", "learning_rate")
+_MAX_HYPERPARAMETERS = 10
+
+
+def _validate_model_parameters(item: pystac.Item) -> list[str]:
+    # A local model carries its base model's parameters, which may predate these rules.
+    if FAIR_BASE_MODEL_SCHEMA not in item.stac_extensions:
+        return []
+    props = item.properties
+    hyperparameters = props.get("mlm:hyperparameters", {})
+    spec = {entry["key"]: entry for entry in props.get("fair:hyperparameters_spec", []) if "key" in entry}
+    errors: list[str] = []
+    if len(spec) > _MAX_HYPERPARAMETERS:
+        errors.append(f"fair:hyperparameters_spec declares {len(spec)} keys, more than {_MAX_HYPERPARAMETERS}")
+    confidence = spec.get("confidence_threshold", {})
+    if "inference.confidence_threshold" not in hyperparameters or not {"min", "max"} <= confidence.keys():
+        errors.append("mlm:hyperparameters must declare inference.confidence_threshold, with a min and max in its spec")
+    if is_trainable(item.assets):
+        missing = [key for key in _REQUIRED_TRAINING_PARAMETERS if f"training.{key}" not in hyperparameters]
+        if missing:
+            errors.append(
+                f"a trainable model's mlm:hyperparameters must declare training.{', training.'.join(missing)}"
+            )
+    zoom = props.get("fair:preview", {}).get("zoom", {})
+    bounds = [zoom.get(key) for key in ("min", "recommended", "max")]
+    # The schema reports a missing or non-integer zoom.
+    if all(isinstance(value, int) for value in bounds) and bounds != sorted(bounds):
+        errors.append("fair:preview zoom must have min <= recommended <= max")
+    return errors
 
 
 def _validate_prediction_variables_declared(item: pystac.Item) -> list[str]:

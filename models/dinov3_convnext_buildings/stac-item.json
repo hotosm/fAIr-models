@@ -1,0 +1,430 @@
+{
+  "type": "Feature",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://stac-extensions.github.io/mlm/v1.5.1/schema.json",
+    "https://stac-extensions.github.io/version/v1.2.0/schema.json",
+    "https://stac-extensions.github.io/classification/v2.0.0/schema.json",
+    "https://stac-extensions.github.io/file/v2.1.0/schema.json",
+    "https://stac-extensions.github.io/raster/v1.1.0/schema.json",
+    "https://stac-extensions.github.io/datacube/v2.3.0/schema.json",
+    "https://hotosm.github.io/fAIr-models/schemas/v1.0.0/base-model/schema.json"
+  ],
+  "id": "dinov3_convnext_buildings",
+  "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+      [
+        [-180, -90],
+        [180, -90],
+        [180, 90],
+        [-180, 90],
+        [-180, -90]
+      ]
+    ]
+  },
+  "bbox": [-180, -90, 180, 90],
+  "properties": {
+    "datetime": "2026-11-26T00:00:00Z",
+    "created": "2026-11-12T00:00:00Z",
+    "updated": "2026-12-14T00:00:00Z",
+    "title": "DINOv3 ConvNeXt buildings",
+    "description": "A light decoder (2.9M trained parameters) fuses the four stages of a frozen DINOv3 ConvNeXt-T (LVD-1689M) encoder and predicts each building's interior, its perimeter and a vector field pointing to its center. The maps are predicted at the 256 px input resolution and upsampled to twice that size for post-processing. Post-processing follows the vectors to separate touching buildings without distance-transform seeds, keeps or drops small, uncertain buildings with a fitted keep rule, and outlines the rest with straight, square walls. The decoder was trained on hot-dataset v1.1 (global z19 OAM tiles with cleaned OSM labels), and these weights are its v1.1-a release. Use it for inference at z19 as it is, or fine-tune the decoder's output head on a small set of OAM imagery with OSM labels.",
+    "mlm:name": "dinov3-convnext-buildings",
+    "mlm:architecture": "DINOv3 ConvNeXt-T + vector-field decoder",
+    "mlm:total_parameters": 30734532,
+    "fair:flops": 149934178304,
+    "mlm:tasks": ["instance-segmentation"],
+    "mlm:framework": "PyTorch",
+    "mlm:framework_version": "2.14.1",
+    "mlm:pretrained": true,
+    "mlm:pretrained_source": "DINOv3 LVD-1689M (encoder), hot-dataset v1.1 (decoder): https://huggingface.co/datasets/LundAISociety/hot-dataset",
+    "mlm:accelerator": "amd64",
+    "mlm:accelerator_count": 1,
+    "fair:cpu_request": "1",
+    "fair:cpu_limit": "2",
+    "fair:memory_request": "2Gi",
+    "fair:memory_limit": "4Gi",
+    "gsd": 0.3,
+    "fair:preview": {
+      "center": [-13.2372, 8.4753],
+      "zoom": {
+        "recommended": 19,
+        "min": 18,
+        "max": 21
+      },
+      "imagery": {
+        "url": "https://tiles.openaerialmap.org/690585b76415e43597ffd7ea/0/690585b76415e43597ffd7eb/{z}/{x}/{y}",
+        "type": "tms",
+        "name": "OpenAerialMap - Freetown",
+        "attribution": "OpenAerialMap"
+      },
+      "place": {
+        "name": "Freetown",
+        "country": "Sierra Leone",
+        "country_code": "SL"
+      }
+    },
+    "keywords": ["building", "instance-segmentation", "polygon"],
+    "license": "other",
+    "version": "1",
+    "deprecated": false,
+    "providers": [
+      {
+        "name": "LundAI Society",
+        "roles": ["producer", "processor"],
+        "url": "https://huggingface.co/LundAISociety/hot-models",
+        "description": "Designed the model (decoder, vector-field instances and regular outlines), cleaned the training data and trained the decoder."
+      },
+      {
+        "name": "Facebook Research",
+        "roles": ["licensor"],
+        "url": "https://arxiv.org/abs/2508.10104",
+        "description": "DINOv3 ConvNeXt-T encoder, used frozen under the DINOv3 License."
+      },
+      {
+        "name": "HOTOSM",
+        "roles": ["host"],
+        "url": "https://www.hotosm.org",
+        "description": "Humanitarian OpenStreetMap Team."
+      }
+    ],
+    "fair:metrics_spec": [
+      {
+        "key": "pixel_iou",
+        "name": "Pixel IoU",
+        "description": "Building pixel IoU over the held-out chips: predicted building pixels against labelled ones."
+      },
+      {
+        "key": "instance_precision",
+        "name": "Instance Precision @ IoU>0.5",
+        "description": "Share of predicted buildings that match a ground-truth building at IoU > 0.5, over the held-out chips."
+      },
+      {
+        "key": "instance_recall",
+        "name": "Instance Recall @ IoU>0.5",
+        "description": "Share of ground-truth buildings matched by a predicted building at IoU > 0.5, over the held-out chips."
+      },
+      {
+        "key": "instance_f1",
+        "name": "Instance F1 @ IoU>0.5",
+        "description": "Harmonic mean of instance precision and recall."
+      },
+      {
+        "key": "panoptic_quality",
+        "name": "Panoptic Quality",
+        "description": "Sum of matched IoUs divided by TP + FP/2 + FN/2, with matches at IoU > 0.5, over the held-out chips."
+      }
+    ],
+    "mlm:input": [
+      {
+        "name": "image",
+        "bands": [
+          {
+            "name": "red"
+          },
+          {
+            "name": "green"
+          },
+          {
+            "name": "blue"
+          }
+        ],
+        "input": {
+          "shape": [-1, 3, 256, 256],
+          "dim_order": ["batch", "bands", "height", "width"],
+          "data_type": "float32"
+        },
+        "pre_processing_function": {
+          "format": "python",
+          "expression": "models.dinov3_convnext_buildings.pipeline:preprocess"
+        }
+      }
+    ],
+    "mlm:output": [
+      {
+        "name": "maps",
+        "description": "Sigmoid maps at twice the input resolution. The four channels are the building interior, the building perimeter, and the x and y of the vector to the building's center (0.5 means the pixel doesn't move).",
+        "tasks": ["instance-segmentation"],
+        "result": {
+          "shape": [-1, 4, 512, 512],
+          "dim_order": ["batch", "channel", "height", "width"],
+          "data_type": "float32"
+        },
+        "classification:classes": [
+          {
+            "name": "background",
+            "value": 0,
+            "description": "Non-building pixels."
+          },
+          {
+            "name": "building",
+            "value": 1,
+            "description": "Building footprints.",
+            "fair:osm_tags": { "building": ["*"] }
+          }
+        ],
+        "post_processing_function": {
+          "format": "python",
+          "expression": "models.dinov3_convnext_buildings.pipeline:postprocess"
+        },
+        "bands": []
+      },
+      {
+        "name": "buildings",
+        "description": "Building polygons after the instances are separated by vector flow and regularized. There is one row per feature.",
+        "tasks": ["instance-segmentation"],
+        "result": {
+          "shape": [-1, 2],
+          "dim_order": ["batch", "variables"],
+          "data_type": "float32"
+        },
+        "variables": ["class", "confidence"],
+        "classification:classes": [
+          {
+            "name": "building",
+            "value": 1,
+            "description": "Building footprints."
+          }
+        ],
+        "post_processing_function": {
+          "format": "python",
+          "expression": "models.dinov3_convnext_buildings.pipeline:postprocess"
+        }
+      }
+    ],
+    "cube:dimensions": {
+      "features": {
+        "type": "geometry",
+        "bbox": [-180, -90, 180, 90],
+        "geometry_types": ["Polygon"],
+        "reference_system": 4326
+      }
+    },
+    "cube:variables": {
+      "class": {
+        "dimensions": ["features"],
+        "type": "data",
+        "description": "Predicted class value (1 = building).",
+        "values": [1],
+        "data_type": "uint8"
+      },
+      "confidence": {
+        "dimensions": ["features"],
+        "type": "data",
+        "description": "Mean interior probability over the building.",
+        "extent": [0, 1],
+        "data_type": "float32"
+      }
+    },
+    "mlm:hyperparameters": {
+      "training.epochs": 50,
+      "training.early_stop_patience": 10,
+      "training.samples_per_epoch": 48,
+      "training.batch_size": 8,
+      "training.learning_rate": 0.0002,
+      "training.val_ratio": 0.2,
+      "training.block_size": 4,
+      "training.tune_postprocess_trials": 15,
+      "inference.confidence_threshold": 0.68,
+      "inference.outlines": "regular"
+    },
+    "fair:metrics": {
+      "pixel_iou": 0.784,
+      "instance_precision": 0.6852,
+      "instance_recall": 0.5529,
+      "instance_f1": 0.6062,
+      "panoptic_quality": 0.4854
+    },
+    "fair:split": {
+      "train_count": 45184,
+      "val_count": 580,
+      "test_count": 1204
+    },
+    "fair:split_spec": {
+      "strategy": "spatial",
+      "default_ratio": 0.2,
+      "seed": 42,
+      "block_size": 4,
+      "description": "Spatial block split based on OAM-x-y-z chip names. Chips are grouped into (x // block_size, y // block_size, zoom) blocks, and whole blocks go to val until val_ratio of the chips are there. The last block in the shuffled order always stays in train. Chips with other names, or a single block, fall back to a seeded random split."
+    },
+    "fair:hyperparameters_spec": [
+      {
+        "key": "epochs",
+        "type": "int",
+        "default": 50,
+        "min": 1,
+        "max": 500,
+        "description": "Training epochs. Only the decoder's output head is trained. The val loss is checked before training and after every epoch, and the head with the lowest val loss is kept."
+      },
+      {
+        "key": "early_stop_patience",
+        "type": "int",
+        "default": 10,
+        "min": 0,
+        "max": 500,
+        "description": "Stop training once the val loss has not improved for this many epochs; the head with the lowest val loss is kept. 0 turns it off."
+      },
+      {
+        "key": "samples_per_epoch",
+        "type": "int",
+        "default": 48,
+        "min": 1,
+        "max": 100000,
+        "description": "Number of 256 px windows taken from the train chips per epoch. They are drawn with replacement, randomly flipped and rotated by multiples of 90°."
+      },
+      {
+        "key": "batch_size",
+        "type": "int",
+        "default": 8,
+        "min": 1,
+        "max": 64,
+        "description": "Number of windows per optimizer step."
+      },
+      {
+        "key": "learning_rate",
+        "type": "float",
+        "default": 0.0002,
+        "min": 1e-7,
+        "max": 1.0,
+        "description": "AdamW learning rate for the output head, the main setting to tune. A cosine schedule decays it to 0 over the run. The default of 2e-4 was chosen by Bayesian optimization on held-out projects (see README)."
+      },
+      {
+        "key": "val_ratio",
+        "type": "float",
+        "default": 0.2,
+        "min": 0.05,
+        "max": 0.5,
+        "description": "Share of chips held out for spatial validation. Blocks are added to val until this share of the chips is reached."
+      },
+      {
+        "key": "block_size",
+        "type": "int",
+        "default": 4,
+        "min": 1,
+        "max": 32,
+        "description": "Side length, in OAM tiles, of the spatial blocks that keep neighboring chips together. Larger blocks separate train and val more strongly. It rarely needs changing."
+      },
+      {
+        "key": "tune_postprocess_trials",
+        "type": "int",
+        "default": 15,
+        "min": 0,
+        "max": 200,
+        "description": "Optuna trials that fit confidence_threshold to the train chips after training. The fitted value becomes the fine-tuned model's default if it beats the base default on val. 0 turns tuning off."
+      },
+      {
+        "key": "confidence_threshold",
+        "type": "float",
+        "default": 0.68,
+        "min": 0.0,
+        "max": 1.0,
+        "description": "Interior probability at which a pixel counts as building."
+      },
+      {
+        "key": "outlines",
+        "type": "str",
+        "default": "regular",
+        "values": ["regular", "regular-fill", "pixel"],
+        "description": "'regular' gives square walls and round huts. 'regular-fill' also completes dented corners, as in the polygons published with v1.1-a, and takes over twice as long to outline. 'pixel' simplifies the pixel outlines by one pixel. It is the fastest but doesn't square the walls."
+      }
+    ]
+  },
+  "assets": {
+    "checkpoint": {
+      "href": "https://huggingface.co/LundAISociety/hot-models/resolve/main/fair/lundai-convnext-buildings/v1.1-a/lundai_convnext_buildings.pt",
+      "title": "Pretrained PyTorch checkpoint (frozen ConvNeXt and decoder)",
+      "type": "application/octet-stream; framework=pytorch",
+      "roles": ["mlm:model", "mlm:weights"],
+      "mlm:artifact_type": "torch.save",
+      "raster:bands": [
+        {
+          "name": "red"
+        },
+        {
+          "name": "green"
+        },
+        {
+          "name": "blue"
+        }
+      ]
+    },
+    "model": {
+      "href": "https://huggingface.co/LundAISociety/hot-models/resolve/main/fair/lundai-convnext-buildings/v1.1-a/lundai_convnext_buildings.onnx",
+      "title": "Portable ONNX model for inference",
+      "type": "application/octet-stream; framework=onnx",
+      "roles": ["mlm:model", "mlm:compiled"],
+      "mlm:artifact_type": "onnx",
+      "raster:bands": [
+        {
+          "name": "red"
+        },
+        {
+          "name": "green"
+        },
+        {
+          "name": "blue"
+        }
+      ]
+    },
+    "source-code": {
+      "href": "https://github.com/hotosm/fAIr-models/tree/develop/models/dinov3_convnext_buildings",
+      "type": "text/html",
+      "roles": ["code"],
+      "mlm:entrypoint": "models.dinov3_convnext_buildings.pipeline:run_inference"
+    },
+    "mlm:training": {
+      "href": "ghcr.io/hotosm/fair-models/dinov3_convnext_buildings:latest",
+      "type": "application/vnd.oci.image.index.v1+json",
+      "title": "Training Docker Image",
+      "roles": ["mlm:training-runtime"],
+      "mlm:accelerator": "cuda",
+      "mlm:accelerator_count": 1
+    },
+    "mlm:inference": {
+      "href": "ghcr.io/hotosm/fair-models/dinov3_convnext_buildings:latest-inference",
+      "type": "application/vnd.oci.image.index.v1+json",
+      "title": "Inference Docker Image",
+      "roles": ["mlm:inference-runtime"],
+      "mlm:accelerator": "amd64"
+    },
+    "readme": {
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/dinov3_convnext_buildings/README.md",
+      "type": "text/markdown",
+      "roles": ["metadata"],
+      "title": "Model README"
+    },
+    "splits": {
+      "href": "https://huggingface.co/hotosm/dinov3-convnext-buidlings/resolve/main/splits.geojson",
+      "type": "application/geo+json",
+      "title": "hot-dataset v1.1 train, validation and test areas, one feature per split and project",
+      "roles": ["metadata"]
+    }
+  },
+  "links": [
+    {
+      "rel": "license",
+      "href": "https://www.apache.org/licenses/LICENSE-2.0",
+      "type": "text/html",
+      "title": "Apache License 2.0"
+    },
+    {
+      "rel": "license",
+      "href": "https://ai.meta.com/resources/models-and-libraries/dinov3-license/",
+      "type": "text/html",
+      "title": "DINOv3 License (encoder weights)"
+    },
+    {
+      "rel": "cite-as",
+      "href": "https://arxiv.org/abs/2508.10104",
+      "type": "text/html",
+      "title": "DINOv3 encoder (Siméoni et al., 2025)"
+    },
+    {
+      "rel": "cite-as",
+      "href": "https://huggingface.co/LundAISociety/hot-models/tree/main/v1.1-a",
+      "type": "text/html",
+      "title": "LundAI Society, hot-models (v1.1-a): decoder, training and post-processing"
+    }
+  ]
+}

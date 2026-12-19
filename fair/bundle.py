@@ -205,8 +205,8 @@ def write_labels_parquet(features: list[dict[str, Any]], properties: list[str], 
     )
 
 
-def read_labels(data: bytes, area: Any, class_property: str) -> Any:
-    """GeoParquet or GeoJSON labels intersecting `area`, in EPSG:4326, with `class_property` only."""
+def read_labels(data: bytes, area: Any, class_properties: list[str]) -> Any:
+    """GeoParquet or GeoJSON labels intersecting `area`, in EPSG:4326, with those of `class_properties` they carry."""
     import geopandas as gpd
 
     if data[:4] == b"PAR1":
@@ -220,10 +220,11 @@ def read_labels(data: bytes, area: Any, class_property: str) -> Any:
         if not isinstance(collection, dict) or not isinstance(collection.get("features"), list):
             raise ValueError("labels must be a GeoJSON FeatureCollection")
         frame = gpd.GeoDataFrame.from_features(collection["features"], crs="EPSG:4326")
-    if class_property not in frame.columns:
-        raise ValueError(f"labels have no {class_property!r} column")
+    columns = [name for name in class_properties if name in frame.columns]
+    if not columns:
+        raise ValueError(f"labels have none of the columns {class_properties}")
     frame = frame.to_crs("EPSG:4326")
-    return frame.loc[frame.intersects(area), [class_property, frame.geometry.name]]
+    return frame.loc[frame.intersects(area), [*columns, frame.geometry.name]]
 
 
 def read_tile_ids(tiles_parquet: UPath) -> list[int]:
@@ -238,9 +239,9 @@ def read_tile_ids(tiles_parquet: UPath) -> list[int]:
 
 
 def write_tiles_parquet(
-    chips: Chips, bounds: dict[str, Bounds], labels: Path, class_property: str, target: Path
+    chips: Chips, bounds: dict[str, Bounds], labels: Path, class_properties: list[str], target: Path
 ) -> None:
-    """Write one row per chip: `chip_id`, footprint, `num_features` and `class_counts` as JSON, Hilbert-sorted."""
+    """Write one row per chip, Hilbert-sorted, with `class_counts` keyed `property=value`."""
     import geopandas as gpd
     import numpy as np
     import pandas as pd
@@ -248,9 +249,13 @@ def write_tiles_parquet(
 
     frame = gpd.GeoDataFrame({"chip_id": list(chips)}, geometry=[box(*bounds[chip]) for chip in chips], crs="EPSG:4326")
     frame = frame.iloc[frame.geometry.hilbert_distance().argsort()].reset_index(drop=True)
-    label_frame = gpd.read_parquet(labels, columns=["geometry", class_property])
+    label_frame = gpd.read_parquet(labels, columns=["geometry", *class_properties])
     chip_rows, label_rows = label_frame.sindex.query(frame.geometry, predicate="intersects")
-    classes = pd.Series(label_frame[class_property].to_numpy()[label_rows]).groupby(chip_rows).agg(_class_counts)
+    keys = [
+        pd.Series(label_frame[name].to_numpy()[label_rows], index=chip_rows).dropna().astype(str).radd(f"{name}=")
+        for name in class_properties
+    ]
+    classes = pd.concat(keys).groupby(level=0).agg(_class_counts)
     frame["num_features"] = np.bincount(chip_rows, minlength=len(frame))
     frame["class_counts"] = classes.reindex(range(len(frame)), fill_value="{}").to_numpy()
     frame = frame[["chip_id", "num_features", "class_counts", "geometry"]]
@@ -302,7 +307,7 @@ def write_bundle(
         bounds = chip_bounds(chips)
         tiles = grid_tiles(bounds)
         if index == 0:
-            write_tiles_parquet(chips, bounds, paths["labels_parquet"], properties[0], paths["tiles_parquet"])
+            write_tiles_parquet(chips, bounds, paths["labels_parquet"], properties, paths["tiles_parquet"])
             zoom = next(iter(tiles)).z if tiles else None
         if tiles is None or not all(_rgb8(chip) for chip in chips.values()):
             logger.warning(

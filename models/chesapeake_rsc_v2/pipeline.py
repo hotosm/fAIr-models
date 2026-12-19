@@ -13,9 +13,9 @@ from fair.zenml.materializers import CheckpointBytesMaterializer, ONNXMaterializ
 from fair.zenml.metrics import log_baseline_metrics
 
 from .imagery import chip_paths
-from .inference import postprocess as postprocess
-from .inference import predict as predict
-from .inference import preprocess as preprocess
+from .predict import postprocess as postprocess
+from .predict import predict as predict
+from .predict import preprocess as preprocess
 
 
 @step
@@ -40,7 +40,7 @@ def _loader(chips: str, labels: str, names: list[str], params: dict[str, Any], s
     from .training import RoadChips, collate
 
     dataset = RoadChips(chips, labels, names, params.get("road_width_m", 4.0))
-    return DataLoader(dataset, batch_size=params.get("batch_size", 4), shuffle=shuffle, collate_fn=collate)
+    return DataLoader(dataset, batch_size=params.get("batch_size", 2), shuffle=shuffle, collate_fn=collate)
 
 
 @step(output_materializers={"trained_model_artifact": CheckpointBytesMaterializer})
@@ -192,6 +192,6 @@ def training_pipeline(
 def inference_pipeline(
     model_uri: str,
     input_images: dict[str, str],
-    inference_params: dict[str, Any],
+    inference_params: dict[str, Any] | None = None,
 ) -> None:
-    run_inference(model_uri=model_uri, input_images=input_images, inference_params=inference_params)
+    run_inference(model_uri=model_uri, input_images=input_images, inference_params=inference_params or {})

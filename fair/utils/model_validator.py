@@ -8,7 +8,9 @@ from fair.stac.validators import is_trainable
 
 REQUIRED_PIPELINES = frozenset({"training_pipeline", "inference_pipeline"})
 REQUIRED_STEPS = frozenset({"split_dataset"})
-REQUIRED_FILES = frozenset({"pipeline.py", "README.md", "stac-item.json"})
+REQUIRED_FILES = frozenset({"pipeline.py", "predict.py", "README.md", "stac-item.json"})
+# Serving images install fair-py-ops[serve], which leaves these out.
+PIPELINE_ONLY_MODULES = frozenset({"fair.client", "fair.zenml", "mlflow", "zenml"})
 REQUIRED_TEST_FILE = Path("tests") / "test_steps.py"
 REQUIRED_TEST_FUNCTIONS = frozenset(
     {"test_split_dataset", "test_train_model", "test_evaluate_model", "test_export_onnx"}
@@ -146,10 +148,73 @@ def validate_model(model_dir: Path) -> list[str]:
         errors.append(f"{model_dir.name}: model asset href must be an https URL")
 
     errors.extend(_validate_step_return_types(source, model_dir.name))
+    if (model_dir / "predict.py").is_file():
+        errors.extend(_validate_predict_module(model_dir))
     required_tests = REQUIRED_TEST_FUNCTIONS if trainable else PREDICTION_ONLY_TEST_FUNCTIONS
     errors.extend(_validate_test_steps(model_dir, required_tests))
 
     return errors
+
+
+def _imports(tree: ast.Module, package: str) -> tuple[set[str], set[str]]:
+    # (absolute modules, sibling modules of the model package), counting imports inside functions too.
+    modules: set[str] = set()
+    siblings: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            modules.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+            modules.add(node.module)
+            modules.update(f"{node.module}.{alias.name}" for alias in node.names)
+            if node.module == package:
+                siblings.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.level == 1:
+            siblings.update([node.module.split(".")[0]] if node.module else (alias.name for alias in node.names))
+    siblings.update(m.removeprefix(f"{package}.").split(".")[0] for m in modules if m.startswith(f"{package}."))
+    return modules, siblings
+
+
+def _validate_predict_module(model_dir: Path) -> list[str]:
+    """`predict.py` exposes `predict`, and neither it nor the model modules it imports import ZenML or mlflow."""
+    errors: list[str] = []
+    package = f"models.{model_dir.name}"
+    seen: set[Path] = set()
+    pending = [model_dir / "predict.py"]
+    while pending:
+        path = pending.pop()
+        if path in seen:
+            continue
+        seen.add(path)
+        name = path.relative_to(model_dir).as_posix()
+        try:
+            tree = ast.parse(path.read_text())
+        except SyntaxError as exc:
+            errors.append(f"{model_dir.name}: syntax error in {name}: {exc}")
+            continue
+        if name == "predict.py" and "predict" not in _bound_names(tree):
+            errors.append(f"{model_dir.name}: predict.py must define or import predict()")
+        modules, siblings = _imports(tree, package)
+        for module in sorted(modules):
+            if any(module == p or module.startswith(f"{p}.") for p in PIPELINE_ONLY_MODULES):
+                errors.append(f"{model_dir.name}: {name} imports {module}, which serving images leave out")
+        for sibling in siblings:
+            if (model_dir / f"{sibling}.py").is_file():
+                pending.append(model_dir / f"{sibling}.py")
+            elif (model_dir / sibling).is_dir():
+                pending.extend(sorted((model_dir / sibling).rglob("*.py")))
+    return errors
+
+
+def _bound_names(tree: ast.Module) -> set[str]:
+    names: set[str] = set()
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            names.add(node.name)
+        elif isinstance(node, ast.ImportFrom):
+            names.update(alias.asname or alias.name for alias in node.names)
+        elif isinstance(node, ast.Assign):
+            names.update(t.id for t in node.targets if isinstance(t, ast.Name))
+    return names
 
 
 def _validate_test_steps(model_dir: Path, required_tests: frozenset[str]) -> list[str]:

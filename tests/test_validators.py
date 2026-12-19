@@ -23,7 +23,8 @@ from fair.stac.validators import (
     validate_predictions_geojson,
 )
 
-_LUNDAI_STAC_ITEM = Path(__file__).parents[1] / "models" / "lundai_convnext_buildings" / "stac-item.json"
+_BUILDINGS_STAC_ITEM = Path(__file__).parents[1] / "models" / "dinov3_convnext_buildings" / "stac-item.json"
+_DAMAGE_STAC_ITEM = Path(__file__).parents[1] / "models" / "dinov3_damage" / "stac-item.json"
 
 _MLM_INPUT = [
     {
@@ -189,6 +190,24 @@ def test_a_local_model_keeps_a_free_text_input_name(schema: str):
     assert not any("input name" in error for error in validate_item(model))
 
 
+def _damage_model_with_optional_pre(value: object) -> pystac.Item:
+    model = pystac.Item.from_file(str(_DAMAGE_STAC_ITEM))
+    model.properties["mlm:input"][1]["fair:optional"] = value
+    return model
+
+
+def test_fair_optional_on_an_input_must_be_a_boolean():
+    assert any(
+        "'yes' is not of type 'boolean'" in error for error in validate_item(_damage_model_with_optional_pre("yes"))
+    )
+
+
+def test_fair_optional_on_the_first_input_is_rejected():
+    model = pystac.Item.from_file(str(_DAMAGE_STAC_ITEM))
+    model.properties["mlm:input"][0]["fair:optional"] = True
+    assert "the first mlm:input can't be fair:optional" in validate_item(model)
+
+
 def test_input_names_must_be_unique():
     model = _model()
     model.properties["mlm:input"] = [{"name": "post"}, {"name": "post"}]
@@ -281,7 +300,7 @@ def test_geometry_and_task_keywords_are_valid(tmp_path):
 
 
 def test_validate_mlm_schema_delegates_to_pystac():
-    item = _model()
+    item = _valid_base_model()
     with patch.object(item, "validate", return_value=None):
         assert validate_mlm_schema(item) == []
     with patch.object(item, "validate", side_effect=pystac.errors.STACValidationError(message="bad")):
@@ -332,8 +351,20 @@ def _valid_base_model():
         {"key": "epochs", "type": "int", "default": 10, "description": "Training epochs"},
         {"key": "batch_size", "type": "int", "default": 4, "description": "Training batch size"},
         {"key": "learning_rate", "type": "float", "default": 0.001, "description": "Optimizer learning rate"},
-        {"key": "confidence_threshold", "type": "float", "default": 0.5, "description": "Confidence threshold"},
+        {
+            "key": "confidence_threshold",
+            "type": "float",
+            "default": 0.5,
+            "min": 0.0,
+            "max": 1.0,
+            "description": "Confidence threshold",
+        },
     ]
+    item.properties["fair:preview"] = {
+        "center": [0.5, 0.5],
+        "zoom": {"recommended": 18, "min": 17, "max": 19},
+        "imagery": {"url": "https://example.com/{z}/{x}/{y}.png", "type": "tms"},
+    }
     item.assets["checkpoint"].extra_fields["raster:bands"] = [
         {"name": "red"},
         {"name": "green"},
@@ -465,14 +496,49 @@ class TestValidateBaseModelItem:
 
 
 class TestMandatoryHyperparameters:
-    def test_training_epochs_optional(self):
-        # Not every framework trains in epochs (e.g. scikit-learn), so epochs is not mandatory.
+    @pytest.mark.parametrize("key", ["epochs", "batch_size", "learning_rate"])
+    def test_a_trainable_model_must_declare_the_training_basics(self, key):
         item = _valid_base_model()
-        hp = dict(item.properties["mlm:hyperparameters"])
-        del hp["training.epochs"]
-        item.properties["mlm:hyperparameters"] = hp
+        del item.properties["mlm:hyperparameters"][f"training.{key}"]
         errors = validate_item(item)
-        assert not any("training.epochs" in e for e in errors)
+        assert any(f"training.{key}" in e for e in errors)
+
+    def test_more_than_ten_hyperparameters_flagged(self):
+        item = _valid_base_model()
+        for n in range(7):
+            item.properties["mlm:hyperparameters"][f"training.extra_{n}"] = 1
+            item.properties["fair:hyperparameters_spec"].append(
+                {"key": f"extra_{n}", "type": "int", "default": 1, "description": "Extra"}
+            )
+        errors = validate_item(item)
+        assert any("more than 10" in e for e in errors)
+
+    def test_confidence_threshold_needs_a_range(self):
+        item = _valid_base_model()
+        del item.properties["fair:hyperparameters_spec"][3]["min"]
+        errors = validate_item(item)
+        assert any("min and max" in e for e in errors)
+
+    def test_preview_zoom_needs_a_range(self):
+        item = _valid_base_model()
+        del item.properties["fair:preview"]["zoom"]["max"]
+        assert any("'max' is a required property" in e for e in validate_item(item))
+
+    def test_a_non_integer_zoom_is_reported(self):
+        item = _valid_base_model()
+        item.properties["fair:preview"]["zoom"]["min"] = "17"
+        assert any("is not of type 'integer'" in e for e in validate_item(item))
+
+    def test_preview_is_required(self):
+        item = _valid_base_model()
+        del item.properties["fair:preview"]
+        assert any("'fair:preview' is a required property" in e for e in validate_item(item))
+
+    def test_preview_zoom_recommended_must_sit_inside_the_range(self):
+        item = _valid_base_model()
+        item.properties["fair:preview"]["zoom"] = {"recommended": 20, "min": 17, "max": 19}
+        errors = validate_item(item)
+        assert any("min <= recommended <= max" in e for e in errors)
 
     def test_missing_inference_confidence_threshold_flagged(self):
         item = _valid_base_model()
@@ -608,7 +674,7 @@ class TestValidatePredictionsGeojson:
 
 
 def _model_with_prediction_variables() -> pystac.Item:
-    return pystac.Item.from_file(str(_LUNDAI_STAC_ITEM))
+    return pystac.Item.from_file(str(_BUILDINGS_STAC_ITEM))
 
 
 def _polygon_predictions(*properties: dict) -> dict:
@@ -980,6 +1046,15 @@ class TestPredictionOnlyBaseModel:
     def test_a_model_without_training_runtime_or_checkpoint_is_valid(self):
         assert validate_item(_prediction_only_base_model()) == []
 
+    def test_a_prediction_only_model_needs_no_training_keys(self):
+        item = _prediction_only_base_model()
+        for key in ("epochs", "batch_size", "learning_rate"):
+            del item.properties["mlm:hyperparameters"][f"training.{key}"]
+            item.properties["fair:hyperparameters_spec"] = [
+                s for s in item.properties["fair:hyperparameters_spec"] if s["key"] != key
+            ]
+        assert validate_item(item) == []
+
     def test_a_prediction_only_model_still_needs_its_onnx(self):
         item = _prediction_only_base_model()
         item.add_asset("onnx", item.assets.pop("model"))
@@ -1031,7 +1106,7 @@ def test_osm_tags_map_each_key_to_a_list_of_values(tags, valid):
     assert any("fair:osm_tags must map" in e for e in errors) is not valid
 
 
-_BASE_MODEL_ITEM = Path(__file__).parents[1] / "models" / "lundai_convnext_buildings" / "stac-item.json"
+_BASE_MODEL_ITEM = Path(__file__).parents[1] / "models" / "dinov3_convnext_buildings" / "stac-item.json"
 
 
 def _model_declaring(resources: dict[str, str]) -> pystac.Item:

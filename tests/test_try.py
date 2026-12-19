@@ -4,7 +4,9 @@ from pathlib import Path
 
 import pytest
 
+from fair.sample import pack_sample
 from fair.stac.inputs import input_imagery_title
+from tests.test_sample import ZOOM, write_sample
 
 _spec = importlib.util.spec_from_file_location("try_script", Path(__file__).parent.parent / "scripts" / "try.py")
 assert _spec is not None and _spec.loader is not None
@@ -39,20 +41,20 @@ def test_imagery_that_does_not_name_every_input_once_is_refused(values: list[str
         try_script.imagery_by_input(values, ["post", "pre"])
 
 
-def test_sample_imagery_comes_from_the_source_link_of_each_input(tmp_path: Path) -> None:
+def test_sample_imagery_and_zoom_come_from_the_packed_sample(tmp_path: Path) -> None:
     sample = tmp_path / "sample"
-    sample.mkdir()
-    item = {
-        "bbox": [85.1, 27.9, 85.2, 28.0],
-        "properties": {"fair:geometry_type": "polygon", "label:properties": ["class"]},
-        "links": [
-            {"rel": "source", "href": "https://pre/{z}/{x}/{y}", "title": input_imagery_title("pre")},
-            {"rel": "source", "href": "https://post/{z}/{x}/{y}", "title": input_imagery_title("post")},
-        ],
-        "assets": {"labels": {"href": "labels.parquet"}},
-    }
+    write_sample(sample, columns=2, rows=1)
+    pack_sample(sample / "stac-item.json")
+    item = json.loads((sample / "stac-item.json").read_text())
+    item["bbox"] = [85.1, 27.9, 85.2, 28.0]
+    item["properties"].update({"fair:geometry_type": "polygon", "label:properties": ["class"]})
+    item["links"] = [
+        {"rel": "source", "href": "https://pre/{z}/{x}/{y}", "title": input_imagery_title("pre")},
+        {"rel": "source", "href": "https://post/{z}/{x}/{y}", "title": input_imagery_title("post")},
+    ]
     (sample / "stac-item.json").write_text(json.dumps(item))
 
-    data = try_script.TrainingData.from_sample(tmp_path, ["post", "pre"], 18)
+    data = try_script.TrainingData.from_sample(tmp_path, ["post", "pre"])
 
     assert data.imagery == {"post": "https://post/{z}/{x}/{y}", "pre": "https://pre/{z}/{x}/{y}"}
+    assert data.zoom == ZOOM

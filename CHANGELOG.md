@@ -12,6 +12,97 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - add ZenML integration for model promotion and STAC catalog synchronization
 - implement STAC catalog management and builders for datasets and models
 
+## v0.7.1 (2026-12-15)
+
+### Fix
+
+- **stac**: name the base model as the pretraining source of a fine-tune and treat multi-region bboxes as global coverage
+
+## v0.7.0 (2026-12-15)
+
+### Refactor
+
+- rename the buildings model to dinov3_convnext_buildings and split the model guide
+
+## v0.6.1 (2026-12-15)
+
+### Fix
+
+- **deps**: add pyyaml to the core dependencies so the fair CLI starts
+- **knative**: serve external entrypoints from their own module
+- **promotion**: require baseline metrics before publishing a local model
+- **examples**: run the locally built image in just example
+- **waste**: license the weights AGPL-3.0-only, as an Ultralytics YOLO fine-tune
+- **waste**: open the preview at zoom 22, the training resolution
+
+## v0.6.0 (2026-12-14)
+
+### Feat
+
+- **chesapeake**: train on GPU
+- **lundai**: tune the confidence threshold in 15 trials by default
+- **promotion**: make tuned inference parameters the local model's defaults
+- add predict_in_blocks for offline inference over large areas
+- **stac**: require training basics, a confidence range and a zoom range in base models
+
+### Fix
+
+- **dinov3_damage**: accept only https footprint URLs and pin the Hugging Face assets
+- **waste**: drop the cell cap and the smaller CI smoke area
+- **waste**: cap cells per prediction, fix the background split and report waste precision and recall
+- **chesapeake**: drop short road fragments and score confidence on the smoothed map
+- **ci**: resolve the changed model from the merge base
+- **ci**: read the canonical ZenML pin from the pipeline extra
+- **try**: build the sample dataset at the zoom of the sample's own imagery
+- **lundai**: autocast to bfloat16 only on GPUs that run it natively
+
+### Refactor
+
+- **models**: declare the fair-py-ops version once per Dockerfile
+- **serve**: serve each model from a predict.py that imports no ZenML or mlflow
+
+## v0.5.0 (2026-12-14)
+
+### Feat
+
+- **stac**: declare fair:recommended_zoom and copy it to local models
+- **stac**: let a prediction leave out optional model inputs
+
+### Fix
+
+- **stac**: name a sample place only when a city is near it
+
+### Refactor
+
+- **stac**: drop fair:recommended_zoom for gsd and the preview zoom
+
+## v0.4.0 (2026-12-13)
+
+### Feat
+
+- **dinov3_damage**: serve the DINOv3 ViT-S/16 damage model
+- **datasets**: accept labels with the class in several properties
+- **models**: tune lundai_convnext_buildings inference parameters after fine-tuning
+- **models**: stop lundai_convnext_buildings fine-tuning early when the val loss stops improving
+- **models**: add base-L2 regularization and set lr to 2e-4
+- **models**: add lundai_convnext_buildings building instance segmentation model
+
+### Fix
+
+- **promotion**: read the dataset pre imagery link without resolving the catalog root
+- **ci**: include scripts and tests paths in workflow triggers
+- **try**: fix try now port pass from arg
+- **preview**: fixes previrew imagery on source to include in stac
+- **trim**: archieved readmnes
+- **models**: output one polygon per building in lundai_convnext_buildings
+- **conftest**: update filename suffix in create_toy_data function
+- **bump**: fixes all baseline scores in the models
+- **readme**: remove unet_tree_segmentation model entry
+
+### Refactor
+
+- **archieve**: archieve old models
+
 ## v0.3.41 (2026-12-08)
 
 ### Fix

@@ -10,11 +10,12 @@ from rasterio.crs import CRS
 from rasterio.enums import Resampling
 from rasterio.transform import Affine, from_bounds
 
-from .imagery import chip_paths, padded_size, read_chip, target_shape, validate_rgb
+from .imagery import GSD, chip_paths, padded_size, read_chip, target_shape, validate_rgb
 
 PATCH_SIZE = 512
 STRIDE = PATCH_SIZE // 2
 MAX_MOSAIC_PIXELS = 16_000_000
+MIN_ROAD_LENGTH_M = 10.0
 
 
 def _fill_batch(batch: np.ndarray, rgb: np.ndarray, scale: float) -> None:
@@ -128,11 +129,14 @@ def predict(session: Any, input_images: dict[str, str], params: dict[str, Any]) 
     threshold = float(params.get("confidence_threshold", 0.08))
     if not 0 <= threshold <= 1:
         raise ValueError("confidence_threshold must be between zero and one")
+    min_length = float(params.get("min_road_length_m", MIN_ROAD_LENGTH_M))
+    if not min_length >= 0:
+        raise ValueError("min_road_length_m must not be negative")
     rgb, valid, grid, crs = _mosaic(chip_paths(input_images["image"]))
     probability = _blend_probabilities(session, rgb, valid)
     del rgb
-    road = probability_ridges(probability, valid, threshold)
+    road, smoothed = probability_ridges(probability, valid, threshold)
     return {
         "type": "FeatureCollection",
-        "features": trace(road, grid, crs, probability),
+        "features": trace(road, grid, crs, smoothed, min_length / GSD),
     }

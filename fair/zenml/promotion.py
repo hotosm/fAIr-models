@@ -14,6 +14,7 @@ from fair.stac.inputs import input_imagery_title
 from fair.stac.splits import split_areas
 from fair.stac.validators import (
     geometry_keywords,
+    validate_hyperparameters,
     validate_item,
     validate_metrics_against_spec,
     validate_model_asset_urls,
@@ -254,7 +255,10 @@ def publish_promoted_model(
     if errs := validate_metrics_against_spec(metrics or {}, base_model_item):
         msg = f"Evaluation metrics do not match the base model's fair:metrics_spec: {errs}"
         raise RuntimeError(msg)
-    if baseline_metrics is not None and (errs := validate_metrics_against_spec(baseline_metrics, base_model_item)):
+    if baseline_metrics is None:
+        msg = f"No baseline metrics logged for {model_name} v{version}; evaluate_model must call log_baseline_metrics"
+        raise RuntimeError(msg)
+    if errs := validate_metrics_against_spec(baseline_metrics, base_model_item):
         msg = f"Baseline metrics do not match the base model's fair:metrics_spec: {errs}"
         raise RuntimeError(msg)
 
@@ -295,6 +299,17 @@ def publish_promoted_model(
         k if k.startswith(("training.", "inference.")) else f"training.{k}": v for k, v in hyperparams.items()
     }
     inference_defaults = {k: v for k, v in base_hyperparams.items() if k.startswith("inference.")}
+    tuned_art = mv.get_artifact("recommended_inference_params")
+    if tuned_art is not None:
+        tuned = tuned_art.load()
+        if errs := validate_hyperparameters(tuned, base_model_item):
+            msg = f"recommended_inference_params do not match the base model's fair:hyperparameters_spec: {errs}"
+            raise RuntimeError(msg)
+        for key, value in tuned.items():
+            if f"inference.{key}" not in inference_defaults:
+                msg = f"recommended_inference_params key '{key}' is not an inference.* hyperparameter of the base model"
+                raise RuntimeError(msg)
+            inference_defaults[f"inference.{key}"] = value
     hyperparams = {**inference_defaults, **training_hyperparams}
 
     # Geometry: prefer caller-provided, fallback to dataset item geometry
@@ -302,7 +317,11 @@ def publish_promoted_model(
     dataset_title: str = dataset_item.properties.get("title", dataset_item_id)
     dataset_source_imagery: str | None = dataset_item.properties.get("fair:source_imagery")
     dataset_pre_imagery = next(
-        (link.get_href() for link in dataset_item.get_links("source") if link.title == input_imagery_title(PRE_INPUT)),
+        (
+            link.get_href(transform_href=False)
+            for link in dataset_item.get_links("source")
+            if link.title == input_imagery_title(PRE_INPUT)
+        ),
         None,
     )
     resolved_geometry = geometry

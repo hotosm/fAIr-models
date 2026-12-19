@@ -103,11 +103,15 @@ def probe_service_health(
         raise KnativeServiceUnavailableError(msg)
 
 
-def _module_from_entrypoint(entrypoint: str) -> str:
+def _serving_module(entrypoint: str) -> str:
+    """`models.x.pipeline:run` -> `models.x.predict`; an external entrypoint keeps its own module."""
     if ":" not in entrypoint:
         msg = f"Invalid mlm:entrypoint '{entrypoint}', expected 'module.path:function'"
         raise ValueError(msg)
-    return entrypoint.rsplit(":", 1)[0]
+    module = entrypoint.rsplit(":", 1)[0]
+    if module.startswith("models."):
+        return f"{module.rpartition('.')[0]}.predict"
+    return module
 
 
 def _service_name(item: pystac.Item) -> str:
@@ -154,7 +158,7 @@ def build_knative_manifest(
 
     container = manifest["spec"]["template"]["spec"]["containers"][0]
     container["image"] = inference.href
-    container.setdefault("env", []).insert(0, {"name": "MODEL_MODULE", "value": _module_from_entrypoint(entrypoint)})
+    container.setdefault("env", []).insert(0, {"name": "MODEL_MODULE", "value": _serving_module(entrypoint)})
 
     resources = container.setdefault("resources", {})
     for section, key, prop in (

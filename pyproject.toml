@@ -37,21 +37,28 @@ dependencies = [
   "aiohttp>=3.13.3",
   "httpx>=0.28.1",
   "mercantile>=1.2.1",
-  "mlflow>=2.1.1,<4",
   "onnxruntime>=1.24.4,<1.29", # 1.29 segfaults at import on distroless serving images
   "pystac[validation]>=1.14.3,<2",
+  "pyyaml>=6",
   "reverse-geocode>=1.6.6",
   "typer>=0.23.1",
   "universal-pathlib>=0.3.10",
-  "zenml==0.94.2",
 ]
 
 [project.scripts]
 fair = "fair.cli:app"
 
 [project.optional-dependencies]
-test = ["kubernetes==35.0.0", "pytest>=8.0", "pytest-cov>=6.0", "zenml[server]==0.94.2"]
+pipeline = ["mlflow>=2.1.1,<4", "zenml==0.94.2"]
+test = [
+  "fair-py-ops[pipeline]",
+  "kubernetes==35.0.0",
+  "pytest>=8.0",
+  "pytest-cov>=6.0",
+  "zenml[server]==0.94.2",
+]
 k8s = [
+  "fair-py-ops[pipeline]",
   "kubernetes==35.0.0",
   "opentelemetry-proto>=1.25.0",
   "pypgstac[psycopg]>=0.9",

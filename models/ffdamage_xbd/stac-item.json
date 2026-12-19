@@ -631,6 +631,12 @@
   },
   "links": [
     {
+      "rel": "fair:finetune-example",
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/ffdamage_xbd/finetune-example.json",
+      "type": "application/geo+json",
+      "title": "Eaton fire building damage fine-tune example"
+    },
+    {
       "rel": "cite-as",
       "href": "https://arxiv.org/abs/2508.10104",
       "type": "text/html",

@@ -13,7 +13,7 @@ from zenml import log_metadata, pipeline, step
 from fair.utils.data import resolve_directory, resolve_path
 from fair.zenml.instrumentation import log_evaluation_results, mlflow_training_context
 from fair.zenml.materializers import CheckpointBytesMaterializer, ONNXMaterializer
-from fair.zenml.metrics import log_baseline_metrics
+from fair.zenml.metrics import log_baseline_metrics, log_loss_history
 
 from .predict import POST_INPUT, PRE_INPUT, dda_config
 from .predict import postprocess as postprocess
@@ -160,10 +160,24 @@ def train_model(
             monitor="destroyed_f1",
         )
         log_metadata(metadata={"fair/finetune_summary": result.to_dict()})
+        log_loss_history(*_loss_history(Path(out_dir)))
         if result.delta > 0:
             return result.best_ckpt.read_bytes()
     log_metadata(metadata={"fair/finetune_reverted_to_baseline": True, "fair/finetune_delta": result.delta})
     return pretrained.read_bytes()
+
+
+def _loss_history(out_dir: Path) -> tuple[list[float], list[float]]:
+    import csv
+
+    # fit_damage_windows' Lightning CSVLogger writes one row per epoch.
+    [metrics_csv] = out_dir.glob("lightning/version_*/metrics.csv")
+    with metrics_csv.open() as handle:
+        rows = list(csv.DictReader(handle))
+    return (
+        [float(row["train/loss_epoch"]) for row in rows if row.get("train/loss_epoch")],
+        [float(row["val/loss"]) for row in rows if row.get("val/loss")],
+    )
 
 
 @step

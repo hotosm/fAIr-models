@@ -47,9 +47,9 @@ it against the [base model schema](../schemas.md#base-model). Start from the
 | `fair:metrics_spec` (object[])         | With `mlm:training`: the metrics `evaluate_model` returns (see [fair:metrics_spec](#fairmetrics_spec)) |
 | `fair:split_spec` (object)             | With `mlm:training`: how the data is split (see [fair:split_spec](#fairsplit_spec))                    |
 
-Two optional properties:
+Two more properties:
 
-- `mlm:pretrained_source`: the data the model was pretrained on, as a dataset name, or a URL and a
+- `mlm:pretrained_source`, required for a trainable model when `mlm:pretrained` is true: the data the model was pretrained on, as a dataset name, or a URL and a
   short description. Weight files belong in the `checkpoint` and `model` assets.
 - [`gsd`](https://github.com/radiantearth/stac-spec/blob/master/commons/common-metadata.md#gsd): the
   ground resolution, in meters per pixel, of the imagery the model trained on; if it varies, the
@@ -88,17 +88,55 @@ readers know what a score measures. Each entry has a `key`, as `evaluate_model` 
 
 ## Base model scores and splits
 
-A base item can carry `fair:metrics`, its scores on held-out data, and `fair:split` with the
+A trainable base item needs `fair:metrics` with a held-out score for every `fair:metrics_spec` key,
+a `splits` asset with train, validate and test areas, and a [fine-tune example](#fine-tune-example);
+`just validate` fails without them. It can also carry `fair:split` with the
 dataset's `train_count`, `val_count` and `test_count`. fAIr lists each declared score under
 "Accuracy" in the model details. When `fair:split` has a `test_count`, fAIr labels the scores as
 measured on the test split, so report test-split scores; otherwise it labels them as validation
 scores.
 
-To show where the splits are, add a `splits` asset of type `application/geo+json`: a
-FeatureCollection whose features carry an `ml-aoi:split` property (`train`, `validate` or `test`).
+The `splits` asset, of type `application/geo+json`, is a FeatureCollection whose features each
+carry an `ml-aoi:split` property of `train`, `validate` or `test`. It can live in this repository, linked by its raw URL on `develop`, as
+the [chesapeake_rsc_v2 splits](https://github.com/hotosm/fAIr-models/blob/develop/models/chesapeake_rsc_v2/splits.geojson) do.
 fAIr draws it as the "Data splits" map. The
 [dinov3_damage item](https://github.com/hotosm/fAIr-models/blob/develop/models/dinov3_damage/stac-item.json)
 has one.
+
+## Fine-tune example
+
+A trainable base item links one fine-tune area outside its `train` split:
+
+```json
+{
+  "rel": "fair:finetune-example",
+  "href": "https://huggingface.co/datasets/hotosm/fAIr-guru-td-buildings/raw/v0.4.1/stac/project-50793/project-50793.json",
+  "type": "application/geo+json"
+}
+```
+
+The link points to a STAC item in the format of the
+[fAIr Open Mapping Gurus datasets](https://huggingface.co/datasets/hotosm/fAIr-guru-stac): link a
+Guru item when one fits the model, or add `finetune-example.json` beside the item. The item needs:
+
+| Field                               | Content                                                                                               |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `geometry`                          | The area its labels cover                                                                             |
+| `stac_extensions`                   | The [Label extension](https://github.com/stac-extensions/label)                                       |
+| `label:properties`, `label:classes` | The label property and its classes, each matching a model class by its `fair:osm_tags` or its name    |
+| `dataset:zoom`                      | The zoom `just try` reads the imagery at                                                              |
+| `labels` asset                      | The GeoJSON labels                                                                                    |
+| `xyz` link                          | The imagery tile URL; for a model with several inputs, one link per input, titled with the input name |
+
+The [dinov3_damage example](https://github.com/hotosm/fAIr-models/blob/develop/models/dinov3_damage/finetune-example.json)
+has two inputs. A file this repository holds is linked by its raw URL on `develop`
+(`https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/<model>/...`);
+`just validate` and `just try` read such URLs from the checkout, so a pull request can add the file.
+
+When the example's classes match no model class by tag or name, map them on the link with
+`fair:class_map`, which takes the same `"property=value": "model class"` pairs as fAIr's training
+`class_map`, as in the
+[dinov3_convnext_buildings item](https://github.com/hotosm/fAIr-models/blob/develop/models/dinov3_convnext_buildings/stac-item.json).
 
 ## fair:split_spec
 
@@ -235,6 +273,13 @@ first `mlm:output` with `classification:classes`, and the pipeline reads `label`
 class matches nothing, the fine-tune stops and lists the classes on both sides. Map them with
 `class_map`, from a dataset class as `property=value` to a model class `name`, such as
 `fair model train ... --class-map '{"roof=iron": "metal_sheet"}'`.
+
+fAIr treats an inference hyperparameter of type `str` whose key ends in `_geojson_uri` as a GeoJSON
+input. Unless the user supplies a GeoJSON, fAIr fills it with the OSM features matching the tags
+of all classes. To fetch a different set, set `fair:osm_tags` on that entry in
+`fair:hyperparameters_spec`. It replaces the class tags, so list every tag, as
+[dinov3_damage](https://github.com/hotosm/fAIr-models/blob/develop/models/dinov3_damage/stac-item.json)
+does with `building`, `damaged:building` and `destroyed:building`.
 
 ## Hyperparameters
 
@@ -385,7 +430,7 @@ so keep requests small.
 | `mlm:training`    | trainable | Training image                                                                                 | `href` = `ghcr.io/hotosm/fair-models/<model>:latest` |
 | `batch-inference` | no        | Offline prediction image of a [prediction-only model](model.md#prediction-only-models)         | `href` = image reference                             |
 | `readme`          | no        | The README, recommended                                                                        | absolute URL to the raw file                         |
-| `splits`          | no        | Train, validate and test areas ([Base model scores and splits](#base-model-scores-and-splits)) | `type` = `application/geo+json`                      |
+| `splits`          | trainable | Train, validate and test areas ([Base model scores and splits](#base-model-scores-and-splits)) | `type` = `application/geo+json`                      |
 
 The `checkpoint` and `model` `href` values are direct HTTP(S) URLs to the files (see
 [Weights](model.md#weights)). Validation rejects any other `href`, such as

@@ -1106,6 +1106,19 @@ def test_osm_tags_map_each_key_to_a_list_of_values(tags, valid):
     assert any("fair:osm_tags must map" in e for e in errors) is not valid
 
 
+@pytest.mark.parametrize(("tags", "valid"), [({"building": ["*"]}, True), ({"building": "*"}, False)])
+def test_parameter_osm_tags_map_each_key_to_a_list_of_values(tags, valid):
+    model = _model()
+    model.properties["fair:hyperparameters_spec"] = [
+        {"key": "buildings_geojson_uri", "type": "str", "default": "", "fair:osm_tags": tags}
+    ]
+
+    with patch.object(model, "validate", return_value=None):
+        errors = validate_item(model)
+
+    assert any("parameter 'buildings_geojson_uri': fair:osm_tags must map" in e for e in errors) is not valid
+
+
 _BASE_MODEL_ITEM = Path(__file__).parents[1] / "models" / "dinov3_convnext_buildings" / "stac-item.json"
 
 

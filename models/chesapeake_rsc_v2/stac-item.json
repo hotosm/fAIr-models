@@ -49,7 +49,7 @@
         "max": 20
       },
       "imagery": {
-        "url": "https://api.imagery.hotosm.org/raster/collections/openaerialmap/items/6aede45b66f7753dff6a06a8/tiles/WebMercatorQuad/{z}/{x}/{y}.tif?assets=visual",
+        "url": "https://api.imagery.hotosm.org/raster/collections/openaerialmap/items/6aede45b66f7753dff6a06a8/tiles/WebMercatorQuad/{z}/{x}/{y}?assets=visual",
         "type": "tms",
         "name": "OpenAerialMap - Banepa",
         "attribution": "Geo Service Nepal via OpenAerialMap (CC BY 4.0)"
@@ -293,7 +293,11 @@
         "name": "Road IoU",
         "description": "Road pixel IoU on spatial validation chips."
       }
-    ]
+    ],
+    "fair:metrics": {
+      "road_f1": 0.79,
+      "road_iou": 0.653
+    }
   },
   "assets": {
     "model": {
@@ -352,12 +356,24 @@
       "roles": ["mlm:training-runtime"],
       "mlm:accelerator": "cuda",
       "mlm:accelerator_count": 1
+    },
+    "splits": {
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/chesapeake_rsc_v2/splits.geojson",
+      "type": "application/geo+json",
+      "title": "ChesapeakeRSC v2 core train, validation and test counties, one feature per split and county",
+      "roles": ["metadata"]
     }
   },
   "links": [
     {
       "rel": "cite-as",
       "href": "https://doi.org/10.48550/arXiv.2401.06762"
+    },
+    {
+      "rel": "fair:finetune-example",
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/chesapeake_rsc_v2/finetune-example.json",
+      "type": "application/geo+json",
+      "title": "Banepa roads fine-tune example"
     }
   ]
 }

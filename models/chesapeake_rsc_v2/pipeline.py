@@ -10,7 +10,7 @@ from zenml import log_metadata, pipeline, step
 from fair.utils.data import resolve_path
 from fair.zenml.instrumentation import log_evaluation_results, mlflow_training_context
 from fair.zenml.materializers import CheckpointBytesMaterializer, ONNXMaterializer
-from fair.zenml.metrics import log_baseline_metrics
+from fair.zenml.metrics import log_baseline_metrics, log_loss_history
 
 from .imagery import chip_paths
 from .predict import postprocess as postprocess
@@ -67,10 +67,14 @@ def train_model(
         raise ValueError("Expected two classes: background and road")
     device = "cuda" if torch.cuda.is_available() and os.getenv("FAIR_FORCE_CPU") != "1" else "cpu"
     loader = _loader(dataset_chips["image"], dataset_labels, split_info["train_chip_names"], hyperparameters, True)
+    val_loader = _loader(dataset_chips["image"], dataset_labels, split_info["val_chip_names"], hyperparameters, False)
     model = load_model(resolve_path(base_model_weights)).to(device).train()
     optimizer = torch.optim.AdamW(model.parameters(), lr=hyperparameters.get("learning_rate", 1e-4))
+    train_losses: list[float] = []
+    val_losses: list[float] = []
     with mlflow_training_context(hyperparameters, model_name, base_model_id, dataset_id):
         for epoch in range(hyperparameters.get("epochs", 5)):
+            model.train()
             total_loss = steps = 0
             for images, labels in loader:
                 if not (labels != IGNORE).any():
@@ -83,10 +87,32 @@ def train_model(
                 steps += 1
             if not steps:
                 raise ValueError("No valid training pixels in the spatial training split")
-            mlflow.log_metric("train_loss", total_loss / steps, step=epoch)  # ty: ignore[possibly-missing-attribute]
+            train_losses.append(total_loss / steps)
+            val_losses.append(_mean_loss(model, val_loader, device))
+            mlflow.log_metric("train_loss", train_losses[-1], step=epoch)  # ty: ignore[possibly-missing-attribute]
+            mlflow.log_metric("val_loss", val_losses[-1], step=epoch)  # ty: ignore[possibly-missing-attribute]
+    log_loss_history(train_losses, val_losses)
     output = io.BytesIO()
     torch.save(model.cpu().state_dict(), output)
     return output.getvalue()
+
+
+def _mean_loss(model: Any, loader: Any, device: str) -> float:
+    import torch
+    from torch.nn.functional import cross_entropy
+
+    from .training import IGNORE
+
+    model.eval()
+    total_loss = steps = 0
+    with torch.inference_mode():
+        for images, labels in loader:
+            if (labels != IGNORE).any():
+                total_loss += cross_entropy(model(images.to(device)), labels.to(device), ignore_index=IGNORE).item()
+                steps += 1
+    if not steps:
+        raise ValueError("No valid validation pixels in the spatial validation split")
+    return total_loss / steps
 
 
 @step

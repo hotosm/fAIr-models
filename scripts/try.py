@@ -10,7 +10,8 @@
     just try 86 --labels=area.geojson --imagery='https://.../{z}/{x}/{y}'
     just try dinov3_damage --labels=area.geojson --imagery='pre=https://...' --imagery='post=https://...'
 
-Without --labels it fine-tunes on the model's sample, which only proves the pipeline runs.
+Without --labels it fine-tunes on the item's fair:finetune-example; --sample fine-tunes on the model's sample,
+which only proves the pipeline runs.
 Tested on Linux only. It runs the pull request's code with access to the Docker socket; read the diff first.
 """
 
@@ -22,7 +23,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -38,6 +39,9 @@ REGISTRY_CONTAINER = "fair-try-registry"
 REGISTRY_IMAGE = "registry:2.8.3"
 NETWORK = "fair-net"
 WORKER_LOGS = "see `docker compose -p fair logs worker`"
+FINETUNE_EXAMPLE_REL = "fair:finetune-example"
+# Files this repository serves once merged; a pull request adds them before they exist on develop.
+REPO_RAW = "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/"
 
 
 class StepError(Exception):
@@ -74,6 +78,10 @@ def read_env(path: Path) -> dict[str, str]:
     return dict(line.split("=", 1) for line in lines if line and not line.startswith("#"))
 
 
+def wants_gpu_steps(settings: dict[str, str], docker_runtimes: dict[str, object]) -> bool:
+    return "nvidia" in docker_runtimes and not settings.get("PIPELINE_STEP_RUNTIME")
+
+
 class FairStack:
     """fAIr's own compose file and example settings, run under the project name `fair`."""
 
@@ -88,7 +96,12 @@ class FairStack:
             require(response.is_success, f"HTTP {response.status_code} for fAIr {ref}/{name}")
             (FAIR_DIR / name).write_text(response.text)
         source = env_file or FAIR_DIR / "env_example"
-        (FAIR_DIR / ".env").write_text(source.read_text())
+        settings_text = source.read_text()
+        runtimes = json.loads(run("docker", "info", "--format", "{{json .Runtimes}}"))
+        if wants_gpu_steps(read_env(source), runtimes):
+            # Compose (checked on v5.8.1) takes the last of duplicate keys in .env.
+            settings_text += "\nPIPELINE_STEP_RUNTIME=nvidia\n"
+        (FAIR_DIR / ".env").write_text(settings_text)
         settings = read_env(FAIR_DIR / ".env")
         require("FAIR_DEV_TOKEN" in settings, f"{source} has no FAIR_DEV_TOKEN")
         return settings["FAIR_DEV_TOKEN"]
@@ -267,6 +280,7 @@ class TrainingData:
     zoom: int
     class_property: str | None
     origin: str
+    class_map: dict[str, str] = field(default_factory=dict)
 
     @classmethod
     def from_sample(cls, model_directory: Path, input_names: list[str]) -> "TrainingData":
@@ -316,6 +330,38 @@ class TrainingData:
             origin=f"{labels}",
         )
 
+    @classmethod
+    def from_example(cls, model_directory: Path, link: dict, input_names: list[str]) -> "TrainingData":
+        repo = model_directory.parent.parent
+        example = json.loads(read_href(link["href"], model_directory, repo))
+        xyz = [source for source in example["links"] if source["rel"] == "xyz"]
+        if len(input_names) == 1:
+            require(len(xyz) == 1, "the fine-tune example needs one xyz link to its imagery")
+            imagery = {input_names[0]: xyz[0]["href"]}
+        else:
+            titled = {source.get("title"): source["href"] for source in xyz}
+            missing = [name for name in input_names if name not in titled]
+            require(not missing, f"the fine-tune example lacks an xyz link for input {missing}")
+            imagery = {name: titled[name] for name in input_names}
+        labels = CACHE / "examples" / f"{example['id']}.geojson"
+        labels.parent.mkdir(parents=True, exist_ok=True)
+        labels.write_bytes(read_href(example["assets"]["labels"]["href"], model_directory, repo))
+        properties = example["properties"]
+        class_property = ",".join(properties["label:properties"]) if properties.get("label:properties") else None
+        data = cls.from_labels(labels, imagery, properties["dataset:zoom"], class_property)
+        return replace(data, origin=f"the fine-tune example {example['id']}", class_map=link.get("fair:class_map", {}))
+
+
+def read_href(href: str, model_directory: Path, repo: Path) -> bytes:
+    """A file this checkout holds (relative to the model, or a develop URL into this repository) or a download."""
+    if href.startswith(REPO_RAW):
+        return (repo / href.removeprefix(REPO_RAW)).read_bytes()
+    if not href.startswith(("http://", "https://")):
+        return (model_directory / href).read_bytes()
+    response = httpx.get(href, follow_redirects=True, timeout=120)
+    require(response.status_code == 200, f"{href} returned HTTP {response.status_code}")
+    return response.content
+
 
 class Trial:
     """One model taken from source to a base and a fine-tuned model in the local fAIr."""
@@ -331,6 +377,7 @@ class Trial:
         self.category = ""
         self.base_model_id = ""
         self.dataset_id = ""
+        self.class_map: dict[str, str] = {}
         self.training_id = 0
         self.local_model_id = ""
         self.local_model_title = ""
@@ -471,12 +518,17 @@ class Trial:
     def training_data(self) -> TrainingData:
         properties = self.source.item["properties"]
         input_names = [model_input["name"] for model_input in properties["mlm:input"]]
-        if not self.args.labels:
-            return TrainingData.from_sample(self.source.directory, input_names)
         zoom = self.args.zoom or properties["fair:preview"]["zoom"]["recommended"]
-        return TrainingData.from_labels(
-            self.args.labels, imagery_by_input(self.args.imagery, input_names), zoom, self.args.class_property
-        )
+        if self.args.labels:
+            return TrainingData.from_labels(
+                self.args.labels, imagery_by_input(self.args.imagery, input_names), zoom, self.args.class_property
+            )
+        if self.args.sample:
+            return TrainingData.from_sample(self.source.directory, input_names)
+        example = next((link for link in self.source.item["links"] if link["rel"] == FINETUNE_EXAMPLE_REL), None)
+        if example is None:
+            raise StepError(f"{self.source.name} doesn't link a {FINETUNE_EXAMPLE_REL}; pass --sample or --labels")
+        return TrainingData.from_example(self.source.directory, example, input_names)
 
     def create_aoi(self, bounds: tuple[float, float, float, float]) -> int:
         west, south, east, north = bounds
@@ -514,6 +566,7 @@ class Trial:
         dataset = self.api.wait(f"/datasets/{created['id']}/", {"built", "failed"}, 1800)
         require(dataset["status"] == "built", f"dataset build failed: {dataset['error'] or WORKER_LOGS}")
         self.dataset_id = created["stac_id"]
+        self.class_map = data.class_map
         return f"dataset {self.dataset_id} from {data.origin} at zoom {data.zoom}"
 
     def fine_tune(self) -> str:
@@ -524,6 +577,8 @@ class Trial:
         }
         if self.args.overrides:
             payload["overrides"] = self.args.overrides
+        if self.class_map:
+            payload["class_map"] = self.class_map
         created = self.api.post("/trainings/submit/", payload)
         training = self.api.wait(
             f"/trainings/{created['id']}/",
@@ -551,7 +606,12 @@ def parse_arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("target", help="fAIr-models PR number, or a model folder under models/")
     parser.add_argument("--model", help="model folder, when the PR changes more than one")
-    parser.add_argument("--labels", type=Path, help="GeoJSON labels to fine-tune on; default: the sample")
+    parser.add_argument(
+        "--labels", type=Path, help="GeoJSON labels to fine-tune on; default: the item's fair:finetune-example"
+    )
+    parser.add_argument(
+        "--sample", action="store_true", help="fine-tune on the sample, which only proves the pipeline runs"
+    )
     parser.add_argument(
         "--imagery",
         action="append",
@@ -580,6 +640,8 @@ def parse_arguments() -> argparse.Namespace:
         parser.error("--labels and --imagery go together")
     if not args.labels and (args.zoom or args.class_property):
         parser.error("--zoom and --class-property apply only with --labels")
+    if args.sample and args.labels:
+        parser.error("--sample and --labels exclude each other")
     if args.model and not args.target.isdigit():
         parser.error("--model applies only to a PR number")
     if args.labels and not args.labels.is_file():

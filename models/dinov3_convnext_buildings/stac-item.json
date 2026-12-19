@@ -425,6 +425,18 @@
       "href": "https://huggingface.co/LundAISociety/hot-models/tree/main/v1.1-a",
       "type": "text/html",
       "title": "LundAI Society, hot-models (v1.1-a): decoder, training and post-processing"
+    },
+    {
+      "rel": "fair:finetune-example",
+      "href": "https://huggingface.co/datasets/hotosm/fAIr-guru-td-buildings/raw/v0.4.1/stac/project-50793/project-50793.json",
+      "type": "application/geo+json",
+      "title": "KYC Nairobi Mapping (Tasking Manager project 50793), in the base model's test area",
+      "fair:class_map": {
+        "class=construction": "building",
+        "class=outbuilding": "building",
+        "class=tent": "building",
+        "class=yes": "building"
+      }
     }
   ]
 }

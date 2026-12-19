@@ -1,6 +1,10 @@
 {
   "type": "Feature",
   "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://stac-extensions.github.io/label/v1.0.1/schema.json",
+    "https://stac-extensions.github.io/web-map-links/v1.3.0/schema.json"
+  ],
   "id": "dinov3-damage-finetune-example",
   "geometry": {
     "type": "Polygon",
@@ -18,25 +22,53 @@
   "properties": {
     "title": "Trishuli building damage fine-tune example",
     "description": "OpenStreetMap building footprints near Trishuli, Nepal, labeled no-damage or destroyed on OpenAerialMap pre- and post-event imagery (Vantor, CC BY-NC 4.0). The base model didn't train on this area.",
-    "datetime": "2026-12-18T00:00:00Z"
+    "datetime": "2026-12-18T00:00:00Z",
+    "dataset:zoom": 18,
+    "dataset:labels": 788,
+    "label:description": "OpenStreetMap building footprints, each labelled no-damage or destroyed on the post-event imagery.",
+    "label:type": "vector",
+    "label:properties": ["class"],
+    "label:classes": [
+      {
+        "name": "class",
+        "classes": ["destroyed", "no-damage"]
+      }
+    ],
+    "label:tasks": ["classification"],
+    "label:methods": ["manual"],
+    "label:overviews": [
+      {
+        "property_key": "class",
+        "counts": [
+          {
+            "name": "no-damage",
+            "count": 650
+          },
+          {
+            "name": "destroyed",
+            "count": 138
+          }
+        ]
+      }
+    ]
   },
   "links": [
     {
-      "rel": "source",
+      "rel": "xyz",
       "href": "https://api.imagery.hotosm.org/raster/collections/openaerialmap/tiles/WebMercatorQuad/{z}/{x}/{y}?assets=visual&ids=6a92f09910691da75dd828c3",
-      "title": "Imagery for input pre"
+      "title": "pre"
     },
     {
-      "rel": "source",
+      "rel": "xyz",
       "href": "https://api.imagery.hotosm.org/raster/collections/openaerialmap/tiles/WebMercatorQuad/{z}/{x}/{y}?assets=visual&ids=6a9fc8629626406760102f7d",
-      "title": "Imagery for input post"
+      "title": "post"
     }
   ],
   "assets": {
     "labels": {
       "href": "https://huggingface.co/datasets/kshitijrajsharma/share/resolve/main/dinov3_damage/trishuli_finetune_labels.geojson",
       "type": "application/geo+json",
-      "roles": ["labels"]
+      "roles": ["labels", "labels-vector"]
     }
   }
 }

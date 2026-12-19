@@ -123,6 +123,31 @@ def test_train_model(
     assert any(key.startswith("net.dmg_head") for key in state["state_dict"])
 
 
+def test_train_model_logs_train_and_val_loss_per_epoch(
+    monkeypatch: pytest.MonkeyPatch,
+    toy_chips: Path,
+    toy_labels: Path,
+    toy_pre_chips: Path,
+    pretrained_weights: str,
+    split_info: dict[str, Any],
+) -> None:
+    from models.dinov3_damage import pipeline
+
+    history = []
+    monkeypatch.setattr(pipeline, "log_loss_history", lambda train, val: history.append((train, val)))
+    pipeline.train_model.entrypoint(
+        dataset_chips={"post": str(toy_chips), "pre": str(toy_pre_chips)},
+        dataset_labels=str(toy_labels),
+        base_model_weights=pretrained_weights,
+        hyperparameters={**TRAINING_HYPERPARAMETERS, "epochs": 2, "batch_size": 2, "early_stop_patience": 5},
+        split_info=split_info,
+        num_classes=DAMAGE_CLASS_COUNT,
+    )
+    [(train_losses, val_losses)] = history
+    assert len(train_losses) == len(val_losses) == 2
+    assert all(loss > 0 for loss in train_losses + val_losses)
+
+
 def test_train_model_rejects_a_class_count_other_than_four(
     toy_chips: Path, toy_labels: Path, toy_pre_chips: Path, split_info: dict[str, Any]
 ) -> None:
@@ -161,7 +186,16 @@ def test_train_model_ships_the_fine_tuned_checkpoint_only_when_val_f1_improves(
     fine_tuned.write_bytes(b"fine-tuned")
     result = SimpleNamespace(delta=delta, best_ckpt=fine_tuned, to_dict=dict)
     calls = []
-    monkeypatch.setattr(fewshot_damage, "fit_damage_windows", lambda *args, **kwargs: calls.append(kwargs) or result)
+
+    def fit(train_windows: object, val_windows: object, out_dir: Path, **kwargs: object) -> SimpleNamespace:
+        calls.append(kwargs)
+        (out_dir / "lightning" / "version_0").mkdir(parents=True)
+        (out_dir / "lightning" / "version_0" / "metrics.csv").write_text(
+            "epoch,train/loss_epoch,val/loss\n0,,0.5\n0,0.6,\n"
+        )
+        return result
+
+    monkeypatch.setattr(fewshot_damage, "fit_damage_windows", fit)
 
     checkpoint = train_model.entrypoint(
         dataset_chips={"post": str(toy_chips), "pre": str(toy_pre_chips)},

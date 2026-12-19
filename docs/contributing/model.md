@@ -220,17 +220,26 @@ def train_model(
     train_loader = build_loader(dataset_chips["image"], dataset_labels, split_info, split="train")
     val_loader = build_loader(dataset_chips["image"], dataset_labels, split_info, split="val")
     best_score, best_weights = score(model, val_loader), checkpoint_bytes(model)
+    train_losses, val_losses = [], []
     with mlflow_training_context(hyperparameters, model_name, base_model_id, dataset_id):
         for epoch in range(hyperparameters.get("epochs", 10)):
-            mlflow.log_metric("train_loss", run_epoch(model, train_loader), step=epoch)
+            train_losses.append(run_epoch(model, train_loader))
+            val_losses.append(val_loss(model, val_loader))
+            mlflow.log_metric("train_loss", train_losses[-1], step=epoch)
             if (epoch_score := score(model, val_loader)) > best_score:
                 best_score, best_weights = epoch_score, checkpoint_bytes(model)
+    log_loss_history(train_losses, val_losses)
     return best_weights
 ```
 
-`load_model`, `build_loader`, `run_epoch`, `score` and `checkpoint_bytes` stand for the model's own
-code. `CheckpointBytesMaterializer` is in `fair.zenml.materializers` and `mlflow_training_context`
-in `fair.zenml.instrumentation`.
+`load_model`, `build_loader`, `run_epoch`, `val_loss`, `score` and `checkpoint_bytes` stand for the
+model's own code. `CheckpointBytesMaterializer` is in `fair.zenml.materializers`,
+`mlflow_training_context` in `fair.zenml.instrumentation` and `log_loss_history` in
+`fair.zenml.metrics`.
+
+`log_loss_history` is required: promotion turns it into the local model's `training-metrics` asset,
+which fAIr draws as the loss chart in the model details, and CI's integration test fails a
+trainable model whose promoted fine-tune lacks it.
 
 #### evaluate_model
 
@@ -588,6 +597,20 @@ To read the scores, open the model picker, pick the fine-tuned model and click V
 the base model's score on the same split. "Data splits" maps the train and validation areas.
 
 [![Model details of a fine-tuned DINOv3 ConvNeXt buildings model, with each score and its change from the base model](images/try-details-scores.jpg){ width="520" }](images/try-details-scores.jpg)
+
+When Docker has the
+[NVIDIA runtime](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html),
+`just try` sets `PIPELINE_STEP_RUNTIME=nvidia` so fine-tuning can use the GPU. To keep it on the
+CPU, pass `--env-file` with a copy of fAIr's
+[`env_example`](https://github.com/hotosm/fAIr/blob/develop/env_example) that sets
+`PIPELINE_STEP_RUNTIME=runc`.
+
+fAIr reads this setting only when it first creates its ZenML stack. To change it afterwards,
+remove fAIr, which deletes its models and datasets, then run `just try` again:
+
+```bash
+docker compose -p fair -f ~/.cache/fair-try/fair/docker-compose.yml down -v
+```
 
 ## Prediction-only models
 

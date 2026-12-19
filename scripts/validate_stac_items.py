@@ -14,7 +14,7 @@ from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
 from fair.sample import unpack_sample
-from fair.stac.label_classes import LabelClassError, adapt_features
+from fair.stac.label_classes import LabelClassError, adapt_features, resolve_classes
 from fair.stac.validators import (
     is_trainable,
     validate_compatibility,
@@ -27,9 +27,17 @@ SAMPLE_MAX_BYTES = 5 * 1024 * 1024
 SAMPLE_MIN_CHIPS = 25  # CI times predict on 25 sample chips (scripts/benchmark_inference.py)
 SPLITS = ("train", "validate", "test")
 FINETUNE_EXAMPLE_REL = "fair:finetune-example"
+LABEL_EXTENSION = "https://stac-extensions.github.io/label/"
+REPO_ROOT = Path(__file__).resolve().parent.parent
+# Files this repository serves once merged; a pull request adds them before they exist on develop.
+REPO_RAW = "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/"
+# Models whose upstream split and held-out scores are not published yet.
+FINETUNE_PROOF_PENDING = {"yolo_swag_waste_grid_segmentation"}
 
 
 def fetch_json(href: str) -> dict:
+    if href.startswith(REPO_RAW):
+        return json.loads((REPO_ROOT / href.removeprefix(REPO_RAW)).read_text())
     response = httpx.get(href, follow_redirects=True, timeout=60)
     response.raise_for_status()
     return response.json()
@@ -41,7 +49,7 @@ def split_areas(model: pystac.Item) -> tuple[dict, list[str]]:
         return {}, ["trainable model lacks a splits asset with its train, validate and test areas"]
     try:
         features = fetch_json(splits.href)["features"]
-    except (httpx.HTTPError, ValueError, KeyError) as exc:  # report it beside the other models' results
+    except (httpx.HTTPError, OSError, ValueError, KeyError) as exc:  # report it beside the other models' results
         return {}, [f"splits asset {splits.href} is not a readable GeoJSON FeatureCollection: {exc}"]
     areas = {
         name: unary_union([shape(f["geometry"]) for f in features if f["properties"].get("ml-aoi:split") == name])
@@ -54,25 +62,55 @@ def finetune_example_errors(model: pystac.Item, model_dir: Path, train_area: Bas
     links = [link for link in model.links if link.rel == FINETUNE_EXAMPLE_REL]
     if len(links) != 1:
         return [f"trainable model needs one {FINETUNE_EXAMPLE_REL} link to an area it can be fine-tuned on"]
-    example_path = (model_dir / links[0].href).resolve()
-    if not example_path.is_file():
-        return [f"{FINETUNE_EXAMPLE_REL} link points to {example_path}, which doesn't exist"]
-    example = pystac.Item.from_file(str(example_path))
-    errors = [f"fine-tune example: {err}" for err in validate_model_asset_urls(example, required_keys=("labels",))]
-    sources = {link.title for link in example.links if link.rel == "source"}
-    inputs = [model_input["name"] for model_input in model.properties["mlm:input"]]
-    errors += [
-        f"fine-tune example lacks a source link titled 'Imagery for input {name}'"
-        for name in inputs
-        if f"Imagery for input {name}" not in sources
-    ]
+    href = links[0].href
+    if href.startswith(("http://", "https://")):
+        try:
+            example_dict = fetch_json(href)
+        except (httpx.HTTPError, OSError, ValueError) as exc:  # report it beside the other models' results
+            return [f"{FINETUNE_EXAMPLE_REL} link {href} is not a readable STAC item: {exc}"]
+    else:
+        example_path = (model_dir / href).resolve()
+        if not example_path.is_file():
+            return [f"{FINETUNE_EXAMPLE_REL} link points to {example_path}, which doesn't exist"]
+        example_dict = json.loads(example_path.read_text())
+    example = pystac.Item.from_dict(example_dict)
+    errors = []
+    if not any(uri.startswith(LABEL_EXTENSION) for uri in example.stac_extensions):
+        errors.append("fine-tune example doesn't declare the STAC Label extension")
+    if not isinstance(example.properties.get("dataset:zoom"), int):
+        errors.append("fine-tune example lacks dataset:zoom, the zoom its imagery is read at")
+    labels = example.assets.get("labels")
+    if labels is None:
+        errors.append("fine-tune example lacks a labels asset")
+    elif labels.href.startswith(REPO_RAW):
+        if not (REPO_ROOT / labels.href.removeprefix(REPO_RAW)).is_file():
+            errors.append(f"fine-tune example labels {labels.href} aren't in this repository")
+    else:
+        errors += [f"fine-tune example: {err}" for err in validate_model_asset_urls(example, required_keys=("labels",))]
+    errors += [f"fine-tune example {err}" for err in example_imagery_errors(example_dict, model)]
+    try:
+        resolve_classes(example.properties, model.properties, links[0].extra_fields.get("fair:class_map"))
+    except LabelClassError as exc:  # report it beside the other models' results
+        errors.append(f"fine-tune example classes: {exc}")
     if train_area is not None and shape(example.geometry).intersection(train_area).area > 0:
         errors.append("fine-tune example overlaps the base model's train area; pick an area it didn't train on")
     return errors
 
 
+def example_imagery_errors(example: dict, model: pystac.Item) -> list[str]:
+    """Errors in the fine-tune example's xyz imagery: one link for a single input, else one titled with each input."""
+    inputs = [model_input["name"] for model_input in model.properties["mlm:input"]]
+    links = [link for link in example.get("links", []) if link["rel"] == "xyz"]
+    if len(inputs) == 1:
+        return [] if len(links) == 1 else ["needs one xyz link to its imagery"]
+    titled = {link.get("title") for link in links}
+    return [f"lacks an xyz link titled '{name}' for that input" for name in inputs if name not in titled]
+
+
 def finetune_proof_errors(model: pystac.Item, model_dir: Path) -> list[str]:
     """Errors in a trainable model's scores, split areas, pretraining source and fine-tune example."""
+    if model_dir.name in FINETUNE_PROOF_PENDING:
+        return []
     properties = model.properties
     errors = []
     if properties.get("mlm:pretrained") and not properties.get("mlm:pretrained_source"):

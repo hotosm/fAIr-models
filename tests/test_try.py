@@ -17,6 +17,19 @@ _spec.loader.exec_module(try_script)
 TITILER = "https://titiler.example/cog/tiles/WebMercatorQuad/{z}/{x}/{y}@1x?url=https%3A%2F%2Fexample%2Fpost.tif"
 
 
+@pytest.mark.parametrize("settings", [{}, {"PIPELINE_STEP_RUNTIME": ""}])
+def test_steps_get_the_gpu_when_docker_has_the_nvidia_runtime(settings: dict[str, str]) -> None:
+    assert try_script.wants_gpu_steps(settings, {"runc": {}, "nvidia": {}})
+
+
+def test_steps_keep_the_default_runtime_without_nvidia() -> None:
+    assert not try_script.wants_gpu_steps({}, {"runc": {}})
+
+
+def test_a_runtime_set_in_the_settings_is_kept() -> None:
+    assert not try_script.wants_gpu_steps({"PIPELINE_STEP_RUNTIME": "runc"}, {"runc": {}, "nvidia": {}})
+
+
 def test_bare_imagery_url_goes_to_the_only_input() -> None:
     assert try_script.imagery_by_input([TITILER], ["image"]) == {"image": TITILER}
 
@@ -81,13 +94,63 @@ def test_finetune_example_gives_its_imagery_and_downloaded_labels(tmp_path: Path
     monkeypatch.setattr(try_script, "CACHE", tmp_path)
     monkeypatch.setattr(try_script.httpx, "get", lambda href, **kwargs: try_script.httpx.Response(200, json=labels))
 
-    data = try_script.TrainingData.from_example(model_dir, link, ["pre", "post"], 18)
+    data = try_script.TrainingData.from_example(model_dir, link, ["pre", "post"])
 
     assert data.imagery["pre"].endswith("ids=6a92f09910691da75dd828c3")
     assert data.imagery["post"].endswith("ids=6a9fc8629626406760102f7d")
     assert json.loads(data.labels.read_text()) == labels
     assert data.bounds == (85.13, 27.88, 85.14, 27.9)
     assert data.zoom == 18
+    assert data.class_property == "class"
+
+
+def test_fine_tune_sends_the_example_class_map(tmp_path: Path) -> None:
+    trial = _trial("dinov3_convnext_buildings", overrides=None, train_timeout=1)
+    trial.base_model_id, trial.dataset_id, trial.class_map = "base", "dataset", {"class=yes": "building"}
+    posted = {}
+
+    class Api:
+        def post(self, path: str, payload: dict) -> dict:
+            posted.update(payload)
+            return {"id": 1}
+
+        def wait(self, *args: object) -> dict:
+            return {"status": "completed"}
+
+    trial.api = Api()
+    trial.fine_tune()
+
+    assert posted["class_map"] == {"class=yes": "building"}
+
+
+def test_finetune_example_reads_develop_urls_into_this_repository_from_the_checkout(
+    tmp_path: Path, monkeypatch
+) -> None:
+    model_dir = tmp_path / "models" / "m"
+    model_dir.mkdir(parents=True)
+    line = {"type": "LineString", "coordinates": [[85.5, 27.6], [85.6, 27.7]]}
+    labels = {"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {}, "geometry": line}]}
+    (model_dir / "labels.geojson").write_text(json.dumps(labels))
+    example = {
+        "id": "local-example",
+        "properties": {"dataset:zoom": 19, "label:properties": ["highway"]},
+        "links": [{"rel": "xyz", "href": "https://tiles.example/{z}/{x}/{y}"}],
+        "assets": {"labels": {"href": try_script.REPO_RAW + "models/m/labels.geojson"}},
+    }
+    (model_dir / "example.json").write_text(json.dumps(example))
+    monkeypatch.setattr(try_script, "CACHE", tmp_path / "cache")
+
+    def no_download(href: str, **kwargs: object) -> None:
+        raise AssertionError(f"downloaded {href}")
+
+    monkeypatch.setattr(try_script.httpx, "get", no_download)
+
+    data = try_script.TrainingData.from_example(model_dir, {"href": "example.json"}, ["image"])
+
+    assert data.imagery == {"image": "https://tiles.example/{z}/{x}/{y}"}
+    assert data.zoom == 19
+    assert data.class_property == "highway"
+    assert data.geometry_type == "line"
 
 
 def _trial(model: str, **args: object) -> Any:
@@ -110,6 +173,14 @@ def test_training_data_uses_the_sample_when_asked(monkeypatch) -> None:
     assert _trial("dinov3_damage", sample=True).training_data() == "sample"
 
 
-def test_training_data_without_a_finetune_example_stops() -> None:
+def test_training_data_without_a_finetune_example_stops(tmp_path: Path) -> None:
+    model_dir = tmp_path / "models" / "chesapeake_rsc_v2"
+    model_dir.mkdir(parents=True)
+    item = json.loads((Path(__file__).parent.parent / "models" / "chesapeake_rsc_v2" / "stac-item.json").read_text())
+    item["links"] = [link for link in item["links"] if link["rel"] != "fair:finetune-example"]
+    (model_dir / "stac-item.json").write_text(json.dumps(item))
+    trial = _trial("chesapeake_rsc_v2")
+    trial.source = try_script.ModelSource.from_checkout("chesapeake_rsc_v2", tmp_path)
+
     with pytest.raises(try_script.StepError, match="doesn't link a fair:finetune-example"):
-        _trial("chesapeake_rsc_v2").training_data()
+        trial.training_data()

@@ -96,8 +96,9 @@ dataset's `train_count`, `val_count` and `test_count`. fAIr lists each declared 
 measured on the test split, so report test-split scores; otherwise it labels them as validation
 scores.
 
-The `splits` asset, of type `application/geo+json`, is a FeatureCollection whose features carry
-an `ml-aoi:split` property.
+The `splits` asset, of type `application/geo+json`, is a FeatureCollection whose features each
+carry an `ml-aoi:split` property of `train`, `validate` or `test`. It can live in this repository, linked by its raw URL on `develop`, as
+the [chesapeake_rsc_v2 splits](https://github.com/hotosm/fAIr-models/blob/develop/models/chesapeake_rsc_v2/splits.geojson) do.
 fAIr draws it as the "Data splits" map. The
 [dinov3_damage item](https://github.com/hotosm/fAIr-models/blob/develop/models/dinov3_damage/stac-item.json)
 has one.
@@ -109,17 +110,33 @@ A trainable base item links one fine-tune area outside its `train` split:
 ```json
 {
   "rel": "fair:finetune-example",
-  "href": "./finetune-example.json",
+  "href": "https://huggingface.co/datasets/hotosm/fAIr-guru-td-buildings/raw/v0.4.1/stac/project-50793/project-50793.json",
   "type": "application/geo+json"
 }
 ```
 
-`finetune-example.json`, beside the item, is a STAC item whose `geometry` covers its labels. Its
-`labels` asset is a public URL of the GeoJSON labels, each with its model class in a `class`
-property, and one `source` link per model input, titled `Imagery for input <name>`, holds the
-tile URL, as in the
-[dinov3_damage example](https://github.com/hotosm/fAIr-models/blob/develop/models/dinov3_damage/finetune-example.json).
-`just try` fine-tunes on it at the `fair:preview` recommended zoom.
+The link points to a STAC item in the format of the
+[fAIr Open Mapping Gurus datasets](https://huggingface.co/datasets/hotosm/fAIr-guru-stac): link a
+Guru item when one fits the model, or add `finetune-example.json` beside the item. The item needs:
+
+| Field                               | Content                                                                                               |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `geometry`                          | The area its labels cover                                                                             |
+| `stac_extensions`                   | The [Label extension](https://github.com/stac-extensions/label)                                       |
+| `label:properties`, `label:classes` | The label property and its classes, each matching a model class by its `fair:osm_tags` or its name    |
+| `dataset:zoom`                      | The zoom `just try` reads the imagery at                                                              |
+| `labels` asset                      | The GeoJSON labels                                                                                    |
+| `xyz` link                          | The imagery tile URL; for a model with several inputs, one link per input, titled with the input name |
+
+The [dinov3_damage example](https://github.com/hotosm/fAIr-models/blob/develop/models/dinov3_damage/finetune-example.json)
+has two inputs. A file this repository holds is linked by its raw URL on `develop`
+(`https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/<model>/...`);
+`just validate` and `just try` read such URLs from the checkout, so a pull request can add the file.
+
+When the example's classes match no model class by tag or name, map them on the link with
+`fair:class_map`, which takes the same `"property=value": "model class"` pairs as fAIr's training
+`class_map`, as in the
+[dinov3_convnext_buildings item](https://github.com/hotosm/fAIr-models/blob/develop/models/dinov3_convnext_buildings/stac-item.json).
 
 ## fair:split_spec
 

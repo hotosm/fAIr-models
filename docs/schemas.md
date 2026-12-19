@@ -31,7 +31,7 @@ MLM and the other extensions don't define these, so fAIr adds them:
 - `fair:flops`: the compute cost of a prediction
 - `fair:osm_tags`: the OSM tags that belong to a class, or that a `*_geojson_uri` input fetches by default ([Classification](https://github.com/stac-extensions/classification#class-object) doesn't define one)
 - `fair:optional`: an input a prediction may leave out ([MLM input](https://github.com/stac-extensions/mlm/blob/v1.5.1/README.md#model-input-object) doesn't define one)
-- `fair:finetune-example`: a link relation, set in `links`, to an area a base model can be fine-tuned on. MLM's `derived_from` links a model's own training, validation and test data ([MLM best practices](https://github.com/stac-extensions/mlm/blob/main/best-practices.md)), and the deprecated [Example Links](https://github.com/stac-extensions/example-links) `example` relation describes code examples
+- `fair:finetune-example`: a link relation, set in `links`, to a STAC item with the Label extension that describes a labeled area the base model can be fine-tuned on. MLM uses `derived_from` for the data a model was trained, validated and tested on ([MLM best practices](https://github.com/stac-extensions/mlm/blob/v1.5.1/best-practices.md)), and the `example` relation of the deprecated [Example Links](https://github.com/stac-extensions/example-links) extension links to code, so neither covers it
 
 [Model STAC item](contributing/model-item.md) documents every field.
 

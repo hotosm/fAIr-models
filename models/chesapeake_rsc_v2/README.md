@@ -2,7 +2,7 @@
 
 ChesapeakeRSC v2 extracts road centerlines from RGB aerial imagery, including roads obscured by tree canopy. It uses a U-Net with a ResNet-18 encoder trained on 0.6 m NAIP imagery in the U.S. Mid-Atlantic.
 
-The [MIT-licensed weights](https://huggingface.co/isaaccorley/chesapeakersc-v2) score 79.0% road pixel F1 (82.6% precision, 75.6% recall) on 11,345 test chips from held-out counties. The [CC0 dataset](https://huggingface.co/datasets/isaaccorley/chesapeakersc-v2) provides the chip schema, manifests, and county splits.
+The [MIT-licensed weights](https://huggingface.co/isaaccorley/chesapeakersc-v2) score 79.0% road pixel F1 (82.6% precision, 75.6% recall) on 11,345 test chips from held-out counties. The model card reports no IoU; the item's 65.3% road IoU is computed from that F1 as F1 / (2 - F1), which assumes the card pools pixels over all test chips. The [CC0 dataset](https://huggingface.co/datasets/isaaccorley/chesapeakersc-v2) provides the chip schema, manifests, and county splits.
 
 ## Inference
 

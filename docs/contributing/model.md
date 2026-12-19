@@ -448,7 +448,9 @@ The stages follow these rules:
 - install with `uv pip install`
 - `ARG FAIR_PY_OPS_VERSION=<version>` sits above the first `FROM`; each stage that installs
   fair-py-ops repeats the bare `ARG FAIR_PY_OPS_VERSION` and installs
-  `fair-py-ops[<extras>]==${FAIR_PY_OPS_VERSION}`, so a release bump changes one line
+  `fair-py-ops[<extras>]==${FAIR_PY_OPS_VERSION}`, so a release bump changes one line. To check
+  a release before the bump, run `build-model-images.yml` by hand with `fair_py_ops_version`:
+  it builds and tests every model with that release and doesn't push the images
 - `builder` installs `fair-py-ops[k8s,serve]`, `test` installs `fair-py-ops[test]` with
   `uv pip install --system`, and `inference-builder` installs `fair-py-ops[serve]`; `k8s` and
   `test` include `pipeline`, which brings ZenML and MLflow

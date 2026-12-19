@@ -17,6 +17,11 @@ on:
       - "scripts/benchmark_inference.py"
       - "fair/schemas/v1.0.0/base-model/schema.json"
   workflow_dispatch:
+    inputs:
+      fair_py_ops_version:
+        description: "fair-py-ops release to build and test every model with, without pushing images (empty: each Dockerfile's pin)"
+        required: false
+        type: string
 
 env:
   REGISTRY: ghcr.io
@@ -87,6 +92,7 @@ jobs:
         with:
           context: .
           file: ${{ matrix.path }}/Dockerfile
+          build-args: ${{ inputs.fair_py_ops_version && format('FAIR_PY_OPS_VERSION={0}', inputs.fair_py_ops_version) || '' }}
           target: test
           load: true
           tags: ${{ matrix.name }}:test
@@ -125,12 +131,13 @@ jobs:
         with:
           context: .
           file: ${{ matrix.path }}/Dockerfile
+          build-args: ${{ inputs.fair_py_ops_version && format('FAIR_PY_OPS_VERSION={0}', inputs.fair_py_ops_version) || '' }}
           target: runtime
           load: true
           tags: ${{ matrix.name }}:runtime
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=${{ matrix.name }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+          cache-to: ${{ !inputs.fair_py_ops_version && format('type=gha,mode=max,scope={0}', matrix.name) || '' }}
 
       - name: Check the training image ships CUDA
         if: matrix.trainable
@@ -144,7 +151,7 @@ jobs:
             "import torch; assert torch.version.cuda, f'mlm:training declares cuda but torch {torch.__version__} is CPU-only'; print('torch', torch.__version__, 'CUDA', torch.version.cuda)"
 
       - name: Push runtime image
-        if: ${{ !github.event.pull_request.head.repo.fork }}
+        if: ${{ !github.event.pull_request.head.repo.fork && !inputs.fair_py_ops_version }}
         run: |
           while IFS= read -r tag; do
             [[ -n "$tag" ]] || continue
@@ -167,12 +174,13 @@ jobs:
         with:
           context: .
           file: ${{ matrix.path }}/Dockerfile
+          build-args: ${{ inputs.fair_py_ops_version && format('FAIR_PY_OPS_VERSION={0}', inputs.fair_py_ops_version) || '' }}
           target: inference
           load: true
           tags: ${{ matrix.name }}:inference
           labels: ${{ steps.inference-meta.outputs.labels }}
           cache-from: type=gha,scope=${{ matrix.name }}-inference
-          cache-to: type=gha,mode=max,scope=${{ matrix.name }}-inference
+          cache-to: ${{ !inputs.fair_py_ops_version && format('type=gha,mode=max,scope={0}-inference', matrix.name) || '' }}
 
       - name: Smoke test inference image (baseline ONNX, one-shot)
         run: |
@@ -244,7 +252,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Push inference image
-        if: ${{ !github.event.pull_request.head.repo.fork }}
+        if: ${{ !github.event.pull_request.head.repo.fork && !inputs.fair_py_ops_version }}
         run: |
           while IFS= read -r tag; do
             [[ -n "$tag" ]] || continue

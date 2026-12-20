@@ -332,7 +332,7 @@
   },
   "assets": {
     "checkpoint": {
-      "href": "https://huggingface.co/LundAISociety/hot-models/resolve/main/fair/lundai-convnext-buildings/v1.1-a/lundai_convnext_buildings.pt",
+      "href": "https://huggingface.co/hotosm/dinov3-convnext-buidlings/resolve/91a43f8eee9c5c0932b84af14add0633e56ec308/model.pt",
       "title": "Pretrained PyTorch checkpoint (frozen ConvNeXt and decoder)",
       "type": "application/octet-stream; framework=pytorch",
       "roles": ["mlm:model", "mlm:weights"],
@@ -350,7 +350,7 @@
       ]
     },
     "model": {
-      "href": "https://huggingface.co/LundAISociety/hot-models/resolve/main/fair/lundai-convnext-buildings/v1.1-a/lundai_convnext_buildings.onnx",
+      "href": "https://huggingface.co/hotosm/dinov3-convnext-buidlings/resolve/91a43f8eee9c5c0932b84af14add0633e56ec308/model.onnx",
       "title": "Portable ONNX model for inference",
       "type": "application/octet-stream; framework=onnx",
       "roles": ["mlm:model", "mlm:compiled"],
@@ -395,7 +395,7 @@
       "title": "Model README"
     },
     "splits": {
-      "href": "https://huggingface.co/hotosm/dinov3-convnext-buidlings/resolve/main/splits.geojson",
+      "href": "https://huggingface.co/hotosm/dinov3-convnext-buidlings/resolve/91a43f8eee9c5c0932b84af14add0633e56ec308/splits.geojson",
       "type": "application/geo+json",
       "title": "hot-dataset v1.1 train, validation and test areas, one feature per split and project",
       "roles": ["metadata"]
@@ -422,9 +422,9 @@
     },
     {
       "rel": "cite-as",
-      "href": "https://huggingface.co/LundAISociety/hot-models/tree/main/v1.1-a",
+      "href": "https://huggingface.co/hotosm/dinov3-convnext-buidlings/tree/91a43f8eee9c5c0932b84af14add0633e56ec308",
       "type": "text/html",
-      "title": "LundAI Society, hot-models (v1.1-a): decoder, training and post-processing"
+      "title": "LundAI Society, dinov3-convnext-buildings (decoder v1.1-a), published by HOT: decoder, training and post-processing"
     },
     {
       "rel": "fair:finetune-example",

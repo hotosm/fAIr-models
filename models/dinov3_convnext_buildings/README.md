@@ -44,15 +44,15 @@ output is GeoJSON polygons in EPSG:4326, one per building, each with a confidenc
 ## Pretraining
 
 LundAI Society designed the model (the decoder, the vector-field instances and the regular outlines),
-cleaned the training data and trained the decoder. It published the decoder as
-[`v1.1-a`](https://huggingface.co/LundAISociety/hot-models/tree/main/v1.1-a) of
-[LundAISociety/hot-models](https://huggingface.co/LundAISociety/hot-models). It was trained on
+cleaned the training data and trained the decoder, which it named `v1.1-a`. The weights are in
+[hotosm/dinov3-convnext-buidlings](https://huggingface.co/hotosm/dinov3-convnext-buidlings/tree/91a43f8eee9c5c0932b84af14add0633e56ec308):
+`training/decoder.pt` is the decoder, and `model.pt` and `model.onnx` add the encoder. The decoder was trained on
 [LundAISociety/hot-dataset](https://huggingface.co/datasets/LundAISociety/hot-dataset) v1.1, which has z19 OAM tiles from HOT
 Tasking Manager projects with cleaned OSM labels. Cleaning realigned misaligned labels, removed nested and duplicate polygons
 and dropped empty tiles. Only the decoder was trained, on top of the frozen ConvNeXt-T, with random shifts, scaling, rotation
 and mirroring. The loss is soft BCE + dice on the interior and the perimeter, plus squared error on the vector, weighted
 1 : 2 : 4. The default inference settings, including the keep rule, come from a sweep on the training run's tiles
-(`v1.1-a/postprocess.json`).
+(`training/postprocess.json`).
 
 ## Results
 
@@ -265,8 +265,8 @@ tile, measured on a loaded machine, so this figure is an upper bound. The infere
 ## Citation
 
 - Siméoni et al., _DINOv3_, 2025. [arXiv:2508.10104](https://arxiv.org/abs/2508.10104)
-- LundAI Society, _hot-models_ (v1.1-a).
-  [huggingface.co/LundAISociety/hot-models](https://huggingface.co/LundAISociety/hot-models/tree/main/v1.1-a)
+- LundAI Society, _dinov3-convnext-buildings_ (decoder v1.1-a), published by HOT.
+  [huggingface.co/hotosm/dinov3-convnext-buidlings](https://huggingface.co/hotosm/dinov3-convnext-buidlings/tree/91a43f8eee9c5c0932b84af14add0633e56ec308)
 
 ## License
 

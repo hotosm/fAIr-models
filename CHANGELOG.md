@@ -12,6 +12,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - add ZenML integration for model promotion and STAC catalog synchronization
 - implement STAC catalog management and builders for datasets and models
 
+## v0.8.0 (2026-12-20)
+
+### Feat
+
+- **unet-effb4-buildings**: link a Banepa fine-tune example
+- **unet-effb4-buildings**: publish the base model's split map
+- **unet-effb4-buildings**: predict areas with a sliding window
+- **unet-effb4-buildings**: migrate to named inputs and complete model card
+- **unet-effb4-buildings**: switch to unet-buildings-autorun-v2 weights
+- **models**: add unet-effb4-buildings instance segmentation model
+- **ffdamage_xbd**: Eaton fire fine-tune example
+- **ffdamage_xbd**: base model scores, split areas, Eaton preview
+- **ffdamage_xbd**: cost-limited cutoffs, damage weight, fAIr 0.7
+- **ffdamage_xbd**: port to fAIr 0.5 (predict.py, tuned cutoffs, baseline metrics)
+- **ffdamage_xbd**: packed Bidur sample, compute fields, gsd
+- **models**: add ffdamage_xbd, footprint-free building damage points
+- **ci**: require loss history and Guru-format fine-tune examples, add chesapeake scores and splits
+- **ci**: require base model scores, splits, pretraining source and a fine-tune example
+- **dinov3_convnext_buildings**: publish base model scores and splits
+- show the ConvNeXt buildings sample in Freetown
+
+### Fix
+
+- **unet-effb4-buildings**: ship CUDA torch in the training image
+- **unet-effb4-buildings**: fine-tune all four output channels
+- **unet-effb4-buildings**: score the base model on benchmark chips outside training
+- **unet-effb4-buildings**: split small areas with smaller tile blocks
+- **unet-effb4-buildings**: publish the train/val split and model cost
+- **unet-effb4-buildings**: align with develop's output and label contract
+- **unet-effb4-buildings**: pin weights to a Hugging Face revision and link develop
+- **unet-effb4-buildings**: whitelist model dir in Dockerfile.dockerignore
+- **unet-effb4-buildings**: make CI pass
+- **dinov3_damage**: declare all three footprint tags on buildings_geojson_uri
+- **dinov3_damage**: include damaged:building footprints and centre the sample on the best-aligned area
+- **models**: link the SWAG pretraining source and reword the damage score sentence
+
+### Refactor
+
+- **unet-effb4-buildings**: follow the develop model contract
+
 ## v0.7.1 (2026-12-15)
 
 ### Fix

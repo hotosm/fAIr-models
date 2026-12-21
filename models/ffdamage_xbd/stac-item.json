@@ -56,7 +56,7 @@
     "providers": [
       {
         "name": "Michele Lanfranconi, EPFL (VITA lab)",
-        "roles": ["processor"],
+        "roles": ["producer", "processor"],
         "url": "https://www.epfl.ch/labs/vita/",
         "description": "Author of the ffdamage recipe (model, training, decoding, export), developed as an EPFL master's thesis."
       },

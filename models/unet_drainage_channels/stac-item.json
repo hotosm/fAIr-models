@@ -214,26 +214,6 @@
         "max": 0.01
       },
       {
-        "key": "scheduler",
-        "name": "Learning rate schedule",
-        "description": "Cosine decay of the learning rate to zero over training, or a constant rate.",
-        "type": "str",
-        "default": "cosine",
-        "values": [
-          "cosine",
-          "none"
-        ]
-      },
-      {
-        "key": "max_grad_norm",
-        "name": "Gradient clipping",
-        "description": "Maximum gradient norm per training step.",
-        "type": "float",
-        "default": 1.0,
-        "min": 0.1,
-        "max": 10.0
-      },
-      {
         "key": "freeze_encoder",
         "name": "Freeze encoder",
         "description": "Train only the U-Net decoder, which suits very small datasets.",
@@ -259,15 +239,6 @@
         "max": 5.0
       },
       {
-        "key": "slide_warmup_epochs",
-        "name": "Slide warm-up epochs",
-        "description": "Epochs trained on the labels as mapped before they start to slide.",
-        "type": "int",
-        "default": 1,
-        "min": 0,
-        "max": 200
-      },
-      {
         "key": "val_ratio",
         "name": "Validation ratio",
         "description": "Share of chips held out for validation.",
@@ -275,15 +246,6 @@
         "default": 0.2,
         "min": 0.05,
         "max": 0.5
-      },
-      {
-        "key": "split_seed",
-        "name": "Split seed",
-        "description": "Random seed for the train and validation split and for training.",
-        "type": "int",
-        "default": 42,
-        "min": 0,
-        "max": 100000
       },
       {
         "key": "block_size",
@@ -500,22 +462,32 @@
       "training.epochs": 15,
       "training.batch_size": 8,
       "training.learning_rate": 0.0001,
-      "training.scheduler": "cosine",
-      "training.max_grad_norm": 1.0,
       "training.freeze_encoder": false,
       "training.max_drain_weight": 10.0,
       "training.slide_tolerance_m": 2.0,
-      "training.slide_warmup_epochs": 1,
       "training.val_ratio": 0.2,
-      "training.split_seed": 42,
       "training.block_size": 8,
       "inference.confidence_threshold": 0.3,
       "inference.min_length_m": 2.0
+    },
+    "fair:metrics": {
+      "completeness_1m": 0.2454,
+      "correctness_1m": 0.2279,
+      "f1_1m": 0.2363,
+      "completeness_2m": 0.416,
+      "correctness_2m": 0.3782,
+      "f1_2m": 0.3962,
+      "completeness_4m": 0.634,
+      "correctness_4m": 0.5698,
+      "f1_4m": 0.6002,
+      "pixel_iou": 0.1066,
+      "pixel_precision": 0.1399,
+      "pixel_recall": 0.3093
     }
   },
   "assets": {
     "checkpoint": {
-      "href": "https://huggingface.co/dexsholex/unet-drainage-channels/resolve/main/unet_drainage_channels.pt",
+      "href": "https://huggingface.co/dexsholex/unet-drainage-channels/resolve/1cf55cf1c0f3a9e316ab1f9a52b2da6c38c065df/unet_drainage_channels.pt",
       "type": "application/octet-stream; framework=pytorch",
       "roles": [
         "mlm:model",
@@ -535,7 +507,7 @@
       ]
     },
     "model": {
-      "href": "https://huggingface.co/dexsholex/unet-drainage-channels/resolve/main/unet_drainage_channels.onnx",
+      "href": "https://huggingface.co/dexsholex/unet-drainage-channels/resolve/1cf55cf1c0f3a9e316ab1f9a52b2da6c38c065df/unet_drainage_channels.onnx",
       "type": "application/octet-stream; framework=onnx",
       "roles": [
         "mlm:model",
@@ -585,6 +557,22 @@
       "roles": [
         "metadata"
       ]
+    },
+    "splits": {
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/unet_drainage_channels/splits.geojson",
+      "type": "application/geo+json",
+      "title": "Train (Dar es Salaam), validation (held-out Dar es Salaam blocks) and test (Accra) areas of the published checkpoint",
+      "roles": [
+        "metadata"
+      ]
     }
-  }
+  },
+  "links": [
+    {
+      "rel": "fair:finetune-example",
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/unet_drainage_channels/finetune-example.json",
+      "type": "application/geo+json",
+      "title": "Kaduna drains fine-tune example"
+    }
+  ]
 }

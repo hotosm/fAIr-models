@@ -1,3 +1,7 @@
-*.pyc
-__pycache__/
-.pytest_cache/
+*
+!models/__init__.py
+!models/unet_drainage_channels/
+!models/conftest.py
+!models/test_integration.py
+models/unet_drainage_channels/**/__pycache__/
+models/unet_drainage_channels/sample/

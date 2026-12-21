@@ -317,11 +317,11 @@ when the key isn't in the base model's `mlm:hyperparameters` or the value breaks
 Every prediction calls `predict` on the ONNX model. `input_images` maps each `mlm:input` name to a
 folder of that input's chips. Three paths call it:
 
-| Path                                      | Entrypoint                                                                           | Image                  |
-| ----------------------------------------- | ------------------------------------------------------------------------------------ | ---------------------- |
-| Live serving (try-now)                    | [Knative](https://knative.dev/) service; `fair/serve/base.py` serves `POST /predict` | distroless `inference` |
-| Offline prediction (`FairClient.predict`) | `inference_pipeline`, its `run_inference` step, then `predict`                       | `runtime`              |
-| Tests                                     | `predict` with a stubbed ONNX session                                                | `test`                 |
+| Path                                      | Entrypoint                                                                                                                                                                    | Image                  |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| Live serving (try-now)                    | [Knative](https://knative.dev/) service; `fair/serve/base.py` serves `POST /predict`, and answers a request repeated within an hour on the same pod without calling `predict` | distroless `inference` |
+| Offline prediction (`FairClient.predict`) | `inference_pipeline`, its `run_inference` step, then `predict`                                                                                                                | `runtime`              |
+| Tests                                     | `predict` with a stubbed ONNX session                                                                                                                                         | `test`                 |
 
 `inference_pipeline` has one step, `run_inference`, that loads the session with
 `fair.serve.base.load_session(model_uri)` and returns `predict(session, input_images, inference_params)`.

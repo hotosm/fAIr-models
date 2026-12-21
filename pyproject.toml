@@ -67,6 +67,7 @@ k8s = [
   "zenml[connectors-aws,connectors-kubernetes,s3fs,server]==0.94.2",
 ]
 serve = [
+  "cachetools>=7.0.1",
   "geomltoolkits>=2.1.4",
   "mercantile>=1.2.1",
   "s3fs>=2025.3.0",

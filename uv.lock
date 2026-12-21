@@ -993,6 +993,7 @@ pipeline = [
     { name = "zenml" },
 ]
 serve = [
+    { name = "cachetools" },
     { name = "geomltoolkits" },
     { name = "mercantile" },
     { name = "s3fs" },
@@ -1043,6 +1044,7 @@ docs = [
 [package.metadata]
 requires-dist = [
     { name = "aiohttp", specifier = ">=3.13.3" },
+    { name = "cachetools", marker = "extra == 'serve'", specifier = ">=7.0.1" },
     { name = "geomltoolkits", marker = "extra == 'serve'", specifier = ">=2.1.4" },
     { name = "geopandas", marker = "extra == 'bundle'", specifier = ">=1.2" },
     { name = "geopandas", marker = "extra == 'hf'", specifier = ">=1.2" },

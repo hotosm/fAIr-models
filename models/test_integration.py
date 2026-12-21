@@ -126,8 +126,12 @@ def test_full_pipeline(
     local_model_id = fair_client.promote(finetuned_id, description="integration test")
     assert local_model_id
 
-    # A one-epoch model rarely clears its tuned threshold; zero makes every pipeline emit features to check.
     backend = fair_client._get_backend()
+    assert "training-metrics" in backend.get_item(LOCAL_MODELS_COLLECTION, local_model_id).assets, (
+        "promotion found no loss history; train_model must call fair.zenml.metrics.log_loss_history"
+    )
+
+    # A one-epoch model rarely clears its tuned threshold; zero makes every pipeline emit features to check.
     hyperparameters = backend.get_item(LOCAL_MODELS_COLLECTION, local_model_id).properties["mlm:hyperparameters"]
     backend.patch_item(
         LOCAL_MODELS_COLLECTION,

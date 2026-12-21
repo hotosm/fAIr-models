@@ -1,0 +1,69 @@
+{
+  "type": "Feature",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://stac-extensions.github.io/label/v1.0.1/schema.json",
+    "https://stac-extensions.github.io/web-map-links/v1.3.0/schema.json"
+  ],
+  "id": "ffdamage-xbd-finetune-example",
+  "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+      [
+        [-118.144, 34.18538],
+        [-118.12873, 34.18538],
+        [-118.12873, 34.20544],
+        [-118.144, 34.20544],
+        [-118.144, 34.18538]
+      ]
+    ]
+  },
+  "bbox": [-118.144, 34.18538, -118.12873, 34.20544],
+  "properties": {
+    "title": "Eaton fire building damage fine-tune example",
+    "description": "Pre-fire OpenStreetMap building footprints in Altadena, Los Angeles County, labelled damaged or undamaged from CAL FIRE damage inspections (DINS), over a Maxar post-fire image of 14 January 2025 on OpenAerialMap (CC BY-NC 4.0). The base model trained on xBD only and never saw this fire.",
+    "datetime": "2025-01-14T00:00:00Z",
+    "dataset:zoom": 18,
+    "dataset:labels": 3629,
+    "label:description": "OpenStreetMap building footprints as of 1 January 2025 (ODbL), shifted to the image, each labelled damaged (CAL FIRE minor, major or destroyed) or undamaged (CAL FIRE no damage); CAL FIRE DINS, CC BY 4.0.",
+    "label:type": "vector",
+    "label:properties": ["class"],
+    "label:classes": [
+      {
+        "name": "class",
+        "classes": ["damaged", "undamaged"]
+      }
+    ],
+    "label:tasks": ["classification"],
+    "label:methods": ["manual"],
+    "label:overviews": [
+      {
+        "property_key": "class",
+        "counts": [
+          {
+            "name": "damaged",
+            "count": 2943
+          },
+          {
+            "name": "undamaged",
+            "count": 686
+          }
+        ]
+      }
+    ]
+  },
+  "links": [
+    {
+      "rel": "xyz",
+      "href": "https://titiler.hotosm.org/cog/tiles/WebMercatorQuad/{z}/{x}/{y}@1x?url=https%3A%2F%2Foin-hotosm-temp.s3.us-east-1.amazonaws.com%2F67911e4358af4b00017c6dd5%2F0%2F67911e4358af4b00017c6dd6.tif",
+      "title": "image"
+    }
+  ],
+  "assets": {
+    "labels": {
+      "href": "https://raw.githubusercontent.com/MikyLanfra/ffdamage/f4e9fe1942f353805e611484d7d17dc0a40115df/examples/eaton/eaton_labels.geojson",
+      "type": "application/geo+json",
+      "roles": ["labels", "labels-vector"]
+    }
+  }
+}

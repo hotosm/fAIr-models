@@ -1,3 +1,5 @@
+ARG FAIR_PY_OPS_VERSION=0.6.0
+
 # Builder stage: training + batch dependencies.
 FROM ghcr.io/astral-sh/uv:0.11.8-python3.13-trixie-slim AS builder
 ENV UV_SYSTEM_PYTHON=1 UV_LINK_MODE=copy
@@ -6,10 +8,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential libgdal-dev git \
     && rm -rf /var/lib/apt/lists/*
 
-ARG DDA_REF=c0c709df8409a4855faeeb69426ee206187a0111
+ARG DDA_REF=e6425423e62731b8f97cd9303c9e89ed6c55d7b6
 ARG DINOV3_HOT_REF=dee030eec385aca489be152eea2a96ddf255a2ef
 ARG DINOV3_REF=6876159a11b4df116f30f667f8c9888617df0751
-ARG FAIR_PY_OPS_VERSION=0.3.34
+ARG FAIR_PY_OPS_VERSION
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv pip install --no-sources \
     "dda @ git+https://github.com/hotosm/dda@${DDA_REF}" \
@@ -38,7 +40,7 @@ ENTRYPOINT ["/usr/local/bin/python"]
 # Test stage: pytest extras for CI.
 FROM runtime AS test
 COPY --from=ghcr.io/astral-sh/uv:0.11.8 /uv /usr/local/bin/uv
-ARG FAIR_PY_OPS_VERSION=0.3.34
+ARG FAIR_PY_OPS_VERSION
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv pip install --system "fair-py-ops[test]==${FAIR_PY_OPS_VERSION}"
 
@@ -49,16 +51,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends git ca-certific
     && rm -rf /var/lib/apt/lists/*
 RUN uv python install 3.13
 WORKDIR /app
-ARG DDA_REF=c0c709df8409a4855faeeb69426ee206187a0111
-ARG FAIR_PY_OPS_VERSION=0.3.34
+ARG DDA_REF=e6425423e62731b8f97cd9303c9e89ed6c55d7b6
+ARG FAIR_PY_OPS_VERSION
 RUN --mount=type=cache,target=/python/.cache/uv \
-    uv venv && uv pip install \
+    uv venv && uv pip install --no-sources \
     "fair-py-ops[serve]==${FAIR_PY_OPS_VERSION}" \
     onnxruntime==1.28.0 \
     geomltoolkits==2.1.2 \
     omegaconf==2.3.0 \
     && uv pip install --no-deps "dda @ git+https://github.com/hotosm/dda@${DDA_REF}"
-COPY models/dinov3_damage/pipeline.py /app/models/dinov3_damage/pipeline.py
+COPY models/dinov3_damage/predict.py /app/models/dinov3_damage/predict.py
 
 # Inference stage: distroless live-serving runtime.
 FROM gcr.io/distroless/python3-debian12:nonroot AS inference

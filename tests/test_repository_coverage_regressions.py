@@ -396,7 +396,9 @@ def test_config_helpers_cover_edge_cases(monkeypatch: pytest.MonkeyPatch, tmp_pa
 
 def test_base_model_stac_items_publish_onnx_assets() -> None:
     model_roots = {
-        Path("models/dinov3s_buildings/stac-item.json"): "dinov3s_buildings.onnx",
+        Path("models/dinov3_convnext_buildings/stac-item.json"): (
+            "hotosm/dinov3-convnext-buidlings/resolve/91a43f8eee9c5c0932b84af14add0633e56ec308/model.onnx"
+        ),
         Path("models/yolo_swag_waste_grid_segmentation/stac-item.json"): "checkpoint_v1_extra_large.onnx",
     }
 
@@ -538,7 +540,7 @@ def test_publish_promoted_model_covers_missing_onnx_and_local_store(
 
     mv = MagicMock()
     mv.id = "mv-1"
-    mv.run_metadata = {"fair/accuracy": 0.9}
+    mv.run_metadata = {"fair/accuracy": 0.9, "fair/baseline_metrics": {"accuracy": 0.85}}
     weights_art = MagicMock()
     weights_art.id = "weights-artifact"
     weights_art.uri = str(weights_dir)

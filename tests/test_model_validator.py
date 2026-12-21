@@ -52,6 +52,7 @@ def train_model(): ...
 def _scaffold(tmp_path: Path) -> None:
     """Create all required files except pipeline.py."""
     (tmp_path / "README.md").write_text("# Model\n")
+    (tmp_path / "predict.py").write_text("def predict(session, input_images, params): ...\n")
     (tmp_path / "stac-item.json").write_text(
         '{"assets": {"checkpoint": {"href": "https://example.com/weights.pt"}, '
         '"model": {"href": "https://example.com/model.onnx"}, '
@@ -141,6 +142,7 @@ def inference_pipeline(): ...
             assert any(filename in e for e in errors)
 
     def test_missing_readme_only(self, tmp_path: Path) -> None:
+        (tmp_path / "predict.py").write_text("def predict(session, input_images, params): ...\n")
         (tmp_path / "stac-item.json").write_text(
             '{"assets": {"checkpoint": {"href": "https://example.com/weights.pt"}, '
             '"model": {"href": "https://example.com/model.onnx"}, '
@@ -171,8 +173,7 @@ def inference_pipeline(): ...
         assert "README.md" in errors[0]
 
     def test_validates_real_example(self) -> None:
-        """Validate the actual dinov3s_buildings model in the repo."""
-        model_dir = Path(__file__).resolve().parent.parent / "models" / "dinov3s_buildings"
+        model_dir = Path(__file__).resolve().parent.parent / "models" / "dinov3_convnext_buildings"
         assert validate_model(model_dir) == []
 
 
@@ -256,6 +257,7 @@ def _scaffold_prediction_only(tmp_path: Path, pipeline_source: str, test_source:
         '"mlm:inference": {"href": "ghcr.io/hotosm/fair-models/example:v1-inference"}}}\n'
     )
     (tmp_path / "pipeline.py").write_text(pipeline_source)
+    (tmp_path / "predict.py").write_text("def predict(session, input_images, params): ...\n")
     tests_dir = tmp_path / "tests"
     tests_dir.mkdir()
     (tests_dir / "test_steps.py").write_text(test_source)
@@ -289,3 +291,54 @@ class TestValidatePredictionOnlyModel:
         assert validate_model(tmp_path) == [
             f"{tmp_path.name}: missing test function 'test_run_inference' in tests/test_steps.py"
         ]
+
+
+class TestValidatePredictModule:
+    def _model(self, tmp_path: Path, predict_source: str) -> Path:
+        _scaffold(tmp_path)
+        (tmp_path / "pipeline.py").write_text(
+            "from zenml import pipeline, step\n\n@step\ndef split_dataset(): ...\n\n"
+            "@pipeline\ndef training_pipeline(): ...\n\n@pipeline\ndef inference_pipeline(): ...\n"
+        )
+        (tmp_path / "predict.py").write_text(predict_source)
+        return tmp_path
+
+    def test_a_predict_module_without_zenml_is_valid(self, tmp_path: Path) -> None:
+        assert (
+            validate_model(self._model(tmp_path, "import numpy\n\ndef predict(session, images, params): ...\n")) == []
+        )
+
+    def test_importing_zenml_inside_a_function_is_reported(self, tmp_path: Path) -> None:
+        model = self._model(tmp_path, "def predict(session, images, params):\n    from zenml import step\n")
+        assert any("predict.py imports zenml" in e for e in validate_model(model))
+
+    def test_mlflow_reached_through_a_sibling_module_is_reported(self, tmp_path: Path) -> None:
+        model = self._model(tmp_path, "from .post import predict\n")
+        (model / "post.py").write_text("import mlflow\n\ndef predict(session, images, params): ...\n")
+        assert any("post.py imports mlflow" in e for e in validate_model(model))
+
+    def test_predict_must_be_exposed(self, tmp_path: Path) -> None:
+        model = self._model(tmp_path, "def run(session, images, params): ...\n")
+        assert any("must define or import predict()" in e for e in validate_model(model))
+
+    def test_fair_zenml_is_reported(self, tmp_path: Path) -> None:
+        model = self._model(tmp_path, "from fair import client\n\ndef predict(session, images, params): ...\n")
+        assert any("predict.py imports fair.client" in e for e in validate_model(model))
+
+    def test_a_model_module_imported_by_absolute_name_is_followed(self, tmp_path: Path) -> None:
+        model = self._model(tmp_path, f"from models.{tmp_path.name}.post import predict\n")
+        (model / "post.py").write_text("from fair.zenml.steps import x\n\ndef predict(session, images, params): ...\n")
+        assert any("post.py imports fair.zenml.steps" in e for e in validate_model(model))
+
+    def test_a_model_subpackage_is_checked(self, tmp_path: Path) -> None:
+        model = self._model(tmp_path, "from .heads import predict\n")
+        (model / "heads").mkdir()
+        (model / "heads" / "__init__.py").write_text("from .core import predict\n")
+        (model / "heads" / "core.py").write_text("import mlflow\n\ndef predict(session, images, params): ...\n")
+        assert any("heads/core.py imports mlflow" in e for e in validate_model(model))
+
+    def test_predict_bound_by_assignment_is_accepted(self, tmp_path: Path) -> None:
+        model = self._model(
+            tmp_path, "def _make():\n    return lambda session, images, params: {}\n\npredict = _make()\n"
+        )
+        assert validate_model(model) == []

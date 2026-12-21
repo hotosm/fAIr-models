@@ -8,7 +8,8 @@ _ZENML_PREFIX = "fair/"
 _WALL_TIME_KEY = f"{_ZENML_PREFIX}training_wall_seconds"
 _SPLIT_KEY = f"{_ZENML_PREFIX}split"
 _LOSS_HISTORY_KEY = f"{_ZENML_PREFIX}loss_history"
-_NON_METRIC_KEYS = frozenset({_WALL_TIME_KEY, _SPLIT_KEY, _LOSS_HISTORY_KEY})
+_BASELINE_KEY = f"{_ZENML_PREFIX}baseline_metrics"
+_NON_METRIC_KEYS = frozenset({_WALL_TIME_KEY, _SPLIT_KEY, _LOSS_HISTORY_KEY, _BASELINE_KEY})
 
 
 def log_fair_metrics(metrics: dict[str, Any], *, infer_model: bool = True) -> None:
@@ -25,6 +26,16 @@ def read_fair_metrics(run_metadata: dict[str, Any] | None) -> dict[str, Any] | N
         if k.startswith(_ZENML_PREFIX) and k not in _NON_METRIC_KEYS
     }
     return converted or None
+
+
+def log_baseline_metrics(metrics: dict[str, Any]) -> None:
+    """The base model's metrics on the same val split as the fine-tuned model's."""
+    log_metadata(metadata={_BASELINE_KEY: metrics}, infer_model=True)
+
+
+def read_baseline_metrics(run_metadata: dict[str, Any] | None) -> dict[str, Any] | None:
+    value = (run_metadata or {}).get(_BASELINE_KEY)
+    return value if isinstance(value, dict) else None
 
 
 def log_loss_history(train_losses: list[float], val_losses: list[float]) -> None:

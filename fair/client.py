@@ -656,8 +656,6 @@ class FairClient:
         if not resolved_dataset_id:
             raise FairClientError("Cannot resolve dataset_id. Pass it explicitly to promote().")
 
-        promote_model_version(model_name, version_number)
-
         cat = self._get_backend()
         item = publish_promoted_model(
             model_name=model_name,
@@ -673,6 +671,7 @@ class FairClient:
             paths=paths,
             providers=providers,
         )
+        promote_model_version(model_name, version_number)
         print(f"promote: {item.id}")
         return item.id
 

@@ -37,6 +37,6 @@ jobs:
       - name: Install just
         uses: extractions/setup-just@v2
       - name: Install dependencies
-        run: uv sync --group dev --extra bundle
+        run: uv sync --group dev --extra bundle --extra pipeline
       - name: Validate STAC items
         run: just validate

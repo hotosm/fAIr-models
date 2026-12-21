@@ -1,7 +1,6 @@
-"""dinov3-damage: frozen DINOv3 ViT-L/16 siamese model that grades building damage from pre- and post-event
-imagery, delegating training and inference to the `dda` package."""
+"""dinov3-damage: frozen DINOv3 ViT-S/16 siamese model that grades building damage from post-event imagery,
+compared with pre-event imagery when given, delegating training and inference to the `dda` package."""
 
-import json
 import tempfile
 from collections import defaultdict
 from collections.abc import Iterator
@@ -14,68 +13,15 @@ from zenml import log_metadata, pipeline, step
 from fair.utils.data import resolve_directory, resolve_path
 from fair.zenml.instrumentation import log_evaluation_results, mlflow_training_context
 from fair.zenml.materializers import CheckpointBytesMaterializer, ONNXMaterializer
+from fair.zenml.metrics import log_baseline_metrics, log_loss_history
+
+from .predict import POST_INPUT, PRE_INPUT, dda_config
+from .predict import postprocess as postprocess
+from .predict import predict as predict
+from .predict import preprocess as preprocess
 
 MODEL_NAME = "dinov3-damage"
-POST_INPUT = "post"
-PRE_INPUT = "pre"
 DAMAGE_CLASS_COUNT = 4
-OUTPUT_VARIABLES = ["damage_class", "confidence", "osm_id"]
-# Every footprint that stood before the event, including those mapped since as destroyed.
-OSM_FOOTPRINT_FAMILIES = [
-    {"key": "building", "status": "standing"},
-    {"key": "destroyed:building", "status": "destroyed"},
-]
-
-
-def predict(session: Any, input_images: dict[str, str], params: dict[str, Any]) -> dict[str, Any]:
-    """Damage per building footprint over the area the post-event chips cover; the footprints come from
-    `buildings_geojson_uri`, or from OpenStreetMap when it is empty."""
-    from dda.config import load_config
-    from dda.onnx_infer import predict_damage_onnx
-    from dda.pipeline.chip_windows import area_inputs
-    from dda.pool import filter_by_confidence
-
-    if missing := [name for name in (POST_INPUT, PRE_INPUT) if name not in input_images]:
-        raise ValueError(f"imagery for input(s) {missing} is required")
-    config = load_config(None)
-    config.osm_tag_families = OSM_FOOTPRINT_FAMILIES
-    with tempfile.TemporaryDirectory() as work_dir:
-        post_raster, pre_raster, buildings = area_inputs(
-            resolve_directory(input_images[POST_INPUT], "*.tif*"),
-            resolve_directory(input_images[PRE_INPUT], "*.tif*"),
-            params.get("buildings_geojson_uri") or None,
-            Path(work_dir),
-            config,
-        )
-        scored = predict_damage_onnx(session, post_raster, pre_raster, buildings, config)
-    kept = filter_by_confidence(scored, float(params["confidence_threshold"]))
-    kept = kept.assign(confidence=kept["damage_confidence"].round(4))
-    if "osm_id" not in kept.columns:
-        kept = kept.assign(osm_id=None)
-    return json.loads(kept[[*OUTPUT_VARIABLES, "geometry"]].to_crs("EPSG:4326").to_json(na="null"))
-
-
-def preprocess(image_path: Any) -> Any:
-    """One RGB chip as a normalised (1, 3, H, W) float32 input; post and pre chips take the same transform."""
-    import numpy as np
-    import rasterio
-    from dda.config import DINOV3_MEAN, DINOV3_STD, load_config
-    from dda.tiling import radiometric_normalize
-
-    with rasterio.open(image_path) as src:
-        rgb = src.read([1, 2, 3]).transpose(1, 2, 0)
-    if load_config(None).radiometric_normalize:
-        rgb = radiometric_normalize(rgb)
-    mean = np.asarray(DINOV3_MEAN, dtype=np.float32).reshape(3, 1, 1)
-    std = np.asarray(DINOV3_STD, dtype=np.float32).reshape(3, 1, 1)
-    return ((rgb.transpose(2, 0, 1).astype(np.float32) / 255.0 - mean) / std)[np.newaxis, ...]
-
-
-def postprocess(damage_logits: Any) -> Any:
-    """Per-pixel damage class (0 no damage to 3 destroyed) from the (N, 4, H, W) damage logits."""
-    import numpy as np
-
-    return np.asarray(damage_logits).argmax(axis=1).astype(np.uint8)
 
 
 @contextmanager
@@ -109,7 +55,6 @@ def _damage_windows(
     chip_names: list[str],
 ) -> list[dict[str, Any]]:
     """dda training windows for `chip_names`."""
-    from dda.config import load_config
     from dda.pipeline.chip_windows import windows_from_chips
 
     labels = _read_labels(dataset_labels)
@@ -120,7 +65,7 @@ def _damage_windows(
         resolve_directory(dataset_chips[PRE_INPUT], "*.tif*"),
         labels,
         chip_names,
-        load_config(None),
+        dda_config(),
     )
 
 
@@ -188,7 +133,7 @@ def train_model(
     base_model_id: str | None = None,
     dataset_id: str | None = None,
 ) -> Annotated[bytes, "trained_model_artifact"]:
-    """Few-shot fine-tune of the damage heads; ships the base checkpoint unless val macro F1 improves."""
+    """Few-shot fine-tune of the damage heads; ships the base checkpoint unless val destroyed F1 improves."""
     from dda.pipeline.fewshot_damage import fit_damage_windows
 
     if num_classes != DAMAGE_CLASS_COUNT:
@@ -210,14 +155,29 @@ def train_model(
             lr=float(hyperparameters["learning_rate"]),
             patience=int(hyperparameters["early_stop_patience"]),
             batch_size=int(hyperparameters["batch_size"]),
-            strict_head=bool(hyperparameters["strict_head"]),
+            strict_head=True,
             seed=int(split_info["seed"]),
+            monitor="destroyed_f1",
         )
         log_metadata(metadata={"fair/finetune_summary": result.to_dict()})
+        log_loss_history(*_loss_history(Path(out_dir)))
         if result.delta > 0:
             return result.best_ckpt.read_bytes()
     log_metadata(metadata={"fair/finetune_reverted_to_baseline": True, "fair/finetune_delta": result.delta})
     return pretrained.read_bytes()
+
+
+def _loss_history(out_dir: Path) -> tuple[list[float], list[float]]:
+    import csv
+
+    # fit_damage_windows' Lightning CSVLogger writes one row per epoch.
+    [metrics_csv] = out_dir.glob("lightning/version_*/metrics.csv")
+    with metrics_csv.open() as handle:
+        rows = list(csv.DictReader(handle))
+    return (
+        [float(row["train/loss_epoch"]) for row in rows if row.get("train/loss_epoch")],
+        [float(row["val/loss"]) for row in rows if row.get("val/loss")],
+    )
 
 
 @step
@@ -227,16 +187,20 @@ def evaluate_model(
     dataset_labels: str,
     hyperparameters: dict[str, Any],
     split_info: dict[str, Any],
+    base_model_weights: str,
     num_classes: int = DAMAGE_CLASS_COUNT,
     class_names: list[str] | None = None,
 ) -> Annotated[dict[str, Any], "metrics"]:
-    """Damage macro and harmonic F1 over the labelled classes, destroyed F1 and localization IoU on the val windows."""
+    """Damage macro and harmonic F1 over the labelled or predicted classes, destroyed F1 and localization IoU on the val
+    windows."""
     from dda.pipeline.fewshot_damage import evaluate_damage_windows
 
     val_windows = _damage_windows(dataset_chips, dataset_labels, split_info["val_chip_names"])
+    batch_size = int(hyperparameters["batch_size"])
     with _checkpoint_file(trained_model) as checkpoint:
-        metrics = evaluate_damage_windows(val_windows, checkpoint, batch_size=int(hyperparameters["batch_size"]))
+        metrics = evaluate_damage_windows(val_windows, checkpoint, batch_size=batch_size)
     log_evaluation_results(metrics)
+    log_baseline_metrics(evaluate_damage_windows(val_windows, resolve_path(base_model_weights), batch_size=batch_size))
     return metrics
 
 
@@ -259,12 +223,11 @@ def export_onnx(
 ) -> Annotated[bytes, "onnx_model"]:
     """Single-file ONNX of the damage logits for (post, pre), parity-checked against torch by dda."""
     import onnx
-    from dda.config import load_config
     from dda.export import export_onnx as export_damage_onnx
 
     with tempfile.TemporaryDirectory() as export_directory, _checkpoint_file(trained_model) as checkpoint:
         path = Path(export_directory) / "model.onnx"
-        export_damage_onnx(load_config(None), checkpoint, path)
+        export_damage_onnx(dda_config(), checkpoint, path)
         onnx.save(onnx.load(str(path)), str(path), save_as_external_data=False)
         onnx.checker.check_model(str(path))
         return path.read_bytes()
@@ -297,6 +260,7 @@ def training_pipeline(
         dataset_labels=dataset_labels,
         hyperparameters=hyperparameters,
         split_info=split_info,
+        base_model_weights=base_model_weights,
         num_classes=num_classes,
     )
     export_onnx(trained_model=trained, hyperparameters=hyperparameters, num_classes=num_classes)

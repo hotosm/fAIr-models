@@ -27,7 +27,7 @@
   "properties": {
     "datetime": "2024-01-01T00:00:00Z",
     "created": "2026-07-20T00:00:00Z",
-    "updated": "2026-07-20T00:00:00Z",
+    "updated": "2026-12-14T00:00:00Z",
     "title": "Solid Waste Detection",
     "description": "A grid-based semantic-segmentation model that classifies square UAV-imagery grid cells as background or waste. The classifier is pretrained on 60 globally distributed OpenAerialMap scenes.",
     "mlm:name": "yolo-swag-waste-grid-segmentation",
@@ -38,17 +38,14 @@
     "mlm:framework": "PyTorch",
     "mlm:framework_version": "2.10.0",
     "mlm:pretrained": true,
-    "mlm:pretrained_source": "https://raw.githubusercontent.com/GIScience/solid-waste-detection-for-fAIr/9f62fd1e4de6905a38620c195a6e62bcef280956/data/checkpoint/checkpoint_v1_extra_large.pt",
+    "mlm:pretrained_source": "https://github.com/GIScience/solid-waste-detection-for-fAIr",
     "mlm:accelerator": "amd64",
     "mlm:accelerator_count": 1,
-    "fair:recommended_zoom": 22,
     "gsd": 0.037,
-    "fair:min_zoom": 20,
-    "fair:max_zoom": 22,
     "fair:pinned": true,
     "fair:preview": {
       "center": [-0.22, 5.5464],
-      "zoom": { "recommended": 18, "min": 14, "max": 22 },
+      "zoom": { "recommended": 22, "min": 14, "max": 22 },
       "imagery": {
         "url": "https://api.imagery.hotosm.org/raster/collections/openaerialmap/items/66e40ff3cd0baa0001b6212f/tiles/WebMercatorQuad/{z}/{x}/{y}?assets=visual",
         "type": "tms",
@@ -57,7 +54,7 @@
       "place": { "name": "Old Fadama, Accra", "country": "Ghana", "country_code": "GH" }
     },
     "keywords": ["solid-waste", "semantic-segmentation", "polygon"],
-    "license": "MIT",
+    "license": "AGPL-3.0-only",
     "version": "1",
     "deprecated": false,
     "providers": [
@@ -73,6 +70,21 @@
         "key": "accuracy",
         "name": "Accuracy",
         "description": "Fraction of correctly classified grid cells across all classes in the evaluation dataset"
+      },
+      {
+        "key": "waste_precision",
+        "name": "Waste Precision",
+        "description": "Fraction of grid cells predicted as waste that are labelled waste in the evaluation dataset"
+      },
+      {
+        "key": "waste_recall",
+        "name": "Waste Recall",
+        "description": "Fraction of grid cells labelled waste in the evaluation dataset that are predicted as waste"
+      },
+      {
+        "key": "waste_f1",
+        "name": "Waste F1",
+        "description": "Harmonic mean of waste precision and waste recall"
       }
     ],
     "mlm:input": [
@@ -114,7 +126,7 @@
           {
             "name": "background",
             "value": 0,
-            "description": "Grid cell selected from background-class features, or randomly sampled from cells with zero waste overlap when the labels don't include background-class features"
+            "description": "Grid cell covered by background-class features at or above waste_overlap_threshold. When no cell qualifies, up to one cell per waste cell is sampled at random from cells below waste_overlap_threshold with at most 20% nodata"
           },
           {
             "name": "waste",
@@ -171,16 +183,9 @@
       "training.epochs": 20,
       "training.batch_size": 4,
       "training.learning_rate": 0.001,
-      "training.weight_decay": 0.0001,
-      "training.optimizer": "AdamW",
       "training.val_ratio": 0.1,
       "training.test_ratio": 0.1,
-      "training.split_seed": 42,
-      "training.scheduler": "cosine",
-      "training.freeze_layers": 10,
       "training.waste_overlap_threshold": 0.8,
-      "training.cell_size_m": 5.0,
-      "training.sample_fraction": 1.0,
       "inference.confidence_threshold": 0.7,
       "inference.cell_size_m": 5
     },
@@ -216,21 +221,6 @@
         "description": "Optimizer learning rate"
       },
       {
-        "key": "weight_decay",
-        "type": "float",
-        "default": 0.0001,
-        "min": 0.0,
-        "max": 1.0,
-        "description": "L2 regularization weight decay"
-      },
-      {
-        "key": "optimizer",
-        "type": "str",
-        "default": "AdamW",
-        "values": ["AdamW", "Adam", "SGD"],
-        "description": "Optimizer algorithm"
-      },
-      {
         "key": "val_ratio",
         "type": "float",
         "default": 0.1,
@@ -245,28 +235,6 @@
         "min": 0.05,
         "max": 0.5,
         "description": "Target fraction of source label-polygon groups held out for final evaluation"
-      },
-      {
-        "key": "split_seed",
-        "type": "int",
-        "default": 42,
-        "min": 0,
-        "max": 2147483647,
-        "description": "Random seed for reproducible train, validation, and test splitting"
-      },
-      {
-        "key": "scheduler",
-        "type": "str",
-        "default": "cosine",
-        "values": ["cosine", "none"],
-        "description": "Learning rate scheduler applied per epoch"
-      },
-      {
-        "key": "freeze_layers",
-        "type": "int",
-        "default": 10,
-        "min": 0,
-        "description": "Number of first YOLO layers to freeze during finetuning; use 0 to freeze none"
       },
       {
         "key": "confidence_threshold",
@@ -290,15 +258,7 @@
         "default": 5.0,
         "min": 3.0,
         "max": 10.0,
-        "description": "Edge length, in meters, for inference grid cells; training uses training.cell_size_m"
-      },
-      {
-        "key": "sample_fraction",
-        "type": "float",
-        "default": 1.0,
-        "min": 0.001,
-        "max": 1.0,
-        "description": "Fraction of chip files used during training (an evenly distributed deterministic subset; <1.0 enables fast smoke and CI runs)"
+        "description": "Edge length, in meters, of the inference grid cells; training defaults to 5 m cells"
       }
     ]
   },
@@ -340,7 +300,7 @@
       ]
     },
     "source-code": {
-      "href": "https://github.com/GIScience/fAIr-models/tree/master/models/yolo_swag_waste_grid_segmentation",
+      "href": "https://github.com/hotosm/fAIr-models/tree/develop/models/yolo_swag_waste_grid_segmentation",
       "type": "text/html",
       "roles": ["code"],
       "mlm:entrypoint": "models.yolo_swag_waste_grid_segmentation.pipeline:predict"
@@ -361,7 +321,7 @@
       "mlm:accelerator": "amd64"
     },
     "readme": {
-      "href": "https://raw.githubusercontent.com/GIScience/fAIr-models/refs/heads/master/models/yolo_swag_waste_grid_segmentation/README.md",
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/yolo_swag_waste_grid_segmentation/README.md",
       "type": "text/markdown",
       "roles": ["metadata"],
       "title": "Model README"
@@ -370,9 +330,9 @@
   "links": [
     {
       "rel": "license",
-      "href": "https://spdx.org/licenses/MIT.html",
+      "href": "https://spdx.org/licenses/AGPL-3.0-only.html",
       "type": "text/html",
-      "title": "MIT License"
+      "title": "GNU Affero General Public License v3.0 only"
     },
     {
       "rel": "cite-as",

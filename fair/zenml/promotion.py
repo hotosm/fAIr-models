@@ -6,12 +6,15 @@ from annotated_types import Ge
 from zenml.client import Client
 from zenml.enums import ModelStages
 
+from fair.datasets import PRE_INPUT
 from fair.stac.backend import StacBackend
 from fair.stac.builders import build_local_model_item
 from fair.stac.constants import BASE_MODELS_COLLECTION, DATASETS_COLLECTION, LOCAL_MODELS_COLLECTION
+from fair.stac.inputs import input_imagery_title
 from fair.stac.splits import split_areas
 from fair.stac.validators import (
     geometry_keywords,
+    validate_hyperparameters,
     validate_item,
     validate_metrics_against_spec,
     validate_model_asset_urls,
@@ -20,7 +23,12 @@ from fair.stac.versioning import deprecate_and_link_successor, find_previous_act
 from fair.utils.data import mirror, s3_uri_to_http_url, upload_storage_options
 from fair.utils.storage import LocalModelStoragePaths
 from fair.zenml.materializers import ONNX_FILENAME as _FAIR_ONNX_FILENAME
-from fair.zenml.metrics import read_fair_metrics, read_loss_history, read_training_wall_time
+from fair.zenml.metrics import (
+    read_baseline_metrics,
+    read_fair_metrics,
+    read_loss_history,
+    read_training_wall_time,
+)
 
 log = logging.getLogger(__name__)
 
@@ -234,6 +242,7 @@ def publish_promoted_model(
     if wall_time is not None:
         training_duration_seconds = wall_time
     metrics = read_fair_metrics(raw_meta)
+    baseline_metrics = read_baseline_metrics(raw_meta)
     loss_history = read_loss_history(raw_meta)
     # The splits asset holds the areas, so chip lists and geometries stay off the item.
     split_info = {
@@ -245,6 +254,12 @@ def publish_promoted_model(
     description = description or f"{model_name}, fine-tuned from {base_title}"
     if errs := validate_metrics_against_spec(metrics or {}, base_model_item):
         msg = f"Evaluation metrics do not match the base model's fair:metrics_spec: {errs}"
+        raise RuntimeError(msg)
+    if baseline_metrics is None:
+        msg = f"No baseline metrics logged for {model_name} v{version}; evaluate_model must call log_baseline_metrics"
+        raise RuntimeError(msg)
+    if errs := validate_metrics_against_spec(baseline_metrics, base_model_item):
+        msg = f"Baseline metrics do not match the base model's fair:metrics_spec: {errs}"
         raise RuntimeError(msg)
 
     weights_art = mv.get_artifact("trained_model_artifact")
@@ -284,12 +299,31 @@ def publish_promoted_model(
         k if k.startswith(("training.", "inference.")) else f"training.{k}": v for k, v in hyperparams.items()
     }
     inference_defaults = {k: v for k, v in base_hyperparams.items() if k.startswith("inference.")}
+    tuned_art = mv.get_artifact("recommended_inference_params")
+    if tuned_art is not None:
+        tuned = tuned_art.load()
+        if errs := validate_hyperparameters(tuned, base_model_item):
+            msg = f"recommended_inference_params do not match the base model's fair:hyperparameters_spec: {errs}"
+            raise RuntimeError(msg)
+        for key, value in tuned.items():
+            if f"inference.{key}" not in inference_defaults:
+                msg = f"recommended_inference_params key '{key}' is not an inference.* hyperparameter of the base model"
+                raise RuntimeError(msg)
+            inference_defaults[f"inference.{key}"] = value
     hyperparams = {**inference_defaults, **training_hyperparams}
 
     # Geometry: prefer caller-provided, fallback to dataset item geometry
     dataset_item = catalog_manager.get_item(DATASETS_COLLECTION, dataset_item_id)
     dataset_title: str = dataset_item.properties.get("title", dataset_item_id)
     dataset_source_imagery: str | None = dataset_item.properties.get("fair:source_imagery")
+    dataset_pre_imagery = next(
+        (
+            link.get_href(transform_href=False)
+            for link in dataset_item.get_links("source")
+            if link.title == input_imagery_title(PRE_INPUT)
+        ),
+        None,
+    )
     resolved_geometry = geometry
     if resolved_geometry is None:
         resolved_geometry = dataset_item.geometry
@@ -341,6 +375,7 @@ def publish_promoted_model(
         mlm_name=model_name,
         geometry=resolved_geometry,
         metrics=metrics,
+        baseline_metrics=baseline_metrics,
         labeled_chip_count=labeled_chip_count,
         thumbnail_href=thumbnail_href,
         predecessor_version_href=predecessor_href,
@@ -355,6 +390,7 @@ def publish_promoted_model(
         split_info=split_info,
         training_metrics_href=training_metrics_href,
         source_imagery=dataset_source_imagery,
+        pre_source_imagery=dataset_pre_imagery,
         splits_href=splits_href,
         gsd=dataset_item.properties.get("gsd"),
     )

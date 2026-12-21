@@ -64,9 +64,10 @@ def _line(coordinates: list[list[float]], properties: dict[str, Any]) -> dict[st
 def create_toy_data(root: Path) -> dict[str, Path]:
     """Four chips in a 2 x 2 grid, each with a drain line down its drain.
 
-    The labels carry their tags the two ways fAIr can hand them over: as plain properties and under
-    `tags`, as downloaded from OpenStreetMap. Each chip also has a culvert crossing its west side, which
-    the model must ignore, and the whole area is crossed by a stream, which is not a drain.
+    Every label carries the dataset's class property, `waterway`, at the top level, as fAIr's class check
+    needs; the other tags come the two ways fAIr can hand them over: as plain properties and under `tags`,
+    as downloaded from OpenStreetMap. Each chip also has a culvert crossing its west side, which the model
+    must ignore.
     """
     chips_dir = root / "chips"
     chips_dir.mkdir(parents=True)
@@ -82,18 +83,15 @@ def create_toy_data(root: Path) -> dict[str, Path]:
             middle = drain_longitude(west)
             tags = {"waterway": "drain", "width": str(DRAIN_WIDTH_M)}
             drains += [
-                _line([[middle, south], [middle, north]], tags if col else {"label": 1, "tags": tags}),
+                _line(
+                    [[middle, south], [middle, north]],
+                    tags if col else {"waterway": "drain", "label": 1, "tags": tags},
+                ),
                 _line(
                     [[west, (south + north) / 2], [west + 0.2 * STEP_DEG, (south + north) / 2]],
-                    {"tags": {"waterway": "drain", "tunnel": "culvert", "width": "2"}},
+                    {"waterway": "ditch", "tags": {"tunnel": "culvert", "width": "2"}},
                 ),
             ]
-    drains.append(
-        _line(
-            [[WEST, NORTH - 0.1 * STEP_DEG], [WEST + CHIPS_PER_SIDE * STEP_DEG, NORTH - 0.1 * STEP_DEG]],
-            {"tags": {"waterway": "stream"}},
-        )
-    )
 
     labels_dir = root / "labels"
     labels_dir.mkdir()
@@ -139,6 +137,7 @@ def _build_dataset_stac_item(chips_dir: Path, labels_dir: Path) -> dict[str, Any
             "description": "Toy drainage channel segmentation dataset",
             "label:type": "vector",
             "label:tasks": ["segmentation"],
+            "label:properties": ["waterway"],
             "label:classes": [{"name": "waterway", "classes": ["drain", "ditch"]}],
             "label:description": "Centrelines of open drains and ditches",
             "keywords": ["waterway", "line"],

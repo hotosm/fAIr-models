@@ -97,9 +97,25 @@ def test_only_drain_lines_are_labels_and_culverts_are_covered(generate_toy_datas
 
     labels = _drain_labels(str(generate_toy_dataset["labels"]))
 
-    # Four drains and four culverts; the stream is left out.
+    # Four drains and four culverts.
     assert len(labels) == 8
     assert sorted((width, covered) for _, width, covered in labels) == [(2.0, True)] * 4 + [(7.0, False)] * 4
+
+
+def test_streams_and_points_are_not_drain_labels(tmp_path: Path) -> None:
+    from models.unet_drainage_channels.pipeline import _drain_labels
+
+    line = {"type": "LineString", "coordinates": [[39.27, -6.8], [39.271, -6.8]]}
+    point = {"type": "Point", "coordinates": [39.27, -6.8]}
+    features = [
+        {"type": "Feature", "properties": {"waterway": "drain"}, "geometry": line},
+        {"type": "Feature", "properties": {"tags": {"waterway": "stream"}}, "geometry": line},
+        {"type": "Feature", "properties": {"waterway": "river"}, "geometry": line},
+        {"type": "Feature", "properties": {"waterway": "drain"}, "geometry": point},
+    ]
+    (tmp_path / "labels.geojson").write_text(json.dumps({"type": "FeatureCollection", "features": features}))
+
+    assert len(_drain_labels(str(tmp_path))) == 1
 
 
 def test_labels_burn_as_drain_margin_and_ignore(generate_toy_dataset: dict[str, Path]) -> None:

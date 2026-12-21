@@ -1043,7 +1043,7 @@ docs = [
 [package.metadata]
 requires-dist = [
     { name = "aiohttp", specifier = ">=3.13.3" },
-    { name = "geomltoolkits", marker = "extra == 'serve'", specifier = ">=2.1.2" },
+    { name = "geomltoolkits", marker = "extra == 'serve'", specifier = ">=2.1.4" },
     { name = "geopandas", marker = "extra == 'bundle'", specifier = ">=1.2" },
     { name = "geopandas", marker = "extra == 'hf'", specifier = ">=1.2" },
     { name = "httpx", specifier = ">=0.28.1" },
@@ -1373,7 +1373,7 @@ wheels = [
 
 [[package]]
 name = "geomltoolkits"
-version = "2.1.2"
+version = "2.1.4"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
@@ -1392,9 +1392,9 @@ dependencies = [
     { name = "tenacity" },
     { name = "typer" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/3d/b9/ea08cc1f23f38e204d48ee65a1c32c3c7a5be05108115592c6ddd111c665/geomltoolkits-2.1.2.tar.gz", hash = "sha256:7e9113bf3a5cbdc1e5dd28cde042baa75bee75f80c6afd49faf4395a60822b7c", size = 26314, upload-time = "2026-10-15T08:05:56.868Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/a0/9e/97bbe792e093e747c357f018f082ab4a488704d2d6462f4bab1d918a9c2a/geomltoolkits-2.1.4.tar.gz", hash = "sha256:f4b997b041c6a44bc32cd6f0f6dbd396680da0c9fdaa6e7ee6903127d18bed7c", size = 28104, upload-time = "2026-12-21T13:14:18.241Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/11/b6/8a1d90aeb6cd8aa6b001cc59e9414695f383ffaa18c69bd6a8661a82d9af/geomltoolkits-2.1.2-py3-none-any.whl", hash = "sha256:291f0e921cc3f05583ef66e10a4964a35c9ecad4d0e44cce56ceb6d6ba6b2c8a", size = 34185, upload-time = "2026-10-15T08:05:55.826Z" },
+    { url = "https://files.pythonhosted.org/packages/55/a6/41e4cfa9e3c3eb489dafd794b84a6ecfb8adaf8c4eeae5fd830cbeebf8e3/geomltoolkits-2.1.4-py3-none-any.whl", hash = "sha256:45ba2a80e1accd2a401c7c60bc7a88962d6a6a59d6d106b28eb8f712ea3d1f67", size = 37885, upload-time = "2026-12-21T13:14:17.438Z" },
 ]
 
 [[package]]

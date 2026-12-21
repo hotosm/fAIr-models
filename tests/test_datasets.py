@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 import mercantile
 import pytest
+from shapely.geometry import box, shape
 
 from fair.datasets import (
     _aoi_geometry_and_bbox,
@@ -87,7 +88,8 @@ def test_label_classes_of_lists_values_per_property() -> None:
 
 
 def test_require_geomltoolkits_fails_loud_without_extra(monkeypatch) -> None:
-    monkeypatch.setitem(sys.modules, "geomltoolkits", None)
+    for name in ("geomltoolkits", "geomltoolkits.downloader", "geomltoolkits.downloader.tms"):
+        monkeypatch.setitem(sys.modules, name, None)
     with pytest.raises(RuntimeError, match="serve"):
         _require_geomltoolkits()
 
@@ -99,23 +101,24 @@ def _fake_toolkits(monkeypatch, osm_features: list[dict] | None = None) -> None:
         (nested / "OAM-1-2-19.tif").write_bytes(b"tif")
         return str(nested)
 
-    async def fake_download_osm(*, filters, use_st_within, **kwargs):
+    def fake_fetch_osm(engine, tags, geometry_type, area, target, **kwargs):
         if osm_features is None:
             raise AssertionError("own labels must not query OSM")
-        assert use_st_within is False, "OSM labels must include features crossing the dataset area's edge"
-        join_or = filters["tags"]["polygon"]["join_or"]
-        return {"features": [feat for feat in osm_features if _matches_join_or(feat["properties"]["tags"], join_or)]}
+        assert shape(area).equals(box(0.0, 0.0, 1.0, 1.0)), "OSM is queried over the chips, not the dataset area"
+        join_or = osm_filters(tags, geometry_type)["tags"]["polygon"]["join_or"]
+        kept = [feat for feat in osm_features if _matches_join_or(feat["properties"]["tags"], join_or)]
+        target.write_text(json.dumps({"features": kept}))
+        return target
 
     monkeypatch.setattr(
-        "fair.datasets._require_geomltoolkits",
-        lambda: (
-            SimpleNamespace(download_tiles=fake_download_tiles),
-            SimpleNamespace(download_osm_data=fake_download_osm),
-        ),
+        "fair.datasets._require_geomltoolkits", lambda: SimpleNamespace(download_tiles=fake_download_tiles)
     )
+    monkeypatch.setattr("fair.datasets.chip_bounds", lambda chips: dict.fromkeys(chips, (0.0, 0.0, 1.0, 1.0)))
+    monkeypatch.setattr("fair.datasets.fetch_osm", fake_fetch_osm)
 
 
 _POLYGON = {"type": "Polygon", "coordinates": [[[0.2, 0.2], [0.4, 0.2], [0.4, 0.4], [0.2, 0.2]]]}
+_OFF_CHIP = {"type": "Polygon", "coordinates": [[[1.5, 1.5], [1.6, 1.5], [1.6, 1.6], [1.5, 1.5]]]}
 
 
 def test_materialize_dataset_keeps_osm_tags_and_reports_label_classes(tmp_path, monkeypatch) -> None:
@@ -123,6 +126,7 @@ def test_materialize_dataset_keeps_osm_tags_and_reports_label_classes(tmp_path, 
         {"properties": {"osm_id": 7, "tags": {"building": "yes"}}, "geometry": _POLYGON},
         {"properties": {"osm_id": 8, "tags": {"building": "house"}}, "geometry": _POLYGON},
         {"properties": {"osm_id": 9, "tags": {"highway": "residential"}}, "geometry": _POLYGON},
+        {"properties": {"osm_id": 10, "tags": {"building": "yes"}}, "geometry": _OFF_CHIP},
     ]
     _fake_toolkits(monkeypatch, osm)
 

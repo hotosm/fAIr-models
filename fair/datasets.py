@@ -12,11 +12,16 @@ a model's class values are applied at training time by `fair.stac.label_classes`
 import asyncio
 import json
 import logging
+import tempfile
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from upath import UPath
+
+from fair.bundle import chip_bounds, collect_chips
+from fair.osm import DEFAULT_RAW_DATA_API_URL, Engine, chips_area, features_on_chips, fetch_osm
 from fair.stac.builders import _bbox_from_coords, _flatten_coords
 from fair.stac.label_classes import model_classes
 from fair.stac.validators import GEOMETRY_GEOJSON_TYPES, accepted_label_geometries
@@ -27,14 +32,14 @@ PRE_INPUT = "pre"
 DEFAULT_CLASS_PROPERTY = "class"
 
 
-def _require_geomltoolkits() -> tuple[Any, Any]:
+def _require_geomltoolkits() -> Any:
     try:
-        from geomltoolkits.downloader import osm, tms
+        from geomltoolkits.downloader import tms
     except ModuleNotFoundError as exc:
         raise RuntimeError(
             "`fair dataset build` needs geomltoolkits (the 'serve' extra). Install it with: uv sync --extra serve"
         ) from exc
-    return tms, osm
+    return tms
 
 
 def _aoi_geometry_and_bbox(aoi: dict[str, Any]) -> tuple[dict[str, Any], list[float]]:
@@ -83,7 +88,7 @@ def model_osm_tags(model_properties: Mapping[str, Any]) -> dict[str, list[str]]:
 
 
 def osm_label_features(osm_features: list[dict[str, Any]], osm_tags: Mapping[str, list[str]]) -> list[dict[str, Any]]:
-    """Label features from raw-data API features: the tag keys that match `osm_tags`, beside the full `tags`."""
+    """Label features from OSM features: the tag keys that match `osm_tags`, beside the full `tags`."""
     features = []
     for feature in osm_features:
         tags = (feature.get("properties") or {}).get("tags") or {}
@@ -220,6 +225,7 @@ class MaterializedDataset:
     bbox: list[float]
     label_properties: list[str]
     label_classes: list[dict[str, Any]]
+    labels_outside_imagery: int | None = None
 
 
 def materialize_dataset(
@@ -231,11 +237,12 @@ def materialize_dataset(
     geometry_type: str,
     osm_tags: Mapping[str, list[str]] | None = None,
     osm_api_url: str | None = None,
+    osm_engine: Engine = "raw-data",
     labels: dict[str, Any] | None = None,
     class_properties: list[str] | None = None,
 ) -> MaterializedDataset:
     """Download chips per input and labels (own `labels`, else OSM features matching `osm_tags`) for `aoi`."""
-    tms_mod, osm_mod = _require_geomltoolkits()
+    tms_mod = _require_geomltoolkits()
 
     out = Path(out_dir)
     labels_dir = out / "labels"
@@ -255,18 +262,20 @@ def materialize_dataset(
         names = [DEFAULT_CLASS_PROPERTY] if class_properties is None else class_properties
         features = select_labels(labels, geometry, geometry_type, names)
     else:
-        if not osm_tags or osm_api_url is None:
-            raise ValueError("OSM labels need osm_tags and the raw-data API URL")
-        osm = asyncio.run(
-            osm_mod.download_osm_data(
-                geojson=aoi_str,
-                api_url=osm_api_url,
-                filters=osm_filters(osm_tags, geometry_type),
-                geometry_types=[geometry_type],
-                use_st_within=False,
+        if not osm_tags:
+            raise ValueError("OSM labels need osm_tags")
+        bounds = list(chip_bounds(collect_chips([UPath(d) for d in chips_dirs.values()])).values())
+        with tempfile.TemporaryDirectory(prefix="fair-osm-") as tmp:
+            osm_file = fetch_osm(
+                osm_engine,
+                osm_tags,
+                geometry_type,
+                chips_area(bounds),
+                Path(tmp) / "osm.geojson",
+                raw_data_api_url=osm_api_url or DEFAULT_RAW_DATA_API_URL,
             )
-        )
-        features = osm_label_features(osm.get("features", []), osm_tags)
+            osm_features = json.loads(osm_file.read_bytes()).get("features", [])
+        features = osm_label_features(features_on_chips(osm_features, bounds), osm_tags)
         names = list(osm_tags)
     if not features:
         raise ValueError("no label inside the dataset area")

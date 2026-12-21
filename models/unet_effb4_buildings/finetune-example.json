@@ -1,0 +1,66 @@
+{
+  "type": "Feature",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://stac-extensions.github.io/label/v1.0.1/schema.json",
+    "https://stac-extensions.github.io/web-map-links/v1.3.0/schema.json"
+  ],
+  "id": "unet-effb4-buildings-finetune-example",
+  "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+      [
+        [85.51415, 27.63062],
+        [85.52512, 27.63062],
+        [85.52512, 27.64034],
+        [85.51415, 27.64034],
+        [85.51415, 27.63062]
+      ]
+    ]
+  },
+  "bbox": [85.51415, 27.63062, 85.52512, 27.64034],
+  "properties": {
+    "title": "Banepa buildings fine-tune example",
+    "description": "OpenStreetMap buildings in central Banepa, Nepal, over OpenAerialMap drone imagery (CC BY 4.0). Nepal is not in the base model's training data.",
+    "datetime": "2026-12-19T00:00:00Z",
+    "dataset:zoom": 19,
+    "dataset:labels": 3557,
+    "label:description": "OpenStreetMap building footprints; OpenStreetMap contributors, ODbL.",
+    "label:type": "vector",
+    "label:properties": ["building"],
+    "label:classes": [
+      {
+        "name": "building",
+        "classes": [
+          "commercial",
+          "construction",
+          "garage",
+          "greenhouse",
+          "hospital",
+          "house",
+          "residential",
+          "roof",
+          "school",
+          "temple",
+          "yes"
+        ]
+      }
+    ],
+    "label:tasks": ["segmentation"],
+    "label:methods": ["manual"]
+  },
+  "links": [
+    {
+      "rel": "xyz",
+      "href": "https://tiles.openaerialmap.org/62d85d11d8499800053796c1/0/62d85d11d8499800053796c2/{z}/{x}/{y}",
+      "title": "OpenAerialMap - Banepa"
+    }
+  ],
+  "assets": {
+    "labels": {
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/unet_effb4_buildings/finetune-labels.geojson",
+      "type": "application/geo+json",
+      "roles": ["labels", "labels-vector"]
+    }
+  }
+}

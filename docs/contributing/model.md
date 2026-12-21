@@ -220,17 +220,26 @@ def train_model(
     train_loader = build_loader(dataset_chips["image"], dataset_labels, split_info, split="train")
     val_loader = build_loader(dataset_chips["image"], dataset_labels, split_info, split="val")
     best_score, best_weights = score(model, val_loader), checkpoint_bytes(model)
+    train_losses, val_losses = [], []
     with mlflow_training_context(hyperparameters, model_name, base_model_id, dataset_id):
         for epoch in range(hyperparameters.get("epochs", 10)):
-            mlflow.log_metric("train_loss", run_epoch(model, train_loader), step=epoch)
+            train_losses.append(run_epoch(model, train_loader))
+            val_losses.append(val_loss(model, val_loader))
+            mlflow.log_metric("train_loss", train_losses[-1], step=epoch)
             if (epoch_score := score(model, val_loader)) > best_score:
                 best_score, best_weights = epoch_score, checkpoint_bytes(model)
+    log_loss_history(train_losses, val_losses)
     return best_weights
 ```
 
-`load_model`, `build_loader`, `run_epoch`, `score` and `checkpoint_bytes` stand for the model's own
-code. `CheckpointBytesMaterializer` is in `fair.zenml.materializers` and `mlflow_training_context`
-in `fair.zenml.instrumentation`.
+`load_model`, `build_loader`, `run_epoch`, `val_loss`, `score` and `checkpoint_bytes` stand for the
+model's own code. `CheckpointBytesMaterializer` is in `fair.zenml.materializers`,
+`mlflow_training_context` in `fair.zenml.instrumentation` and `log_loss_history` in
+`fair.zenml.metrics`.
+
+`log_loss_history` is required: promotion turns it into the local model's `training-metrics` asset,
+which fAIr draws as the loss chart in the model details, and CI's integration test fails a
+trainable model whose promoted fine-tune lacks it.
 
 #### evaluate_model
 
@@ -417,10 +426,12 @@ def spatial_split(chips: list[Path], val_ratio: float, seed: int, block_size: in
 
 ## Weights
 
-Publish the base model's checkpoint and its ONNX export at public URLs that don't change, such as
-a Hugging Face URL pinned to a commit or a GitHub release asset, and point the `checkpoint` and
-`model` assets at them. The DINOv3 ConvNeXt buildings model builds both files with
+Publish the base model's checkpoint and its ONNX export at public URLs pinned to a commit, and
+point the `checkpoint` and `model` assets at them. The DINOv3 ConvNeXt buildings model builds both
+files with
 [`scripts/build_checkpoint.py`](https://github.com/hotosm/fAIr-models/blob/develop/models/dinov3_convnext_buildings/scripts/build_checkpoint.py).
+Pin all other assets and links outside this repository to a commit too, such as `splits`, datasets
+and the fine-tune example, wherever the host allows.
 
 ## Dockerfile
 
@@ -439,7 +450,9 @@ The stages follow these rules:
 - install with `uv pip install`
 - `ARG FAIR_PY_OPS_VERSION=<version>` sits above the first `FROM`; each stage that installs
   fair-py-ops repeats the bare `ARG FAIR_PY_OPS_VERSION` and installs
-  `fair-py-ops[<extras>]==${FAIR_PY_OPS_VERSION}`, so a release bump changes one line
+  `fair-py-ops[<extras>]==${FAIR_PY_OPS_VERSION}`, so a release bump changes one line. To check
+  a release before the bump, run `build-model-images.yml` by hand with `fair_py_ops_version`:
+  it builds and tests every model with that release and doesn't push the images
 - `builder` installs `fair-py-ops[k8s,serve]`, `test` installs `fair-py-ops[test]` with
   `uv pip install --system`, and `inference-builder` installs `fair-py-ops[serve]`; `k8s` and
   `test` include `pipeline`, which brings ZenML and MLflow
@@ -483,7 +496,9 @@ uv run --extra serve --extra bundle fair dataset build \
   --out models/your_model/sample
 ```
 
-Labels come from OSM, filtered by the classes' [`fair:osm_tags`](model-item.md#fairosm_tags). To
+Labels come from OSM, filtered by the classes' [`fair:osm_tags`](model-item.md#fairosm_tags).
+The default source is HOT's [Raw Data API](https://github.com/hotosm/raw-data-api);
+`--osm-engine postpass` reads from [Postpass](https://wiki.openstreetmap.org/wiki/Postpass). To
 use your own labels, give each feature its class in a `class` property, such as
 `"class": "waste"`, and add the labels and their license:
 
@@ -562,8 +577,9 @@ and `just`, and is tested on Linux only. Run `just down` first: fAIr's stack use
 | `just try <PR number>` | Try the model a pull request changes. Its code gets your Docker socket, so read the diff first. |
 
 It starts fAIr with Docker Compose, builds the model images, registers the base model, fine-tunes
-it and publishes the result. Without `--labels` it fine-tunes on `sample/`, which only shows that
-the pipeline runs. The run ends by printing the try-now URL and both model names.
+it and publishes the result. Without `--labels` it fine-tunes on the item's
+[fine-tune example](model-item.md#fine-tune-example); `--sample` fine-tunes on `sample/`, which
+only shows that the pipeline runs. The run ends by printing the try-now URL and both model names.
 
 1. Open `http://localhost:8000/try-fair`. fAIr signs in with its development token.
 2. Switch to Advanced mode and pick the base model.
@@ -571,8 +587,8 @@ the pipeline runs. The run ends by printing the try-now URL and both model names
 
 [![DINOv3 ConvNeXt buildings base model in try-now: 574 buildings detected over its Banepa preview at zoom 19](images/try-advanced.jpg)](images/try-advanced.jpg)
 
-To compare the two models, pass labels for an area the base model didn't train on, a tile URL per
-input and optionally a zoom, which defaults to the `fair:preview` recommended zoom. Each label's
+To fine-tune on another area, pass its labels, a tile URL per input and optionally a zoom, which
+defaults to the `fair:preview` recommended zoom. Each label's
 `class` property names one of the model's classes; `--class-property` reads another property.
 
 ```bash
@@ -580,13 +596,20 @@ just try your_model --labels labels.geojson --imagery '<tile URL with {z}/{x}/{y
 ```
 
 The [DINOv3 damage README](https://github.com/hotosm/fAIr-models/blob/develop/models/dinov3_damage/README.md#usage)
-runs a real fine-tune this way, with pre and post imagery.
+shows the command with pre and post imagery.
 
 To read the scores, open the model picker, pick the fine-tuned model and click View details.
 "Accuracy" lists each metric in `fair:metrics_spec` with the fine-tuned score and its change from
 the base model's score on the same split. "Data splits" maps the train and validation areas.
 
 [![Model details of a fine-tuned DINOv3 ConvNeXt buildings model, with each score and its change from the base model](images/try-details-scores.jpg){ width="520" }](images/try-details-scores.jpg)
+
+When Docker has the NVIDIA runtime, `just try` fine-tunes on the GPU. To stay on the CPU, set
+`PIPELINE_STEP_RUNTIME=runc` in a copy of fAIr's
+[`env_example`](https://github.com/hotosm/fAIr/blob/develop/env_example) and pass it with
+`--env-file`. fAIr reads the setting only when it first creates its stack, so to switch, remove the
+stack with `docker compose -p fair -f ~/.cache/fair-try/fair/docker-compose.yml down -v`, which also
+deletes its models and datasets.
 
 ## Prediction-only models
 
@@ -613,8 +636,8 @@ Fill in the
 - [ ] `split_dataset` keeps neighboring samples in one split
 - [ ] `evaluate_model` scores the test split, or val when there is none, and logs the base model's scores on it
 - [ ] Classes trained from OSM labels declare `fair:osm_tags`
-- [ ] The weights are at public URLs that don't change
-- [ ] For a trainable model, the fine-tuned model beats the base model on held-out labels of the area in the pull request
+- [ ] Weights and all other assets and links outside this repository are pinned to a commit where the host allows
+- [ ] A trainable model's fine-tune beats the base model on its fine-tune example ([`just try`](#trying-a-model-in-fair), View details)
 
 ## CI checks
 
@@ -634,6 +657,7 @@ trainable model, `build-model-images.yml` also:
 - times `predict` on the 25 chips nearest the center of `sample/`, in a container capped at
   `fair:cpu_limit` and `fair:memory_limit` (2 CPUs and 3Gi when unset), and flags a median of 3
   runs over 120 s in the job summary without failing
+- fails when `mlm:training` declares `mlm:accelerator: cuda` and the training image's torch is CPU-only
 - fails when onnx-opcounter can't count the model's FLOPs, or when `mlm:total_parameters` or
   `fair:flops` is missing or differs from the measured value
 

@@ -57,6 +57,7 @@ def trained(toy_chips, toy_labels, split, base_weights):
         import mlflow
 
         patch.setattr(mlflow, "log_metric", lambda *args, **kwargs: None)
+        patch.setattr(pipeline, "log_loss_history", lambda *args: None)
         return pipeline.train_model.entrypoint(
             {"image": str(toy_chips)},
             str(toy_labels),
@@ -64,6 +65,33 @@ def trained(toy_chips, toy_labels, split, base_weights):
             {"epochs": 1, "batch_size": 2},
             split,
         )
+
+
+def test_train_model_logs_train_and_val_loss_per_epoch(toy_chips, toy_labels, split, base_weights, monkeypatch):
+    import contextlib
+
+    import mlflow
+
+    history = []
+    monkeypatch.setattr(pipeline, "mlflow_training_context", lambda *args: contextlib.nullcontext())
+    monkeypatch.setattr(mlflow, "log_metric", lambda *args, **kwargs: None)
+    monkeypatch.setattr(pipeline, "log_loss_history", lambda train, val: history.append((train, val)))
+    pipeline.train_model.entrypoint(
+        {"image": str(toy_chips)}, str(toy_labels), base_weights, {"epochs": 2, "batch_size": 2}, split
+    )
+    [(train_losses, val_losses)] = history
+    assert len(train_losses) == len(val_losses) == 2
+    assert all(loss > 0 for loss in train_losses + val_losses)
+
+
+def test_validation_loss_without_valid_pixels_fails():
+    from models.chesapeake_rsc_v2.training import IGNORE
+
+    model = smp.Unet("resnet18", encoder_weights=None, in_channels=3, classes=2)
+    loader = [(torch.zeros(1, 3, 64, 64), torch.full((1, 64, 64), IGNORE))]
+
+    with pytest.raises(ValueError, match="No valid validation pixels"):
+        pipeline._mean_loss(model, loader, "cpu")
 
 
 def test_split_dataset(split):

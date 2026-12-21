@@ -347,6 +347,35 @@ class TestBuildDatasetItem:
         )
         assert "fair:geometry_type" not in item.properties
 
+    def test_tile_selection_is_recorded_when_provided(self, geojson_path):
+        item = build_dataset_item(
+            label_type="vector",
+            label_tasks=["segmentation"],
+            label_classes=[{"name": "building", "classes": ["yes"]}],
+            keywords=["building"],
+            chips_hrefs={"image": "c/"},
+            labels_href=geojson_path,
+            title="T",
+            description="D",
+            user_id="u",
+            providers=_PROVIDERS,
+            neighbour_rings=1,
+            negative_sample_percent=10,
+            labels_outside_imagery=3,
+        )
+        assert item.properties["fair:neighbour_rings"] == 1
+        assert item.properties["fair:negative_sample_percent"] == 10
+        assert item.properties["fair:labels_outside_imagery"] == 3
+        schema = json.loads(files("fair.schemas").joinpath("v1.0.0/dataset/schema.json").read_text())
+        jsonschema.validate(item.to_dict(), schema)
+        item.properties["fair:negative_sample_percent"] = 101
+        with pytest.raises(jsonschema.ValidationError, match="101 is greater than the maximum of 100"):
+            jsonschema.validate(item.to_dict(), schema)
+        item.properties["fair:negative_sample_percent"] = 10
+        item.properties["fair:labels_outside_imagery"] = -1
+        with pytest.raises(jsonschema.ValidationError, match="-1 is less than the minimum of 0"):
+            jsonschema.validate(item.to_dict(), schema)
+
 
 class TestBuildBaseModelItem:
     def test_mlm_fields_and_assets(self):

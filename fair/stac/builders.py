@@ -57,6 +57,9 @@ class DatasetItemParams:
     geometry_type: Literal["point", "line", "polygon"] | None = None
     bundle_hrefs: dict[str, str] | None = None
     chip_size: int | None = None
+    neighbour_rings: int | None = None
+    negative_sample_percent: int | None = None
+    labels_outside_imagery: int | None = None
 
 
 CheckpointArtifactType = Literal[
@@ -301,6 +304,9 @@ def build_dataset_item(
     chip_size: int | None = None,
     chips_zoom: int | None = None,
     chip_name_template: str | None = None,
+    neighbour_rings: int | None = None,
+    negative_sample_percent: int | None = None,
+    labels_outside_imagery: int | None = None,
 ) -> pystac.Item:
     _validate_providers(providers)
     if not chips_hrefs:
@@ -343,6 +349,12 @@ def build_dataset_item(
         properties["fair:source_imagery"] = source_imagery
     if geometry_type is not None:
         properties["fair:geometry_type"] = geometry_type
+    if neighbour_rings is not None:
+        properties["fair:neighbour_rings"] = neighbour_rings
+    if negative_sample_percent is not None:
+        properties["fair:negative_sample_percent"] = negative_sample_percent
+    if labels_outside_imagery is not None:
+        properties["fair:labels_outside_imagery"] = labels_outside_imagery
     if license_id is not None:
         properties["license"] = license_id
     properties["label:description"] = label_description if label_description is not None else description

@@ -16,10 +16,10 @@ likely class, and the roof pixels of each class are vectorised into GeoJSON poly
 
 ## Inputs and outputs
 
-| Stage      | Shape                          | Notes                                              |
-| ---------- | ------------------------------ | -------------------------------------------------- |
-| Input      | `[batch, 3, 256, 256]` float32 | RGB values divided by 255                          |
-| Output     | `[batch, 4, 256, 256]` float32 | One logit per class per pixel                      |
+| Stage      | Shape                          | Notes                                                    |
+| ---------- | ------------------------------ | -------------------------------------------------------- |
+| Input      | `[batch, 3, 256, 256]` float32 | RGB values divided by 255                                |
+| Output     | `[batch, 4, 256, 256]` float32 | One logit per class per pixel                            |
 | Prediction | GeoJSON                        | Roof polygons in EPSG:4326 with `class` and `confidence` |
 
 The ImageNet mean and standard deviation are applied inside the ONNX graph.
@@ -46,12 +46,12 @@ Imagery: four #MapeandoMeuBairro drone images of Nacala, Mozambique, on
 [OpenAerialMap](https://map.openaerialmap.org/) (CC BY-SA 4.0), read as fAIr's own
 zoom 19 and zoom 20 tiles:
 
-| OpenAerialMap image          | Date     | Pixel size |
-| ---------------------------- | -------- | ---------- |
-| `61b0cf79...` Ribáuè         | Oct 2021 | 4.1 cm     |
-| `62471237...` Ontupaia       | Mar 2022 | 4.9 cm     |
-| `62471330...` Ontupaia       | Mar 2022 | 4.9 cm     |
-| `62470f31...` Ribáuè-Mocone  | Mar 2022 | 4.9 cm     |
+| OpenAerialMap image         | Date     | Pixel size |
+| --------------------------- | -------- | ---------- |
+| `61b0cf79...` Ribáuè        | Oct 2021 | 4.1 cm     |
+| `62471237...` Ontupaia      | Mar 2022 | 4.9 cm     |
+| `62471330...` Ontupaia      | Mar 2022 | 4.9 cm     |
+| `62470f31...` Ribáuè-Mocone | Mar 2022 | 4.9 cm     |
 
 Labels: OpenStreetMap buildings and their `roof:material` tags from the 2021
 participatory mapping of the same neighbourhoods (© OpenStreetMap contributors,

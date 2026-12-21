@@ -54,7 +54,7 @@
         "max": 21
       },
       "imagery": {
-        "url": "https://tiles.openaerialmap.org/690585b76415e43597ffd7ea/0/690585b76415e43597ffd7eb/{z}/{x}/{y}",
+        "url": "https://api.imagery.hotosm.org/raster/collections/openaerialmap/items/69075f1de47603686de24fe8/tiles/WebMercatorQuad/{z}/{x}/{y}?assets=visual",
         "type": "tms",
         "name": "OpenAerialMap - Freetown",
         "attribution": "OpenAerialMap"

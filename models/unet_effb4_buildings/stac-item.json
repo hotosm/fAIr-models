@@ -176,7 +176,7 @@
       "center": [85.5203, 27.6349],
       "zoom": { "recommended": 19, "min": 19, "max": 21 },
       "imagery": {
-        "url": "https://tiles.openaerialmap.org/62d85d11d8499800053796c1/0/62d85d11d8499800053796c2/{z}/{x}/{y}",
+        "url": "https://api.imagery.hotosm.org/raster/collections/openaerialmap/items/62d86c65d8499800053796c4/tiles/WebMercatorQuad/{z}/{x}/{y}?assets=visual",
         "type": "tms",
         "name": "OpenAerialMap - Banepa",
         "attribution": "OpenAerialMap"

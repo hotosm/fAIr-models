@@ -129,6 +129,19 @@
           "type": "integer",
           "minimum": 1
         },
+        "fair:neighbour_rings": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "fair:negative_sample_percent": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "fair:labels_outside_imagery": {
+          "type": "integer",
+          "minimum": 0
+        },
         "fair:source_imagery": {
           "type": "string"
         },

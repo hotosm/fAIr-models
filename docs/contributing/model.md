@@ -496,7 +496,9 @@ uv run --extra serve --extra bundle fair dataset build \
   --out models/your_model/sample
 ```
 
-Labels come from OSM, filtered by the classes' [`fair:osm_tags`](model-item.md#fairosm_tags). To
+Labels come from OSM, filtered by the classes' [`fair:osm_tags`](model-item.md#fairosm_tags).
+The default source is HOT's [Raw Data API](https://github.com/hotosm/raw-data-api);
+`--osm-engine postpass` reads from [Postpass](https://wiki.openstreetmap.org/wiki/Postpass). To
 use your own labels, give each feature its class in a `class` property, such as
 `"class": "waste"`, and add the labels and their license:
 

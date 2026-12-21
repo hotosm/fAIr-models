@@ -16,6 +16,7 @@ import typer
 
 from fair.datasets import DEFAULT_CLASS_PROPERTY, PRE_INPUT, materialize_dataset, preview_sample
 from fair.infra import knative, registry, stack
+from fair.osm import DEFAULT_RAW_DATA_API_URL, Engine
 from fair.stac.builders import build_dataset_item
 from fair.stac.constants import (
     BASE_MODELS_COLLECTION,
@@ -76,9 +77,6 @@ def _dump_item(item: pystac.Item) -> str:
     return json.dumps(item.to_dict(transform_hrefs=False), indent=2)
 
 
-RAW_DATA_API_URL = "https://api-prod.raw-data.hotosm.org/v1"
-
-
 def _parse_osm_tags(osm_tags: str) -> dict[str, list[str]]:
     parsed: dict[str, list[str]] = {}
     for entry in (part.strip() for part in osm_tags.split(",")):
@@ -124,6 +122,9 @@ def dataset_build(
     osm_url: Annotated[
         str | None, typer.Option(help="raw-data API URL (default: $FAIR_RAW_DATA_API_URL, else HOT's public API)")
     ] = None,
+    osm_engine: Annotated[
+        Engine, typer.Option(help="OSM label source: raw-data (HOT's Raw Data API) or postpass")
+    ] = "raw-data",
     labels: Annotated[
         Path | None,
         typer.Option(exists=True, dir_okay=False, help="Own labels GeoJSON with a class per feature"),
@@ -177,7 +178,9 @@ def dataset_build(
         tag_filter = _parse_osm_tags(osm_tags) if osm_tags else default_osm_tags
         if not tag_filter:
             raise typer.BadParameter("the model declares no fair:osm_tags; pass --osm-tags or --labels")
-        osm_api = osm_url or os.environ.get("FAIR_RAW_DATA_API_URL", RAW_DATA_API_URL)
+        if osm_url is not None and osm_engine == "postpass":
+            raise typer.BadParameter("--osm-url is the Raw Data API URL; drop it with --osm-engine postpass")
+        osm_api = osm_url or os.environ.get("FAIR_RAW_DATA_API_URL", DEFAULT_RAW_DATA_API_URL)
         own_labels = None
         license_id = "ODbL-1.0"
     keyword_list: list[str] = (
@@ -196,6 +199,7 @@ def dataset_build(
         geometry_type=resolved_geometry,
         osm_tags=tag_filter,
         osm_api_url=osm_api,
+        osm_engine=osm_engine,
         labels=own_labels,
         class_properties=list(dict.fromkeys(name.strip() for name in class_property.split(",") if name.strip())),
     )

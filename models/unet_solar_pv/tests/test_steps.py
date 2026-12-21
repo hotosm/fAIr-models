@@ -104,8 +104,14 @@ def test_train_model(generate_toy_dataset: dict[str, Path], base_checkpoint: Pat
     assert any(not torch.equal(trained_weights[k], base_weights[k]) for k in base_weights)
 
 
-def test_evaluate_model(generate_toy_dataset: dict[str, Path], base_checkpoint: Path, model_dir: Path) -> None:
+def test_evaluate_model(
+    generate_toy_dataset: dict[str, Path], base_checkpoint: Path, model_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from models.unet_solar_pv import pipeline
     from models.unet_solar_pv.pipeline import evaluate_model
+
+    baseline: list[dict[str, Any]] = []
+    monkeypatch.setattr(pipeline, "log_baseline_metrics", baseline.append)
 
     split_info = _split(generate_toy_dataset)
     metrics = evaluate_model.entrypoint(
@@ -114,10 +120,12 @@ def test_evaluate_model(generate_toy_dataset: dict[str, Path], base_checkpoint: 
         dataset_labels=str(generate_toy_dataset["labels"]),
         hyperparameters=HYPERPARAMETERS,
         split_info=split_info,
+        base_model_weights=str(base_checkpoint),
     )
 
     spec = json.loads((model_dir / "stac-item.json").read_text())["properties"]["fair:metrics_spec"]
     assert set(metrics) == {entry["key"] for entry in spec}
+    assert set(baseline[0]) == set(metrics)
     assert all(0.0 <= value <= 1.0 for value in metrics.values())
 
 

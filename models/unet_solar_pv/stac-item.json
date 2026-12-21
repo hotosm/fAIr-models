@@ -294,18 +294,24 @@
       "training.split_seed": 42,
       "training.block_size": 4,
       "inference.confidence_threshold": 0.5
+    },
+    "fair:metrics": {
+      "iou_solar_panel": 0.9007,
+      "precision_solar_panel": 0.9313,
+      "recall_solar_panel": 0.9648,
+      "f1_solar_panel": 0.9478
     }
   },
   "assets": {
     "checkpoint": {
-      "href": "https://huggingface.co/dexsholex/unet-solar-pv/resolve/main/solar_pv_unet_best.pt",
+      "href": "https://huggingface.co/dexsholex/unet-solar-pv/resolve/0231503ef416f31dfc99a8ad72a55030188ac39a/solar_pv_unet_best.pt",
       "type": "application/octet-stream; framework=pytorch",
       "roles": ["mlm:model", "mlm:weights"],
       "mlm:artifact_type": "torch.save",
       "raster:bands": [{ "name": "red" }, { "name": "green" }, { "name": "blue" }]
     },
     "model": {
-      "href": "https://huggingface.co/dexsholex/unet-solar-pv/resolve/main/solar_pv_unet.onnx",
+      "href": "https://huggingface.co/dexsholex/unet-solar-pv/resolve/0231503ef416f31dfc99a8ad72a55030188ac39a/solar_pv_unet.onnx",
       "type": "application/octet-stream; framework=onnx",
       "roles": ["mlm:model", "mlm:compiled"],
       "mlm:artifact_type": "onnx",
@@ -331,6 +337,20 @@
       "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/unet_solar_pv/README.md",
       "type": "text/markdown",
       "roles": ["metadata"]
+    },
+    "splits": {
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/unet_solar_pv/splits.geojson",
+      "type": "application/geo+json",
+      "title": "Train and validation blocks in Jiangsu, and the Kaduna test image, of the published checkpoint",
+      "roles": ["metadata"]
     }
-  }
+  },
+  "links": [
+    {
+      "rel": "fair:finetune-example",
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/unet_solar_pv/finetune-example.json",
+      "type": "application/geo+json",
+      "title": "Kaduna solar panels fine-tune example"
+    }
+  ]
 }

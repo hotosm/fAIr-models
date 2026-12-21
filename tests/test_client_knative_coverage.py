@@ -613,13 +613,16 @@ def test_knative_helpers_and_service_upsert(monkeypatch) -> None:
         knative_module.public_predict_url("Model_Name", "fair.example.com")
         == "https://model-name.predict.fair.example.com/predict"
     )
-    assert knative_module._module_from_entrypoint("pkg.module:run") == "pkg.module"
+    assert knative_module._serving_module("models.x.pipeline:run") == "models.x.predict"
+    assert knative_module._serving_module("lac_models.bogota_trees:predict") == "lac_models.bogota_trees"
     with pytest.raises(ValueError):
-        knative_module._module_from_entrypoint("pkg.module")
+        knative_module._serving_module("pkg.module")
 
     manifest = knative_module.build_knative_manifest(_build_base_model_item())
     assert manifest["metadata"]["name"] == "dinov3s-buildings"
     assert manifest["spec"]["template"]["spec"]["containers"][0]["image"] == "https://example.com/model.onnx"
+    env = manifest["spec"]["template"]["spec"]["containers"][0]["env"]
+    assert {"name": "MODEL_MODULE", "value": "models.resnet.predict"} in env
 
     missing_inference = _build_item("missing-inference")
     missing_inference.add_asset(
@@ -1286,3 +1289,26 @@ def test_cluster_configured_is_false_without_any_kubernetes_config(monkeypatch: 
     monkeypatch.setattr(config, "load_kube_config", missing)
 
     assert knative_module.cluster_configured() is False
+
+
+def test_promote_leaves_the_zenml_stage_unchanged_when_publishing_fails(monkeypatch, tmp_path) -> None:
+    client = FairClient(
+        stac_api_url="https://stac.example.com",
+        dsn="postgresql://example",
+        config_dir=str(tmp_path / "config"),
+        upload_artifacts=False,
+    )
+    zenml_client = SimpleNamespace(list_model_versions=lambda **_: [SimpleNamespace(id="v1", number=1)])
+    monkeypatch.setattr(client_module, "Client", lambda: zenml_client)
+    monkeypatch.setattr(client, "_get_backend", lambda: None)
+    stage_changes: list[tuple[str, int]] = []
+    monkeypatch.setattr(client_module, "promote_model_version", lambda *args: stage_changes.append(args))
+
+    def refuse(**_: Any) -> None:
+        raise RuntimeError("No 'split_info' artifact found")
+
+    monkeypatch.setattr(client_module, "publish_promoted_model", refuse)
+
+    with pytest.raises(RuntimeError, match="split_info"):
+        client.promote("demo-model", base_model_id="base", dataset_id="dataset")
+    assert stage_changes == []

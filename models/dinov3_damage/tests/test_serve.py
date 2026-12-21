@@ -5,7 +5,7 @@ from typing import Any
 import numpy as np
 import pytest
 
-from models.dinov3_damage.pipeline import predict
+from models.dinov3_damage.predict import predict
 
 
 class _DestroyedSession:
@@ -42,6 +42,46 @@ def test_predict_drops_buildings_below_the_confidence_threshold(
     assert result["features"] == []
 
 
-def test_predict_requires_pre_event_imagery(predict_images: dict[str, str], predict_params: dict[str, Any]) -> None:
-    with pytest.raises(ValueError, match="'pre'"):
-        predict(_DestroyedSession(), {"post": predict_images["post"]}, predict_params)
+class _RecordingSession(_DestroyedSession):
+    def __init__(self) -> None:
+        self.feeds: list[dict[str, np.ndarray]] = []
+
+    def run(self, _outputs: list[str], feeds: dict[str, np.ndarray]) -> list[np.ndarray]:
+        self.feeds.append(feeds)
+        return super().run(_outputs, feeds)
+
+
+def test_predict_grades_from_post_event_imagery_alone_with_post_as_pre(
+    predict_images: dict[str, str], predict_params: dict[str, Any]
+) -> None:
+    session = _RecordingSession()
+
+    result = predict(session, {"post": predict_images["post"]}, predict_params)
+
+    assert len(result["features"]) == 8
+    assert session.feeds
+    assert all(np.array_equal(feeds["post"], feeds["pre"]) for feeds in session.feeds)
+
+
+def test_predict_requires_post_event_imagery(predict_images: dict[str, str], predict_params: dict[str, Any]) -> None:
+    with pytest.raises(ValueError, match="'post'"):
+        predict(_DestroyedSession(), {"pre": predict_images["pre"]}, predict_params)
+
+
+@pytest.mark.parametrize(
+    "uri",
+    [
+        "file://{labels}",
+        "s3://bucket/footprints.geojson",
+        "http://example.com/footprints.geojson",
+        "{labels}",
+        "https:///footprints.geojson",
+    ],
+)
+def test_predict_rejects_footprints_not_named_by_an_https_url(
+    generate_toy_dataset: dict[str, Any], predict_images: dict[str, str], predict_params: dict[str, Any], uri: str
+) -> None:
+    footprints = uri.format(labels=generate_toy_dataset["labels"] / "labels.geojson")
+
+    with pytest.raises(ValueError, match="buildings_geojson_uri must be an https:// URL"):
+        predict(_DestroyedSession(), predict_images, {**predict_params, "buildings_geojson_uri": footprints})

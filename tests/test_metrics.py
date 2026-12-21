@@ -5,9 +5,11 @@ from unittest.mock import patch
 import pytest
 
 from fair.zenml.metrics import (
+    log_baseline_metrics,
     log_fair_metrics,
     log_loss_history,
     log_training_wall_time,
+    read_baseline_metrics,
     read_fair_metrics,
     read_loss_history,
     read_training_wall_time,
@@ -42,6 +44,19 @@ def test_read_fair_metrics_excludes_wall_time():
     raw = {"fair/accuracy": 0.95, "fair/training_wall_seconds": 42.5}
     result = read_fair_metrics(raw)
     assert result == {"accuracy": 0.95}
+
+
+@patch("fair.zenml.metrics.log_metadata")
+def test_baseline_metrics_round_trip_and_stay_out_of_fair_metrics(mock_log):
+    log_baseline_metrics({"accuracy": 0.9})
+    logged = {"fair/accuracy": 0.95, **mock_log.call_args.kwargs["metadata"]}
+    assert read_baseline_metrics(logged) == {"accuracy": 0.9}
+    assert read_fair_metrics(logged) == {"accuracy": 0.95}
+
+
+def test_read_baseline_metrics_returns_none_when_not_logged():
+    assert read_baseline_metrics({"fair/accuracy": 0.95}) is None
+    assert read_baseline_metrics(None) is None
 
 
 def test_read_fair_metrics_returns_none_for_empty():

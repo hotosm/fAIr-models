@@ -9,12 +9,11 @@ run through ZenML on its own stack, not this CLI.
 import json
 import os
 from pathlib import Path
-from typing import Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any
 
 import pystac
 import typer
 
-from fair.client import FairClient
 from fair.datasets import DEFAULT_CLASS_PROPERTY, PRE_INPUT, materialize_dataset, preview_sample
 from fair.infra import knative, registry, stack
 from fair.stac.builders import build_dataset_item
@@ -24,6 +23,9 @@ from fair.stac.constants import (
     LOCAL_MODELS_COLLECTION,
 )
 from fair.stac.inputs import IMAGE_INPUT
+
+if TYPE_CHECKING:
+    from fair.client import FairClient
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, help="fAIr model-ops CLI.")
 dataset_app = typer.Typer(no_args_is_help=True, help="Build and register training datasets.")
@@ -44,7 +46,10 @@ _NAMESPACE_HELP = "KNative namespace (default: $FAIR_KNATIVE_NAMESPACE, else 'pr
 _COLLECTIONS = {BASE_MODELS_COLLECTION, DATASETS_COLLECTION, LOCAL_MODELS_COLLECTION}
 
 
-def _client() -> FairClient:
+def _client() -> "FairClient":
+    # FairClient needs the pipeline extra (ZenML); dataset commands don't.
+    from fair.client import FairClient
+
     return FairClient(
         stac_api_url=os.environ.get("FAIR_STAC_API_URL"),
         stac_api_key=os.environ.get("FAIR_STAC_API_KEY"),
@@ -123,9 +128,9 @@ def dataset_build(
         Path | None,
         typer.Option(exists=True, dir_okay=False, help="Own labels GeoJSON with a class per feature"),
     ] = None,
-    class_property: Annotated[str, typer.Option(help="Property of --labels that holds the class")] = (
-        DEFAULT_CLASS_PROPERTY
-    ),
+    class_property: Annotated[
+        str, typer.Option(help="Property of --labels that holds the class; comma-separated when there are several")
+    ] = DEFAULT_CLASS_PROPERTY,
     labels_license: Annotated[str | None, typer.Option(help="SPDX license of --labels")] = None,
 ) -> None:
     """Download chips + labels (OSM or --labels) for an area and write an editable draft STAC item."""
@@ -192,7 +197,7 @@ def dataset_build(
         osm_tags=tag_filter,
         osm_api_url=osm_api,
         labels=own_labels,
-        class_property=class_property,
+        class_properties=list(dict.fromkeys(name.strip() for name in class_property.split(",") if name.strip())),
     )
 
     item = build_dataset_item(

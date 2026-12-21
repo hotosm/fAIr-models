@@ -2,7 +2,7 @@
 ONNX from PgStac, POST /predict against OAM TMS over the benchmark test AOI,
 print response.
 
-Usage: test_serve.py <model-dir-name>   (e.g. test_serve.py dinov3s_buildings)
+Usage: test_serve.py <model-dir-name>   (e.g. test_serve.py dinov3_convnext_buildings)
 """
 
 import json
@@ -38,10 +38,10 @@ def inference_params(stac_item: Path) -> dict:
     return {k.removeprefix("inference."): v for k, v in hyp.items() if k.startswith("inference.")}
 
 
-def wait_for_health() -> None:
+def wait_for_health(port: int) -> None:
     for _ in range(60):
         try:
-            with urlopen(f"http://localhost:{PORT}/health", timeout=2) as r:
+            with urlopen(f"http://localhost:{port}/health", timeout=2) as r:
                 if r.status == 200:
                     return
         except OSError:
@@ -49,9 +49,9 @@ def wait_for_health() -> None:
     sys.exit("container did not become healthy within 60s")
 
 
-def post_predict(payload: dict) -> tuple[int, str]:
+def post_predict(payload: dict, port: int) -> tuple[int, str]:
     req = Request(
-        f"http://localhost:{PORT}/predict",
+        f"http://localhost:{port}/predict",
         data=json.dumps(payload).encode(),
         headers={"Content-Type": "application/json"},
         method="POST",
@@ -66,12 +66,14 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("model")
     parser.add_argument("--output", default="", help="Path to write the prediction GeoJSON (optional)")
+    parser.add_argument("--port", type=int, default=PORT, help=f"Host port for the container (default {PORT})")
     args = parser.parse_args()
 
     model = args.model
-    base_id = model.replace("_", "-")
     stac_item = Path(f"models/{model}/stac-item.json")
-    image = json.loads(stac_item.read_text())["assets"]["mlm:inference"]["href"]
+    item = json.loads(stac_item.read_text())
+    base_id = item["id"]
+    image = item["assets"]["mlm:inference"]["href"]
 
     model_uri = latest_local_model(base_id)
     print(f"model_uri: {model_uri}")
@@ -89,20 +91,20 @@ def main() -> int:
             "--network",
             "host",
             "-e",
-            f"MODEL_MODULE=models.{model}.pipeline",
+            f"MODEL_MODULE=models.{model}.predict",
             image,
             "fair.serve.base:create_app",
             "--factory",
             "--host",
             "0.0.0.0",
             "--port",
-            str(PORT),
+            str(args.port),
         ],
         text=True,
     ).strip()
 
     try:
-        wait_for_health()
+        wait_for_health(args.port)
         payload = {
             "model_uri": model_uri,
             "imagery": dict.fromkeys(input_names(stac_item), OAM_TMS),
@@ -111,7 +113,7 @@ def main() -> int:
             "params": inference_params(stac_item),
         }
         print("POSTing /predict ...")
-        code, body = post_predict(payload)
+        code, body = post_predict(payload, args.port)
         print(f"HTTP {code}")
         print(body[:800])
         if args.output and code == 200:

@@ -2,11 +2,11 @@
 
 ChesapeakeRSC v2 extracts road centerlines from RGB aerial imagery, including roads obscured by tree canopy. It uses a U-Net with a ResNet-18 encoder trained on 0.6 m NAIP imagery in the U.S. Mid-Atlantic.
 
-The [MIT-licensed weights](https://huggingface.co/isaaccorley/chesapeakersc-v2) achieve 79.0% road pixel F1 and 53.5% canopy recall on 11,345 held-out county chips. On 6,385 Delaware chips, F1 is 82.6% and canopy recall is 66.1%. The [CC0 dataset](https://huggingface.co/datasets/isaaccorley/chesapeakersc-v2) provides the chip schema, manifests, and county splits.
+The [MIT-licensed weights](https://huggingface.co/isaaccorley/chesapeakersc-v2) score 79.0% road pixel F1 (82.6% precision, 75.6% recall) on 11,345 test chips from held-out counties. The model card reports no IoU; the item's 65.3% road IoU is computed from that F1 as F1 / (2 - F1), which assumes the card pools pixels over all test chips. The [CC0 dataset](https://huggingface.co/datasets/isaaccorley/chesapeakersc-v2) provides the chip schema, manifests, and county splits.
 
 ## Inference
 
-The pipeline resamples georeferenced uint8 RGB chips to approximately 0.6 m, divides pixel values by 255, and predicts road probabilities in 512 × 512 windows with 50% Hann overlap. It traces probability ridges with a 0.08 floor. Output is WGS84 GeoJSON LineStrings with class 1 and a confidence value equal to the mean road probability along the centerline before simplification.
+The pipeline resamples georeferenced uint8 RGB chips to approximately 0.6 m, divides pixel values by 255, and predicts road probabilities in 512 × 512 windows with 50% Hann overlap. It traces probability ridges with a 0.08 floor and drops connected road networks shorter than 10 m (`min_road_length_m`). Output is WGS84 GeoJSON LineStrings with class 1 and a confidence value equal to the mean smoothed road probability along the centerline before simplification.
 
 Send north-up chips with a shared CRS in one request to connect roads across tile seams. Requests support up to 16 million pixels at 0.6 m. CPU inference uses ONNX Runtime.
 
@@ -14,7 +14,7 @@ Send north-up chips with a shared CRS in one request to connect roads across til
 
 Fine-tuning starts from the RGB checkpoint and accepts same-zoom OAM-named chips with WGS84 road labels. Polygons rasterize directly. Centerlines use a configurable road width of 4 m by default. Labels should cover all roads in each chip because unlabeled pixels count as background.
 
-Training and validation hold out whole spatial blocks and require at least two blocks. Validation reports road pixel F1 and IoU. The pipeline exports the fine-tuned model to ONNX. The supplied image uses CPU PyTorch. The shared model integration test and committed sample use synthetic road labels included with this model.
+Training and validation hold out whole spatial blocks and require at least two blocks. Validation reports road pixel F1 and IoU. The pipeline exports the fine-tuned model to ONNX. The training image uses CUDA PyTorch and trains on the CPU when no GPU is available. The committed sample holds OSM `highway=*` labels over OpenAerialMap imagery of Banepa, Nepal; the unit tests use synthetic chips.
 
 Follow the [fAIr contribution guide](https://hotosm.github.io/fAIr-models/contributing/model/) for installation, training, and serving commands.
 

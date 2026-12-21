@@ -12,6 +12,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - add ZenML integration for model promotion and STAC catalog synchronization
 - implement STAC catalog management and builders for datasets and models
 
+## v0.8.1 (2026-12-21)
+
+### Fix
+
+- **dataset**: add postpass build along with negtile feature
+- **dinov3_convnext_buildings**: pin weights, splits and citation to the hotosm Hugging Face repo
+- **hf**: dataset bundle
+- **dinov3_damage**: declare all three footprint tags on buildings_geojson_uri
+
 ## v0.8.0 (2026-12-20)
 
 ### Feat

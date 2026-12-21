@@ -15,6 +15,8 @@ BLOCK_COUNT = 8
 TILE_X, TILE_Y = 193232, 109610
 LABEL_CYCLE = (0, 3)
 DAMAGE_NAMES = ("no-damage", "minor-damage", "major-damage", "destroyed")
+# The labels this module writes, hosted for the integration test: predict accepts only https footprints.
+TOY_FOOTPRINTS_URL = "https://huggingface.co/hotosm/earthquake-damage-assessment-model/resolve/4650268d067444cf3007afe1fefdcec9058bdb3f/ci/toy-footprints.geojson"
 
 
 def _tiles() -> list[tuple[int, int]]:
@@ -87,7 +89,7 @@ def create_toy_data(root: Path) -> dict[str, Any]:
         "dataset_stac_item": stac_path,
         "predict_images": {"post": str(chips_dir), "pre": str(pre_chips_dir)},
         "predict_params": {
-            "buildings_geojson_uri": str(labels_geojson),
+            "buildings_geojson_uri": TOY_FOOTPRINTS_URL,
             "confidence_threshold": 0.0,
         },
     }

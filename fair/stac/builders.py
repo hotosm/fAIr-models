@@ -561,11 +561,11 @@ def _compose_local_preview(
     bbox: list[float],
     source_imagery: str | None,
     thumbnail_href: str | None,
+    pre_source_imagery: str | None = None,
 ) -> dict[str, Any] | None:
     """Compose the local fair:preview from the base preview and the training AOI.
 
-    Returns None when neither a base fair:preview nor a legacy fair:recommended_zoom is
-    present to seed zoom, since center, zoom and imagery are all required by the schema.
+    Returns None when the result lacks a zoom or imagery, since the schema requires both.
     """
     base_preview = base_props.get("fair:preview")
     preview: dict[str, Any] = copy.deepcopy(base_preview) if isinstance(base_preview, dict) else {}
@@ -579,9 +579,8 @@ def _compose_local_preview(
         # The dataset imagery replaces the base sample, so do not inherit the base's
         # imagery name/attribution which would mislabel the new tiles.
         preview["imagery"] = {"url": source_imagery, "type": "tms"}
-
-    if "zoom" not in preview and "fair:recommended_zoom" in base_props:
-        preview["zoom"] = {"recommended": base_props["fair:recommended_zoom"]}
+    if source_imagery is not None and pre_source_imagery is not None:
+        preview["pre_imagery"] = {"url": pre_source_imagery, "type": "tms"}
 
     if thumbnail_href is not None:
         preview["thumbnail_href"] = thumbnail_href
@@ -618,6 +617,7 @@ def build_local_model_item(
     mlm_name: str | None = None,
     geometry: dict[str, Any] | None = None,
     metrics: dict[str, Any] | None = None,
+    baseline_metrics: dict[str, Any] | None = None,
     labeled_chip_count: int | None = None,
     thumbnail_href: str | None = None,
     predecessor_version_href: str | None = None,
@@ -634,6 +634,7 @@ def build_local_model_item(
     source_imagery: str | None = None,
     splits_href: str | None = None,
     gsd: float | None = None,
+    pre_source_imagery: str | None = None,
 ) -> pystac.Item:
     _validate_providers(providers)
     geom = geometry if geometry is not None else base_model_item.geometry
@@ -654,7 +655,7 @@ def build_local_model_item(
         "mlm:framework": base_props.get("mlm:framework"),
         "mlm:framework_version": base_props.get("mlm:framework_version"),
         "mlm:pretrained": True,
-        "mlm:pretrained_source": base_model_href,
+        "mlm:pretrained_source": base_props.get("title"),
         "mlm:input": base_props.get("mlm:input"),
         "mlm:output": base_props.get("mlm:output"),
         "mlm:hyperparameters": mlm_hyperparameters,
@@ -697,12 +698,14 @@ def build_local_model_item(
 
     # The dataset's imagery is used because the chips were cut from it.
     properties["fair:coverage"] = coverage_from_bbox(bbox)
-    preview = _compose_local_preview(base_props, bbox, source_imagery, thumbnail_href)
+    preview = _compose_local_preview(base_props, bbox, source_imagery, thumbnail_href, pre_source_imagery)
     if preview is not None:
         properties["fair:preview"] = preview
 
     if metrics:
         properties["fair:metrics"] = dict(metrics)
+    if baseline_metrics:
+        properties["fair:baseline_metrics"] = dict(baseline_metrics)
 
     if training_started_at:
         properties["fair:training_started_at"] = training_started_at

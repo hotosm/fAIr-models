@@ -2,9 +2,9 @@
 icon: lucide/container
 ---
 
-# Kubernetes Dev Stack
+# Kubernetes dev stack
 
-A local kind cluster that runs the fAIr-models services with the ZenML Kubernetes orchestrator, helmfile-managed charts and in-cluster networking. CI runs the same stack in `test-model.yml`. For everyday development, use the Docker Compose stack from [Getting Started](../getting-started.md).
+A local kind cluster that runs the fAIr-models services with the ZenML Kubernetes orchestrator, helmfile-managed charts and in-cluster networking. CI runs the same stack in `test-model.yml`. For everyday development, use the Docker Compose stack from [Getting started](../getting-started.md).
 
 ## Quickstart
 
@@ -38,7 +38,7 @@ After `just up`, return to the repo root, register and activate the `k8s` ZenML 
 cd ..
 uv run zenml init
 infra/scripts/register-k8s-stack.sh
-FAIR_LABEL_DOMAIN=fair FAIR_FORCE_CPU=1 FAIR_TRAINING_MEMORY_REQUEST=4Gi FAIR_TRAINING_MEMORY_LIMIT=5Gi just example dinov3s_buildings
+FAIR_LABEL_DOMAIN=fair FAIR_FORCE_CPU=1 FAIR_TRAINING_MEMORY_REQUEST=4Gi FAIR_TRAINING_MEMORY_LIMIT=5Gi just example dinov3_convnext_buildings
 ```
 
 These values match CI; [Label domain](#label-domain) explains `FAIR_LABEL_DOMAIN`.
@@ -92,7 +92,7 @@ On any other cluster, set `FAIR_LABEL_DOMAIN` to the domain of the ML node pool'
 
 ### Predict domain
 
-`FAIR_PREDICT_DOMAIN` is separate from the label domain: it is the public DNS domain Knative serves models on, and it is what `fair basemodel register` health-checks and records as the `mlm:inference-endpoint` asset. Leave it unset for local work that isn't exposed publicly.
+`FAIR_PREDICT_DOMAIN` is the public DNS domain Knative serves models on. `fair basemodel register` health-checks it and records it as the `mlm:inference-endpoint` asset. Leave it unset for local work that isn't exposed publicly.
 
 ??? abstract "Decisions"
 
@@ -100,7 +100,7 @@ On any other cluster, set `FAIR_LABEL_DOMAIN` to the domain of the ML node pool'
     conformant Kubernetes installer that runs its nodes as Docker containers ([kind](https://kind.sigs.k8s.io/)).
 
     One PostgreSQL holds three databases, because ZenML, pgstac and MLflow all need Postgres.
-    One StatefulSet creates them with init SQL (`CREATE DATABASE zenml; fair_models; mlflow`).
+    One StatefulSet creates them with init SQL (databases `zenml`, `fair_models` and `mlflow`).
 
     MLflow tracks experiments. It is Apache-2.0 licensed, stores runs in Postgres (`infra/values/mlflow.yaml.gotmpl`),
     deploys with the `community-charts/mlflow` Helm chart, and ZenML supports it through `--flavor=mlflow`.
@@ -111,8 +111,7 @@ On any other cluster, set `FAIR_LABEL_DOMAIN` to the domain of the ML node pool'
 
     ZenML runs a patched server image, `ghcr.io/hotosm/fair/zenml-postgres`
     ([source](https://github.com/hotosm/fAIr/tree/develop/infra/zenml)), that replaces MySQL-only
-    types (`MEDIUMTEXT`) with Postgres equivalents. The client side is
-    handled automatically by `fair-py-ops`: a `.pth` startup hook
+    types (`MEDIUMTEXT`) with Postgres equivalents. On the client, a `.pth` startup hook
     (`fair/_patch_zenml.py`) adds the `POSTGRESQL` enum variant to
     `ServerDatabaseType` at interpreter startup, before any ZenML import.
 
@@ -124,10 +123,30 @@ On any other cluster, set `FAIR_LABEL_DOMAIN` to the domain of the ML node pool'
     `PgStacBackend` writes to pgstac directly and reads through the STAC API over HTTP, so the API
     must serve at the root path (see [Known issues](#known-issues)).
 
-    GPU scheduling comes from STAC metadata. `mlm:accelerator` and `mlm:accelerator_count`
-    drive `nvidia.com/gpu` requests. Training reads them from the `mlm:training` asset, offline
-    prediction from `mlm:inference`, each falling back to the item. A GPU job needs a GPU node
-    pool with that workload's label.
+    GPU scheduling comes from the item's `mlm:accelerator` fields; see
+    [Assets](../contributing/model-item.md#assets). A GPU job needs a GPU node pool with that
+    workload's label.
+
+## Registering a base model
+
+Registering a base model deploys its Knative service first. `<item>` is `models/<model>/stac-item.json`:
+
+| Command                            | Purpose                                          |
+| ---------------------------------- | ------------------------------------------------ |
+| `fair basemodel pin <item>`        | Pin image tags to digests                        |
+| `fair basemodel register <item>`   | Deploy the Knative service and register the item |
+| `fair knative status <model-name>` | Show the service status                          |
+| `fair knative reconcile --prune`   | Match services to active STAC base models        |
+
+With a STAC API, `fair basemodel register` pins the `mlm:training`,
+`mlm:inference` and `batch-inference` images to digests. When the cluster runs
+Knative Serving, it deploys the service and checks `https://<model>.predict.$FAIR_PREDICT_DOMAIN/health`.
+Registration fails unless the check returns 200. If `FAIR_PREDICT_DOMAIN` is unset and the item
+lacks an `mlm:inference-endpoint` asset, the check is skipped. `fair knative register` only deploys the service.
+
+Set `FAIR_KNATIVE_TAG` (for example, to `staging`) to serve the model at
+`https://<tag>-<model>.predict.$FAIR_PREDICT_DOMAIN` without changing the live
+route.
 
 ## Known issues
 
@@ -137,7 +156,7 @@ On any other cluster, set `FAIR_LABEL_DOMAIN` to the domain of the ML node pool'
     [deployment template](https://github.com/developmentseed/eoapi-k8s/blob/main/charts/eoapi/templates/services/stac/deployment.yaml)
     injects `--root-path={{ .Values.stac.ingress.path }}` (defaults to `/stac`) into
     the uvicorn command when an ingress class is set. Dev values set
-    `stac.overrideRootPath: ""` which removes the arg entirely, so reads through the STAC API
+    `stac.overrideRootPath: ""` which removes the argument, so reads through the STAC API
     work over direct port-forwarding.
 
 ## References

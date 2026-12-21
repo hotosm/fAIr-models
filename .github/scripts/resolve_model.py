@@ -23,7 +23,7 @@ def changed_model_dirs() -> list[str]:
     if not (base and head):
         return []
     out = subprocess.run(
-        ["git", "diff", "--name-only", base, head],
+        ["git", "diff", "--name-only", f"{base}...{head}"],
         capture_output=True,
         text=True,
         check=True,

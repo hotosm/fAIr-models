@@ -2,108 +2,89 @@
 icon: lucide/rocket
 ---
 
-# Getting Started
+# Getting started
+
+Set up the local stack and run a model's full flow: register, fine-tune, promote and predict.
 
 ## Prerequisites
 
-!!! info "Required tools"
-
-    - :simple-docker: Docker
-    - :simple-astral: [uv](https://docs.astral.sh/uv/)
-    - [just](https://just.systems/)
+Docker, [uv](https://docs.astral.sh/uv/), [just](https://just.systems/) and `git`.
 
 ## Installation
 
 === ":lucide-laptop: Develop fAIr-models"
 
-    ```bash title="Clone and bring up the stack"
+    ```bash
     git clone https://github.com/hotosm/fAIr-models.git
     cd fAIr-models
     just setup
     ```
 
-    `just setup` installs Python deps with `uv`, brings up Postgres, MinIO,
-    STAC, MLflow, and ZenML via Docker Compose, and registers the `compose`
-    ZenML stack as active.
+    `just setup` installs the Python dependencies with `uv`, starts Postgres, MinIO, STAC, MLflow
+    and ZenML with Docker Compose, and registers the `compose` ZenML stack as active.
 
 === ":lucide-package: Use as a library"
 
-    ```bash title="Add to your project"
-    uv add fair-py-ops
+    ```bash
+    uv add "fair-py-ops[pipeline]"
     ```
 
-## Running the Example Pipelines
+    The `pipeline` extra brings ZenML and MLflow, which `FairClient`, the pipelines and the `fair`
+    commands that register, train or read the catalog need; the `k8s` and `test` extras include
+    it. Model serving images install `fair-py-ops[serve]` without them.
 
-Example pipelines demonstrate the full workflow: register a base model,
-finetune on sample data, promote the best version, and run inference.
-
-| Example                                          | Task                  | Model                               |
-| ------------------------------------------------ | --------------------- | ----------------------------------- |
-| `just example dinov3s_buildings`                 | Semantic segmentation | DINOv3 ViT-S/16 + UperNet (PyTorch) |
-| `just example yolo_swag_waste_grid_segmentation` | Semantic segmentation | YOLO26x classifier (ultralytics)    |
-
-### Run All Pipelines
+## Run a model
 
 ```bash
-just build
-just example
+just build dinov3_convnext_buildings
+just example dinov3_convnext_buildings
 ```
 
-`just build` builds the model Docker images before any pipeline runs, since the
-`compose` ZenML stack executes each step in the model image via the local_docker
-orchestrator.
+`just build` builds the model's image, which the `local_docker` orchestrator runs each step in.
+`just example` runs the flow on the model's sample. Any model in
+[Reference implementations](contributing/model.md#reference-implementations) works the same way;
+without a model, `just build` builds every model and `just example` runs every trainable one.
 
-??? example "Running a single example"
+When it finishes:
 
-    ```bash
-    AWS_ENDPOINT_URL=http://localhost:9000 \
-    AWS_ACCESS_KEY_ID=minioadmin \
-    AWS_SECRET_ACCESS_KEY=minioadmin \
-    FAIR_STAC_API_URL=http://localhost:8082 \
-    FAIR_DSN=postgresql://postgres:postgres@localhost:5432/fair_models \
-        uv run python examples/run.py dinov3s_buildings
-    ```
+| What                              | Where                                                        |
+| --------------------------------- | ------------------------------------------------------------ |
+| ZenML pipelines, steps, artifacts | <http://localhost:8080> (login: `default` / empty)           |
+| STAC collections                  | <http://localhost:8082/collections>                          |
+| MLflow runs                       | <http://localhost:5000>                                      |
+| MinIO objects                     | <http://localhost:9001> (login: `minioadmin` / `minioadmin`) |
+| Trained weights                   | `artifacts/`                                                 |
 
-### Verifying Results
+## Project structure
 
-!!! success "After the pipeline completes"
-
-    | What | Where |
-    | --- | --- |
-    | ZenML pipelines, steps, artifacts | <http://localhost:8080> (login: `default` / empty) |
-    | STAC collections | <http://localhost:8082/collections> |
-    | MLflow runs | <http://localhost:5000> |
-    | MinIO objects | <http://localhost:9001> (login: `minioadmin` / `minioadmin`) |
-    | Trained weights | `artifacts/` |
-
-## Project Structure
-
-- `fair/` is the core library (pip-installable as `fair-py-ops`): STAC catalog management, builders, and validators under `stac/`, data helpers under `utils/`, and ZenML config generation, promotion, and steps under `zenml/`.
+- `fair/` is the `fair-py-ops` package: STAC code in `stac/`, data helpers in `utils/` and ZenML code in `zenml/`.
 - `models/` holds base model contributions, one subdirectory per model.
 - `examples/` holds the example pipeline runner for the models under `models/`.
-- `infra/` holds the production stack (Kubernetes via helmfile); the local dev stack that `just setup` uses is under `infra/compose/`.
+- `infra/` holds the local compose stack (`infra/compose/`) and the Kubernetes deployment ([Kubernetes dev stack](development/k8s.md)).
 - `stacks/compose.yaml` is the ZenML stack definition for the compose stack.
 - `tests/` holds the pytest suite.
 
-## Development Commands
+## Development commands
 
-| Command         | Purpose                                                            |
-| --------------- | ------------------------------------------------------------------ |
-| `just setup`    | Install dependencies, start the stack and register the ZenML stack |
-| `just example`  | Run the example pipeline of every trainable model                  |
-| `just down`     | Stop the stack and keep its data                                   |
-| `just up`       | Restart the stack after `just down`                                |
-| `just tear`     | Remove the stack, its volumes and local ZenML state                |
-| `just lint`     | Run `ruff` check and format, then `ty`                             |
-| `just test`     | Run `pytest`                                                       |
-| `just validate` | Validate STAC items and model pipelines                            |
-| `just docs`     | Serve the documentation locally                                    |
-| `just commit`   | Run the pre-commit hooks and commitizen                            |
+| Command           | Purpose                                                            |
+| ----------------- | ------------------------------------------------------------------ |
+| `just setup`      | Install dependencies, start the stack and register the ZenML stack |
+| `just build`      | Build the model images; `just build <model>` builds one            |
+| `just example`    | Run the example pipeline of every trainable model, or of one       |
+| `just serve`      | Serve a model's inference image on `:8090`                         |
+| `just test-serve` | After `just example`, serve a model and call `POST /predict`       |
+| `just try`        | Put a base and fine-tuned model in a local fAIr try-now            |
+| `just down`       | Stop the stack and keep its data                                   |
+| `just up`         | Restart the stack after `just down`                                |
+| `just tear`       | Remove the stack, its volumes and local ZenML state                |
+| `just lint`       | Run `ruff` check and format, then `ty`                             |
+| `just test`       | Run `pytest`                                                       |
+| `just validate`   | Validate STAC items and model pipelines                            |
+| `just docs`       | Serve the documentation locally                                    |
+| `just commit`     | Run the pre-commit hooks and commitizen                            |
 
-## Next Steps
+## Next steps
 
-!!! tip
-
-    - :lucide-blocks: Read the [Architecture](architecture.md) overview to understand the system
-    - :lucide-box: [Contribute a model](contributing/model.md) to fAIr
-    - :lucide-container: Stand up the [Kubernetes dev stack](development/k8s.md) for production-parity testing
+- Read the [Architecture](architecture.md) overview.
+- [Contribute a model](contributing/model.md).
+- Run the [Kubernetes dev stack](development/k8s.md) to test against a cluster.

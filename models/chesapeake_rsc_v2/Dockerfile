@@ -1,11 +1,13 @@
+ARG FAIR_PY_OPS_VERSION=0.6.0
+
 # Training and batch inference dependencies.
 FROM ghcr.io/astral-sh/uv:0.11.8-python3.13-trixie-slim AS builder
 ENV UV_SYSTEM_PYTHON=1 UV_LINK_MODE=copy
-ARG FAIR_PY_OPS_VERSION=0.3.31
+ARG FAIR_PY_OPS_VERSION
 COPY models/chesapeake_rsc_v2/requirements-inference.txt /tmp/requirements-inference.txt
 
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv pip install --index-url https://download.pytorch.org/whl/cpu torch==2.15.0 torchvision==0.29.2 \
+    uv pip install torch==2.15.0 torchvision==0.29.2 \
     && uv pip install \
     -r /tmp/requirements-inference.txt \
     "fair-py-ops[k8s,serve]==${FAIR_PY_OPS_VERSION}" \
@@ -31,7 +33,7 @@ ENTRYPOINT ["/usr/local/bin/python"]
 
 # Tests.
 FROM runtime AS test
-ARG FAIR_PY_OPS_VERSION=0.3.31
+ARG FAIR_PY_OPS_VERSION
 COPY --from=ghcr.io/astral-sh/uv:0.11.8 /uv /usr/local/bin/uv
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv pip install --system "fair-py-ops[test]==${FAIR_PY_OPS_VERSION}"
@@ -39,7 +41,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 # CPU serving dependencies.
 FROM ghcr.io/astral-sh/uv:0.11.8-trixie-slim AS inference-builder
 ENV UV_PYTHON_INSTALL_DIR=/python UV_PYTHON_PREFERENCE=only-managed
-ARG FAIR_PY_OPS_VERSION=0.3.31
+ARG FAIR_PY_OPS_VERSION
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 RUN uv python install 3.13
@@ -49,7 +51,7 @@ RUN --mount=type=cache,target=/python/.cache/uv \
     uv venv && uv pip install \
     "fair-py-ops[serve]==${FAIR_PY_OPS_VERSION}" \
     -r /tmp/requirements-inference.txt
-COPY models/chesapeake_rsc_v2/__init__.py models/chesapeake_rsc_v2/pipeline.py models/chesapeake_rsc_v2/imagery.py models/chesapeake_rsc_v2/inference.py models/chesapeake_rsc_v2/centerlines.py /app/models/chesapeake_rsc_v2/
+COPY models/chesapeake_rsc_v2/__init__.py models/chesapeake_rsc_v2/predict.py models/chesapeake_rsc_v2/imagery.py models/chesapeake_rsc_v2/inference.py models/chesapeake_rsc_v2/centerlines.py /app/models/chesapeake_rsc_v2/
 
 # Serving runtime.
 FROM gcr.io/distroless/python3-debian12:nonroot AS inference

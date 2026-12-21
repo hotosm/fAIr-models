@@ -1,0 +1,97 @@
+{
+  "type": "Feature",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://stac-extensions.github.io/label/v1.0.1/schema.json",
+    "https://stac-extensions.github.io/web-map-links/v1.3.0/schema.json"
+  ],
+  "id": "chesapeake-rsc-v2-finetune-example",
+  "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+      [
+        [85.521, 27.6195],
+        [85.537, 27.6195],
+        [85.537, 27.631],
+        [85.521, 27.631],
+        [85.521, 27.6195]
+      ]
+    ]
+  },
+  "bbox": [85.521, 27.6195, 85.537, 27.631],
+  "properties": {
+    "title": "Banepa roads fine-tune example",
+    "description": "OpenStreetMap roads (highway=trunk to track, without footways, paths and steps) south of central Banepa, Nepal, over OpenAerialMap drone imagery by Geo Service Nepal (CC BY 4.0). The base model trained on U.S. NAIP imagery only.",
+    "datetime": "2026-12-19T00:00:00Z",
+    "dataset:zoom": 18,
+    "dataset:labels": 248,
+    "label:description": "OpenStreetMap highway centerlines; OpenStreetMap contributors, ODbL.",
+    "label:type": "vector",
+    "label:properties": ["highway"],
+    "label:classes": [
+      {
+        "name": "highway",
+        "classes": [
+          "primary",
+          "residential",
+          "service",
+          "tertiary",
+          "track",
+          "trunk",
+          "unclassified"
+        ]
+      }
+    ],
+    "label:tasks": ["segmentation"],
+    "label:methods": ["manual"],
+    "label:overviews": [
+      {
+        "property_key": "highway",
+        "counts": [
+          {
+            "name": "unclassified",
+            "count": 89
+          },
+          {
+            "name": "residential",
+            "count": 73
+          },
+          {
+            "name": "track",
+            "count": 67
+          },
+          {
+            "name": "service",
+            "count": 9
+          },
+          {
+            "name": "trunk",
+            "count": 6
+          },
+          {
+            "name": "primary",
+            "count": 3
+          },
+          {
+            "name": "tertiary",
+            "count": 1
+          }
+        ]
+      }
+    ]
+  },
+  "links": [
+    {
+      "rel": "xyz",
+      "href": "https://api.imagery.hotosm.org/raster/collections/openaerialmap/items/6aede45b66f7753dff6a06a8/tiles/WebMercatorQuad/{z}/{x}/{y}?assets=visual",
+      "title": "OpenAerialMap - Banepa"
+    }
+  ],
+  "assets": {
+    "labels": {
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/chesapeake_rsc_v2/finetune-labels.geojson",
+      "type": "application/geo+json",
+      "roles": ["labels", "labels-vector"]
+    }
+  }
+}

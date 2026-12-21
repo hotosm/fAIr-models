@@ -13,6 +13,7 @@ import segmentation_models_pytorch as smp
 import torch
 from rasterio.crs import CRS
 from rasterio.transform import from_origin
+from scipy import ndimage as ndi
 
 from models.chesapeake_rsc_v2 import inference, pipeline
 from models.chesapeake_rsc_v2.centerlines import probability_ridges, trace
@@ -37,7 +38,18 @@ def split(toy_chips, toy_labels):
 
 
 @pytest.fixture(scope="module")
-def trained(tmp_path_factory, toy_chips, toy_labels, split):
+def base_weights(tmp_path_factory):
+    weights = os.environ.get("CHESAPEAKE_RGB_CHECKPOINT")
+    if not weights:
+        path = tmp_path_factory.mktemp("weights") / "checkpoint.pt"
+        model = smp.Unet(encoder_name="resnet18", encoder_weights=None, in_channels=3, classes=2)
+        torch.save(model.state_dict(), path)
+        weights = str(path)
+    return weights
+
+
+@pytest.fixture(scope="module")
+def trained(toy_chips, toy_labels, split, base_weights):
     import contextlib
 
     with pytest.MonkeyPatch.context() as patch:
@@ -45,19 +57,41 @@ def trained(tmp_path_factory, toy_chips, toy_labels, split):
         import mlflow
 
         patch.setattr(mlflow, "log_metric", lambda *args, **kwargs: None)
-        weights = os.environ.get("CHESAPEAKE_RGB_CHECKPOINT")
-        if not weights:
-            path = tmp_path_factory.mktemp("weights") / "checkpoint.pt"
-            model = smp.Unet(encoder_name="resnet18", encoder_weights=None, in_channels=3, classes=2)
-            torch.save(model.state_dict(), path)
-            weights = str(path)
+        patch.setattr(pipeline, "log_loss_history", lambda *args: None)
         return pipeline.train_model.entrypoint(
             {"image": str(toy_chips)},
             str(toy_labels),
-            weights,
+            base_weights,
             {"epochs": 1, "batch_size": 2},
             split,
         )
+
+
+def test_train_model_logs_train_and_val_loss_per_epoch(toy_chips, toy_labels, split, base_weights, monkeypatch):
+    import contextlib
+
+    import mlflow
+
+    history = []
+    monkeypatch.setattr(pipeline, "mlflow_training_context", lambda *args: contextlib.nullcontext())
+    monkeypatch.setattr(mlflow, "log_metric", lambda *args, **kwargs: None)
+    monkeypatch.setattr(pipeline, "log_loss_history", lambda train, val: history.append((train, val)))
+    pipeline.train_model.entrypoint(
+        {"image": str(toy_chips)}, str(toy_labels), base_weights, {"epochs": 2, "batch_size": 2}, split
+    )
+    [(train_losses, val_losses)] = history
+    assert len(train_losses) == len(val_losses) == 2
+    assert all(loss > 0 for loss in train_losses + val_losses)
+
+
+def test_validation_loss_without_valid_pixels_fails():
+    from models.chesapeake_rsc_v2.training import IGNORE
+
+    model = smp.Unet("resnet18", encoder_weights=None, in_channels=3, classes=2)
+    loader = [(torch.zeros(1, 3, 64, 64), torch.full((1, 64, 64), IGNORE))]
+
+    with pytest.raises(ValueError, match="No valid validation pixels"):
+        pipeline._mean_loss(model, loader, "cpu")
 
 
 def test_split_dataset(split):
@@ -67,15 +101,32 @@ def test_split_dataset(split):
         spatial_split([Path("OAM-0-0-18.tif")], 0.2, 42, 4)
 
 
-def test_train_model(trained):
+def test_train_model(trained, base_weights):
     weights = torch.load(io.BytesIO(trained), weights_only=True)
+    base = torch.load(base_weights, weights_only=True)
     assert weights["encoder.conv1.weight"].shape[1] == 3
+    for name in ("encoder.conv1.weight", "segmentation_head.0.weight"):
+        assert not torch.equal(weights[name], base[name])
 
 
-def test_evaluate_model(trained, toy_chips, toy_labels, split):
-    metrics = pipeline.evaluate_model.entrypoint(trained, {"image": str(toy_chips)}, str(toy_labels), {}, split)
+def test_evaluate_model(trained, toy_chips, toy_labels, split, tmp_path, monkeypatch):
+    from models.chesapeake_rsc_v2 import training
+
+    base = tmp_path / "base.pt"
+    torch.save(smp.Unet(encoder_name="resnet18", encoder_weights=None, in_channels=3, classes=2).state_dict(), base)
+    baseline = []
+    loaded = []
+    monkeypatch.setattr(pipeline, "log_baseline_metrics", baseline.append)
+    load_model = training.load_model
+    monkeypatch.setattr(training, "load_model", lambda source: loaded.append(source) or load_model(source))
+    metrics = pipeline.evaluate_model.entrypoint(
+        trained, {"image": str(toy_chips)}, str(toy_labels), {}, split, str(base)
+    )
     assert set(metrics) == {"road_f1", "road_iou"}
     assert all(0 <= value <= 1 for value in metrics.values())
+    assert loaded[0].getvalue() == trained
+    assert Path(loaded[1]) == base
+    assert set(baseline[0]) == set(metrics)
 
 
 def test_export_onnx(trained):
@@ -108,12 +159,21 @@ def test_run_inference(toy_chips, tmp_path):
     assert feature["properties"]["class"] == 1
     assert 0 <= feature["properties"]["confidence"] <= 1
     assert feature["geometry"]["type"] == "LineString"
+    rgb, valid, _, _ = inference._mosaic(sorted(tmp_path.glob("*.tif")))
+    probability = inference._blend_probabilities(Session(), rgb, valid)
+    _, smoothed = probability_ridges(probability, valid, 0.08)
+    assert feature["properties"]["confidence"] <= smoothed.max()
     with rasterio.open(sorted(tmp_path.glob("*.tif"))[0]) as src:
         seam = src.bounds.right
     x = [lon for lon, _ in feature["geometry"]["coordinates"]]
     assert min(x) < seam < max(x)
     params = {"confidence_threshold": 1}
     assert pipeline.predict(Session(), {"image": str(tmp_path)}, params)["features"] == []
+    assert len(pipeline.predict(Session(), {"image": str(tmp_path)}, {"min_road_length_m": 50})["features"]) == 1
+    assert pipeline.predict(Session(), {"image": str(tmp_path)}, {"min_road_length_m": 70})["features"] == []
+    for bad in (-1, float("nan")):
+        with pytest.raises(ValueError, match="min_road_length_m"):
+            pipeline.predict(Session(), {"image": str(tmp_path)}, {"min_road_length_m": bad})
 
 
 def test_centerline_junction():
@@ -129,6 +189,22 @@ def test_centerline_junction():
         tuple(point) for f in features for point in (f["geometry"]["coordinates"][0], f["geometry"]["coordinates"][-1])
     ]
     assert max(ends.count(point) for point in ends) == 3
+
+
+def test_trace_drops_short_networks():
+    mask = np.zeros((32, 32), dtype=bool)
+    mask[4, 2:30] = True
+    mask[20, 2:7] = True
+    mask[28, 10:20] = True
+    mask[25:28, 15] = True
+    probability = np.full(mask.shape, 0.5, dtype=np.float32)
+    grid = from_origin(85, 27, 0.00001, 0.00001)
+    features = trace(mask, grid, CRS.from_epsg(4326), probability, min_length=10)
+    lats = {round(lat, 7) for f in features for _, lat in f["geometry"]["coordinates"]}
+    assert round(27 - 0.00001 * 20.5, 7) not in lats
+    assert round(27 - 0.00001 * 4.5, 7) in lats
+    assert round(27 - 0.00001 * 28.5, 7) in lats
+    assert len(trace(mask, grid, CRS.from_epsg(4326), probability)) == len(features) + 1
 
 
 def test_mosaic_resamples_at_training_gsd(tmp_path):
@@ -180,7 +256,10 @@ def test_ridge_spans_processing_stripes():
     profile = 0.18 * np.exp(-0.5 * ((cols - 16) / 2) ** 2)
     probability = np.broadcast_to(profile, (540, 32))
     valid = np.ones(probability.shape, dtype=bool)
-    ridges = probability_ridges(probability, valid, 0.08)
+    ridges, _ = probability_ridges(probability, valid, 0.08)
+    noise = np.random.default_rng(0).random((700, 300), dtype=np.float32)
+    _, noise_smoothed = probability_ridges(noise, np.ones(noise.shape, dtype=bool), 0.08)
+    np.testing.assert_allclose(noise_smoothed, ndi.gaussian_filter(noise, 1.4, radius=6), atol=1e-6)
     assert not (probability >= 0.25).any()
     assert ridges[1:-1, 16].all()
     assert ridges.sum() == 538

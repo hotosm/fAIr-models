@@ -58,19 +58,20 @@ extra_css:
 
 nav:
   - Home: index.md
-  - Getting Started: getting-started.md
+  - Getting started: getting-started.md
   - Architecture: architecture.md
   - Contributing:
       - contributing/index.md
-      - Contributing a Model: contributing/model.md
+      - Contributing a model: contributing/model.md
+      - Model STAC item: contributing/model-item.md
   - Development:
       - development/index.md
-      - Kubernetes Dev Stack: development/k8s.md
+      - Kubernetes dev stack: development/k8s.md
   - Reference:
       - reference/index.md
       - STAC: reference/stac.md
       - Utilities: reference/utils.md
-      - ZenML Integration: reference/zenml.md
+      - ZenML integration: reference/zenml.md
   - Schemas: schemas.md
   - Changelog: changelog.md
 

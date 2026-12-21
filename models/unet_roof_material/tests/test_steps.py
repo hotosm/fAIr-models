@@ -7,7 +7,7 @@ import pytest
 from shapely.geometry import box, shape
 from shapely.ops import unary_union
 
-from .conftest import NORTH, SOUTH, STEP_DEG, STRIPE, STRIPES, WEST, write_chip
+from .conftest import NORTH, SOUTH, STEP_DEG, STRIPE, STRIPES, WEST, polygon, write_chip
 
 HYPERPARAMETERS: dict[str, Any] = {
     "epochs": 1,
@@ -95,13 +95,30 @@ def test_roof_class_prefers_the_material_tag_then_the_label(properties: dict[str
     assert _roof_class(properties) == expected
 
 
-def test_labels_burn_by_class_and_unknown_roofs_are_ignored(generate_toy_dataset: dict[str, Path]) -> None:
+def test_labels_burn_by_class_and_unknown_roofs_are_ignored(
+    generate_toy_dataset: dict[str, Path], tmp_path: Path
+) -> None:
     from models.unet_roof_material.pipeline import IGNORE, _load_chips, _roof_labels
 
+    # fAIr hands over only roofs of the dataset's classes, so the roof of a material the model does not know
+    # (roof_tiles), over the top half of each dark stripe, is added here.
+    labels = json.loads((generate_toy_dataset["labels"] / "labels.geojson").read_text())
+    stripe_deg = STEP_DEG / len(STRIPES)
+    for west in (WEST, WEST + STEP_DEG):
+        for north in (NORTH, NORTH - STEP_DEG):
+            labels["features"].append(
+                polygon(
+                    west + 3 * stripe_deg,
+                    north - STEP_DEG / 2,
+                    west + STEP_DEG,
+                    north,
+                    {"tags": {"roof:material": "roof_tiles"}},
+                )
+            )
+    (tmp_path / "labels.geojson").write_text(json.dumps(labels))
+
     names = sorted(p.name for p in generate_toy_dataset["chips"].glob("*.tif"))
-    images, masks = _load_chips(
-        str(generate_toy_dataset["chips"]), names, _roof_labels(str(generate_toy_dataset["labels"]))
-    )
+    images, masks = _load_chips(str(generate_toy_dataset["chips"]), names, _roof_labels(str(tmp_path)))
 
     assert images.shape == (4, 3, 256, 256)
     assert masks.shape == (4, 256, 256)
@@ -137,8 +154,14 @@ def test_train_model_rejects_another_class_count(generate_toy_dataset: dict[str,
         _train(generate_toy_dataset, base_checkpoint, _split(generate_toy_dataset), num_classes=2)
 
 
-def test_evaluate_model(generate_toy_dataset: dict[str, Path], base_checkpoint: Path, model_dir: Path) -> None:
+def test_evaluate_model(
+    generate_toy_dataset: dict[str, Path], base_checkpoint: Path, model_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from models.unet_roof_material import pipeline
     from models.unet_roof_material.pipeline import evaluate_model
+
+    baseline: list[dict[str, Any]] = []
+    monkeypatch.setattr(pipeline, "log_baseline_metrics", baseline.append)
 
     split_info = _split(generate_toy_dataset)
     metrics = evaluate_model.entrypoint(
@@ -147,10 +170,12 @@ def test_evaluate_model(generate_toy_dataset: dict[str, Path], base_checkpoint: 
         dataset_labels=str(generate_toy_dataset["labels"]),
         hyperparameters=HYPERPARAMETERS,
         split_info=split_info,
+        base_model_weights=str(base_checkpoint),
     )
 
     spec = json.loads((model_dir / "stac-item.json").read_text())["properties"]["fair:metrics_spec"]
     assert set(metrics) == {entry["key"] for entry in spec}
+    assert set(baseline[0]) == set(metrics)
     assert all(0.0 <= value <= 1.0 for value in metrics.values())
 
 

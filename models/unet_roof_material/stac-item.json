@@ -129,6 +129,18 @@
         "description": "Mean of the metal sheet, thatch and other roof IoU. Pixels of roofs with an unknown material are left out of every score."
       }
     ],
+    "fair:metrics": {
+      "iou_metal_sheet": 0.6365,
+      "precision_metal_sheet": 0.7224,
+      "recall_metal_sheet": 0.8426,
+      "iou_thatch": 0.6318,
+      "precision_thatch": 0.7044,
+      "recall_thatch": 0.8596,
+      "iou_other_roof": 0.4006,
+      "precision_other_roof": 0.7106,
+      "recall_other_roof": 0.4787,
+      "mean_iou_roof": 0.5563
+    },
     "fair:split_spec": {
       "strategy": "spatial",
       "default_ratio": 0.2,
@@ -205,15 +217,6 @@
         "default": 0.2,
         "min": 0.05,
         "max": 0.5
-      },
-      {
-        "key": "split_seed",
-        "name": "Split seed",
-        "description": "Random seed for the train and validation split and for training.",
-        "type": "int",
-        "default": 42,
-        "min": 0,
-        "max": 100000
       },
       {
         "key": "block_size",
@@ -373,21 +376,20 @@
       "training.freeze_encoder": false,
       "training.max_class_weight": 5.0,
       "training.val_ratio": 0.2,
-      "training.split_seed": 42,
       "training.block_size": 4,
       "inference.confidence_threshold": 0.0
     }
   },
   "assets": {
     "checkpoint": {
-      "href": "https://huggingface.co/dexsholex/unet-roof-material/resolve/main/unet_roof_material.pt",
+      "href": "https://huggingface.co/dexsholex/unet-roof-material/resolve/5c55bca179cdbdb9b1243bebffbb7a3edaf5eabf/unet_roof_material.pt",
       "type": "application/octet-stream; framework=pytorch",
       "roles": ["mlm:model", "mlm:weights"],
       "mlm:artifact_type": "torch.save",
       "raster:bands": [{ "name": "red" }, { "name": "green" }, { "name": "blue" }]
     },
     "model": {
-      "href": "https://huggingface.co/dexsholex/unet-roof-material/resolve/main/unet_roof_material.onnx",
+      "href": "https://huggingface.co/dexsholex/unet-roof-material/resolve/5c55bca179cdbdb9b1243bebffbb7a3edaf5eabf/unet_roof_material.onnx",
       "type": "application/octet-stream; framework=onnx",
       "roles": ["mlm:model", "mlm:compiled"],
       "mlm:artifact_type": "onnx",
@@ -413,6 +415,20 @@
       "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/unet_roof_material/README.md",
       "type": "text/markdown",
       "roles": ["metadata"]
+    },
+    "splits": {
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/unet_roof_material/splits.geojson",
+      "type": "application/geo+json",
+      "title": "Train and validation areas in Nacala, and the Akweteman test image, of the published checkpoint",
+      "roles": ["metadata"]
     }
-  }
+  },
+  "links": [
+    {
+      "rel": "fair:finetune-example",
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/unet_roof_material/finetune-example.json",
+      "type": "application/geo+json",
+      "title": "Akweteman roof material fine-tune example"
+    }
+  ]
 }

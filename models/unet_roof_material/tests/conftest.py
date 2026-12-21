@@ -45,7 +45,7 @@ def write_chip(
         dst.write(rgb)
 
 
-def _polygon(west: float, south: float, east: float, north: float, properties: dict[str, Any]) -> dict[str, Any]:
+def polygon(west: float, south: float, east: float, north: float, properties: dict[str, Any]) -> dict[str, Any]:
     return {
         "type": "Feature",
         "properties": properties,
@@ -59,9 +59,9 @@ def _polygon(west: float, south: float, east: float, north: float, properties: d
 def create_toy_data(root: Path) -> dict[str, Path]:
     """Four chips in a 2 x 2 grid with a roof label over each roof stripe.
 
-    The labels cover the three ways a roof can carry its class: an integer `label`, a roof:material
-    property and a roof:material tag under `tags` as fAIr downloads it from OpenStreetMap. The top half
-    of each dark stripe is a roof of a material the model does not know (roof_tiles).
+    Every label carries the dataset's class property, roof:material, at the top level, as fAIr's class check
+    needs; some also carry an integer `label` or their tags under `tags`, as fAIr downloads them from
+    OpenStreetMap. The dark stripe has no roof.
     """
     chips_dir = root / "chips"
     chips_dir.mkdir(parents=True)
@@ -77,10 +77,15 @@ def create_toy_data(root: Path) -> dict[str, Path]:
             )
             edges = [west + i * stripe_deg for i in range(len(STRIPES) + 1)]
             roofs += [
-                _polygon(edges[0], south, edges[1], north, {"label": 1}),
-                _polygon(edges[1], south, edges[2], north, {"roof:material": "thatch"}),
-                _polygon(edges[2], south, edges[3], north, {"label": 3, "tags": {"roof:material": "asbestos"}}),
-                _polygon(edges[3], (south + north) / 2, edges[4], north, {"tags": {"roof:material": "roof_tiles"}}),
+                polygon(edges[0], south, edges[1], north, {"roof:material": "metal_sheet", "label": 1}),
+                polygon(edges[1], south, edges[2], north, {"roof:material": "thatch"}),
+                polygon(
+                    edges[2],
+                    south,
+                    edges[3],
+                    north,
+                    {"roof:material": "asbestos", "label": 3, "tags": {"roof:material": "asbestos"}},
+                ),
             ]
 
     labels_dir = root / "labels"
@@ -127,11 +132,8 @@ def _build_dataset_stac_item(chips_dir: Path, labels_dir: Path) -> dict[str, Any
             "description": "Toy roof material segmentation dataset",
             "label:type": "vector",
             "label:tasks": ["segmentation"],
-            "label:classes": [
-                {"name": "roof:material", "classes": ["metal_sheet"]},
-                {"name": "roof:material", "classes": ["thatch"]},
-                {"name": "roof:material", "classes": ["asbestos", "concrete"]},
-            ],
+            "label:properties": ["roof:material"],
+            "label:classes": [{"name": "roof:material", "classes": ["metal_sheet", "thatch", "asbestos", "concrete"]}],
             "label:description": "Roof outlines with their material",
             "keywords": ["building"],
             "fair:user_id": "test",

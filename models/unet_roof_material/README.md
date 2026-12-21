@@ -112,6 +112,39 @@ Image, label and prediction for six held-out chips. Metal sheet blue, thatch yel
 other roof red. Imagery: #MapeandoMeuBairro via OpenAerialMap, CC BY-SA 4.0. Labels:
 © OpenStreetMap contributors, ODbL.
 
+### Zero-shot test in Accra, Ghana
+
+The released weights were run, unchanged, over Akweteman, Accra: the Open Cities Africa
+drone image of October 2018 (GFDRR via OpenAerialMap, 3 cm, CC BY-SA 4.0), read as
+1,123 zoom 20 tiles. Labels are the OpenStreetMap buildings there with a `roof:material`
+tag the model knows (© OpenStreetMap contributors, ODbL, taken on 21 December 2026):
+4,497 metal, 191 concrete and 33 thatch. Untagged buildings and roofs of tile, slate or
+other materials (3,268) are left out of the scores, and so is everything farther than
+30 m from a tagged building. The scoring is that of `evaluate_model`, threshold 0.
+
+| Class       | IoU   | Precision | Recall |
+| ----------- | ----- | --------- | ------ |
+| Metal sheet | 0.543 | 0.709     | 0.699  |
+| Thatch      | 0.010 | 0.011     | 0.174  |
+| Other roof  | 0.016 | 0.043     | 0.024  |
+
+Roof against background, whatever the material, scores an IoU of 0.647. Per roof, as
+above:
+
+| Class                 | Roofs | Right | Called metal sheet | Called thatch | Called other roof | Missed |
+| --------------------- | ----- | ----- | ------------------ | ------------- | ----------------- | ------ |
+| Metal sheet           | 4,416 | 71.3% |                    | 7.2%          | 3.8%              | 17.7%  |
+| Thatch                | 32    | 12.5% | 68.8%              |               | 9.4%              | 9.4%   |
+| Other roof (concrete) | 191   | 2.1%  | 61.8%              | 3.7%          |                   | 32.5%  |
+
+Metal sheet carries over to a new city, though less well than in Nacala. Rusty brown
+sheet is sometimes called thatch. The flat concrete roofs of Accra are not recognised:
+in Nacala other roof was mostly asbestos, and the model reads a concrete slab as metal
+or as bare ground. The thatch score rests on 32 roofs, some of which are corrugated
+sheet in the imagery, so it says little. This area is the test split in
+`splits.geojson`, and its best-tagged block is the fine-tune example: finetuning on
+labelled concrete roofs there is what this test suggests.
+
 ## Related work
 
 Guthula et al. (2024) released the Nacala-Roof-Material dataset, drone images of the
@@ -159,9 +192,9 @@ finetuned model is exported to ONNX with the same input and output as the base m
 
 ## Limitations
 
-- Trained on one city, with drone imagery from 2021 and 2022. Roof styles, building
-  layouts and imagery elsewhere will differ; finetune on local labels before relying
-  on it there.
+- Trained on one city, with drone imagery from 2021 and 2022. In the Accra test metal
+  sheet held up (IoU 0.54) but concrete roofs were not recognised; finetune on local
+  labels before relying on it elsewhere.
 - Other roof is weak (about half of these roofs right) and was learned from only
   asbestos and concrete. Painted metal, tiled or other roofs may land in any class.
 - About 8% to 13% of roofs are missed. In the example images, roofs partly under trees

@@ -1,3 +1,7 @@
-*.pyc
-__pycache__/
-.pytest_cache/
+*
+!models/__init__.py
+!models/unet_roof_material/
+!models/conftest.py
+!models/test_integration.py
+models/unet_roof_material/**/__pycache__/
+models/unet_roof_material/sample/

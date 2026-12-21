@@ -5,7 +5,7 @@ stac := "python3 scripts/stac_asset.py"
 
 [doc('Install deps, bring up the stack, register the ZenML stack')]
 setup:
-    uv sync --group dev --group docs --extra k8s --extra bundle --extra serve
+    uv sync --group dev --group docs --extra k8s --extra bundle --extra serve --extra hf
     uv run pre-commit install --hook-type commit-msg --hook-type pre-commit
     {{ compose }} up -d --wait
     uv run zenml init >/dev/null

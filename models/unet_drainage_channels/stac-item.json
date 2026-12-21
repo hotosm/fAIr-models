@@ -15,35 +15,15 @@
     "type": "Polygon",
     "coordinates": [
       [
-        [
-          -180,
-          -90
-        ],
-        [
-          180,
-          -90
-        ],
-        [
-          180,
-          90
-        ],
-        [
-          -180,
-          90
-        ],
-        [
-          -180,
-          -90
-        ]
+        [-180, -90],
+        [180, -90],
+        [180, 90],
+        [-180, 90],
+        [-180, -90]
       ]
     ]
   },
-  "bbox": [
-    -180,
-    -90,
-    180,
-    90
-  ],
+  "bbox": [-180, -90, 180, 90],
   "properties": {
     "datetime": "2026-11-11T00:00:00Z",
     "created": "2026-11-11T00:00:00Z",
@@ -52,9 +32,7 @@
     "description": "A U-Net with a ResNet-34 encoder that finds open drainage channels (drains and ditches) in RGB drone imagery and returns their centrelines as lines. Trained on OpenAerialMap drone imagery of Dar es Salaam, Tanzania, with OpenStreetMap waterway=drain and waterway=ditch lines, most of them surveyed by Ramani Huria, and finetunable in fAIr on drains mapped in a new town. Culverts and covered drains cannot be seen from above and are out of scope.",
     "mlm:name": "unet-drainage-channels",
     "mlm:architecture": "U-Net",
-    "mlm:tasks": [
-      "semantic-segmentation"
-    ],
+    "mlm:tasks": ["semantic-segmentation"],
     "mlm:framework": "PyTorch",
     "mlm:framework_version": "2.11.0",
     "mlm:pretrained": true,
@@ -64,10 +42,7 @@
     "fair:flops": 15654518784,
     "fair:recommended_zoom": 20,
     "fair:preview": {
-      "center": [
-        39.23733,
-        -6.83048
-      ],
+      "center": [39.23733, -6.83048],
       "zoom": {
         "recommended": 20,
         "min": 20,
@@ -100,18 +75,13 @@
     "providers": [
       {
         "name": "Oluwasola Oyinloye",
-        "roles": [
-          "producer",
-          "licensor"
-        ],
+        "roles": ["producer", "licensor"],
         "url": "https://github.com/Dexsholex",
         "description": "Trained the U-Net on OpenAerialMap imagery and OpenStreetMap drains of Dar es Salaam and exported it to ONNX."
       },
       {
         "name": "HOTOSM",
-        "roles": [
-          "host"
-        ],
+        "roles": ["host"],
         "url": "https://www.hotosm.org",
         "description": "Humanitarian OpenStreetMap Team"
       }
@@ -210,7 +180,7 @@
         "description": "AdamW learning rate.",
         "type": "float",
         "default": 0.0001,
-        "min": 1e-06,
+        "min": 1e-6,
         "max": 0.01
       },
       {
@@ -290,18 +260,8 @@
           }
         ],
         "input": {
-          "shape": [
-            -1,
-            3,
-            256,
-            256
-          ],
-          "dim_order": [
-            "batch",
-            "bands",
-            "height",
-            "width"
-          ],
+          "shape": [-1, 3, 256, 256],
+          "dim_order": ["batch", "bands", "height", "width"],
           "data_type": "float32"
         },
         "value_scaling": [
@@ -331,22 +291,10 @@
       {
         "name": "drain logits",
         "description": "One logit for every pixel; its sigmoid gives the probability that the pixel is open drain.",
-        "tasks": [
-          "semantic-segmentation"
-        ],
+        "tasks": ["semantic-segmentation"],
         "result": {
-          "shape": [
-            -1,
-            1,
-            256,
-            256
-          ],
-          "dim_order": [
-            "batch",
-            "class",
-            "height",
-            "width"
-          ],
+          "shape": [-1, 1, 256, 256],
+          "dim_order": ["batch", "class", "height", "width"],
           "data_type": "float32"
         },
         "classification:classes": [
@@ -364,10 +312,7 @@
             "color_hint": "00b8d4",
             "description": "Open drainage channels: drains and ditches",
             "fair:osm_tags": {
-              "waterway": [
-                "drain",
-                "ditch"
-              ]
+              "waterway": ["drain", "ditch"]
             }
           }
         ],
@@ -379,24 +324,13 @@
       {
         "name": "drains",
         "description": "Drain centrelines traced from the thresholded pixel mask, one row per line.",
-        "tasks": [
-          "semantic-segmentation"
-        ],
+        "tasks": ["semantic-segmentation"],
         "result": {
-          "shape": [
-            -1,
-            2
-          ],
-          "dim_order": [
-            "batch",
-            "variables"
-          ],
+          "shape": [-1, 2],
+          "dim_order": ["batch", "variables"],
           "data_type": "float32"
         },
-        "variables": [
-          "class",
-          "confidence"
-        ],
+        "variables": ["class", "confidence"],
         "classification:classes": [
           {
             "name": "drain",
@@ -405,10 +339,7 @@
             "color_hint": "00b8d4",
             "description": "Open drainage channels: drains and ditches",
             "fair:osm_tags": {
-              "waterway": [
-                "drain",
-                "ditch"
-              ]
+              "waterway": ["drain", "ditch"]
             }
           }
         ],
@@ -421,40 +352,24 @@
     "cube:dimensions": {
       "features": {
         "type": "geometry",
-        "bbox": [
-          -180,
-          -90,
-          180,
-          90
-        ],
-        "geometry_types": [
-          "LineString"
-        ],
+        "bbox": [-180, -90, 180, 90],
+        "geometry_types": ["LineString"],
         "reference_system": 4326
       }
     },
     "cube:variables": {
       "class": {
-        "dimensions": [
-          "features"
-        ],
+        "dimensions": ["features"],
         "type": "data",
         "description": "Predicted class value (1 open drain).",
-        "values": [
-          1
-        ],
+        "values": [1],
         "data_type": "uint8"
       },
       "confidence": {
-        "dimensions": [
-          "features"
-        ],
+        "dimensions": ["features"],
         "type": "data",
         "description": "Mean drain probability along the line.",
-        "extent": [
-          0,
-          1
-        ],
+        "extent": [0, 1],
         "data_type": "float32"
       }
     },
@@ -489,10 +404,7 @@
     "checkpoint": {
       "href": "https://huggingface.co/dexsholex/unet-drainage-channels/resolve/1cf55cf1c0f3a9e316ab1f9a52b2da6c38c065df/unet_drainage_channels.pt",
       "type": "application/octet-stream; framework=pytorch",
-      "roles": [
-        "mlm:model",
-        "mlm:weights"
-      ],
+      "roles": ["mlm:model", "mlm:weights"],
       "mlm:artifact_type": "torch.save",
       "raster:bands": [
         {
@@ -509,10 +421,7 @@
     "model": {
       "href": "https://huggingface.co/dexsholex/unet-drainage-channels/resolve/1cf55cf1c0f3a9e316ab1f9a52b2da6c38c065df/unet_drainage_channels.onnx",
       "type": "application/octet-stream; framework=onnx",
-      "roles": [
-        "mlm:model",
-        "mlm:compiled"
-      ],
+      "roles": ["mlm:model", "mlm:compiled"],
       "mlm:artifact_type": "onnx",
       "raster:bands": [
         {
@@ -529,42 +438,32 @@
     "source-code": {
       "href": "https://github.com/hotosm/fAIr-models/tree/develop/models/unet_drainage_channels",
       "type": "text/html",
-      "roles": [
-        "code"
-      ],
+      "roles": ["code"],
       "mlm:entrypoint": "models.unet_drainage_channels.pipeline:predict"
     },
     "mlm:training": {
       "href": "ghcr.io/hotosm/fair-models/unet_drainage_channels:latest",
       "type": "application/vnd.oci.image.index.v1+json",
-      "roles": [
-        "mlm:training-runtime"
-      ],
+      "roles": ["mlm:training-runtime"],
       "mlm:accelerator": "cuda",
       "mlm:accelerator_count": 1
     },
     "mlm:inference": {
       "href": "ghcr.io/hotosm/fair-models/unet_drainage_channels:latest-inference",
       "type": "application/vnd.oci.image.index.v1+json",
-      "roles": [
-        "mlm:inference-runtime"
-      ],
+      "roles": ["mlm:inference-runtime"],
       "mlm:accelerator": "amd64"
     },
     "readme": {
       "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/unet_drainage_channels/README.md",
       "type": "text/markdown",
-      "roles": [
-        "metadata"
-      ]
+      "roles": ["metadata"]
     },
     "splits": {
       "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/unet_drainage_channels/splits.geojson",
       "type": "application/geo+json",
       "title": "Train (Dar es Salaam), validation (held-out Dar es Salaam blocks) and test (Accra) areas of the published checkpoint",
-      "roles": [
-        "metadata"
-      ]
+      "roles": ["metadata"]
     }
   },
   "links": [

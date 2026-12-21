@@ -10,35 +10,15 @@
     "type": "Polygon",
     "coordinates": [
       [
-        [
-          7.431694,
-          10.469302
-        ],
-        [
-          7.43416,
-          10.469302
-        ],
-        [
-          7.43416,
-          10.470752
-        ],
-        [
-          7.431694,
-          10.470752
-        ],
-        [
-          7.431694,
-          10.469302
-        ]
+        [7.431694, 10.469302],
+        [7.43416, 10.469302],
+        [7.43416, 10.470752],
+        [7.431694, 10.470752],
+        [7.431694, 10.469302]
       ]
     ]
   },
-  "bbox": [
-    7.431694,
-    10.469302,
-    7.43416,
-    10.470752
-  ],
+  "bbox": [7.431694, 10.469302, 7.43416, 10.470752],
   "properties": {
     "title": "Kaduna drains fine-tune example",
     "description": "Every drain in the Kaduna Cbn Quarters drone image (Kaduna, Nigeria; shamaki via OpenAerialMap, May 2025, CC BY 4.0), traced by hand on the image. Nigeria is not in the base model's training data. Lines tagged covered=yes are culverts and slab-covered drains, which the pipeline leaves out of training and scoring.",
@@ -47,23 +27,15 @@
     "dataset:labels": 24,
     "label:description": "Drain centrelines traced on the imagery, CC BY 4.0.",
     "label:type": "vector",
-    "label:properties": [
-      "class"
-    ],
+    "label:properties": ["class"],
     "label:classes": [
       {
         "name": "class",
-        "classes": [
-          "drain"
-        ]
+        "classes": ["drain"]
       }
     ],
-    "label:tasks": [
-      "segmentation"
-    ],
-    "label:methods": [
-      "manual"
-    ]
+    "label:tasks": ["segmentation"],
+    "label:methods": ["manual"]
   },
   "links": [
     {
@@ -77,9 +49,7 @@
       "href": "https://huggingface.co/dexsholex/unet-drainage-channels/resolve/1cf55cf1c0f3a9e316ab1f9a52b2da6c38c065df/kaduna_cbn_drains.geojson",
       "type": "application/geo+json",
       "title": "Drains traced on the Kaduna Cbn Quarters image",
-      "roles": [
-        "labels"
-      ]
+      "roles": ["labels"]
     }
   }
 }

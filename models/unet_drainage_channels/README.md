@@ -18,11 +18,11 @@ are out of scope.
 
 ## Inputs and outputs
 
-| Stage      | Shape                          | Notes                                                     |
-| ---------- | ------------------------------ | --------------------------------------------------------- |
-| Input      | `[batch, 3, 256, 256]` float32 | RGB values divided by 255                                 |
-| Output     | `[batch, 1, 256, 256]` float32 | One drain logit per pixel                                 |
-| Prediction | GeoJSON                        | Lines in EPSG:4326 with `class` and `confidence`          |
+| Stage      | Shape                          | Notes                                            |
+| ---------- | ------------------------------ | ------------------------------------------------ |
+| Input      | `[batch, 3, 256, 256]` float32 | RGB values divided by 255                        |
+| Output     | `[batch, 1, 256, 256]` float32 | One drain logit per pixel                        |
+| Prediction | GeoJSON                        | Lines in EPSG:4326 with `class` and `confidence` |
 
 The ImageNet mean and standard deviation are applied inside the ONNX graph. A pixel is
 drain when the sigmoid of its logit is above `confidence_threshold` (default 0.3). The
@@ -62,13 +62,13 @@ Imagery: the 20 drone images of Dar es Salaam, Tanzania, on
 [OpenAerialMap](https://map.openaerialmap.org/) whose licence allows it (CC BY 4.0),
 read as fAIr's own zoom 20 tiles:
 
-| OpenAerialMap images                    | Provider                                                     | Date           | Pixel size    |
-| --------------------------------------- | ------------------------------------------------------------ | -------------- | ------------- |
-| 15 Ramani Huria flights                 | Tanzania Open Data Initiative, via the Open Imagery Network  | Apr to May 2015 | 4.1 to 7.2 cm |
-| University of Dar es Salaam - CoICT     | WeRobotics                                                   | Jul 2016       | 2.9 cm        |
-| Dar selected subwards                   | Tanzania Open Data Initiative                                | Mar 2020       | 6.1 cm        |
-| Msimbazi River Delta                    | OMDTZ & HeiGIT gGmbH                                         | Oct 2023       | 5.0 cm        |
-| Mabibo Mburahati 2024 and Barafu 2024   | OMDTZ                                                        | Oct, Nov 2024  | 2.1, 5.1 cm   |
+| OpenAerialMap images                  | Provider                                                    | Date            | Pixel size    |
+| ------------------------------------- | ----------------------------------------------------------- | --------------- | ------------- |
+| 15 Ramani Huria flights               | Tanzania Open Data Initiative, via the Open Imagery Network | Apr to May 2015 | 4.1 to 7.2 cm |
+| University of Dar es Salaam - CoICT   | WeRobotics                                                  | Jul 2016        | 2.9 cm        |
+| Dar selected subwards                 | Tanzania Open Data Initiative                               | Mar 2020        | 6.1 cm        |
+| Msimbazi River Delta                  | OMDTZ & HeiGIT gGmbH                                        | Oct 2023        | 5.0 cm        |
+| Mabibo Mburahati 2024 and Barafu 2024 | OMDTZ                                                       | Oct, Nov 2024   | 2.1, 5.1 cm   |
 
 Labels: OpenStreetMap `waterway=drain` and `waterway=ditch` lines (© OpenStreetMap
 contributors, ODbL), taken on 6 November 2026: 9,689 drains and 807 ditches in the
@@ -103,14 +103,14 @@ Accra, Ghana, is a city the model never trained on: 1,565 chips of Open Cities A
 and OpenStreetMap Ghana drone imagery over drains mapped mostly by the Open Cities
 Accra surveys.
 
-| Test                                   | Tolerance | Completeness | Correctness | F1    |
-| -------------------------------------- | --------- | ------------ | ----------- | ----- |
-| Dar es Salaam, held-out blocks         | 1 m       | 0.245        | 0.228       | 0.236 |
-| Dar es Salaam, held-out blocks         | 2 m       | 0.416        | 0.378       | 0.396 |
-| Dar es Salaam, held-out blocks         | 4 m       | 0.634        | 0.570       | 0.600 |
-| Accra, unseen city                     | 1 m       | 0.234        | 0.274       | 0.253 |
-| Accra, unseen city                     | 2 m       | 0.400        | 0.456       | 0.426 |
-| Accra, unseen city                     | 4 m       | 0.523        | 0.579       | 0.550 |
+| Test                           | Tolerance | Completeness | Correctness | F1    |
+| ------------------------------ | --------- | ------------ | ----------- | ----- |
+| Dar es Salaam, held-out blocks | 1 m       | 0.245        | 0.228       | 0.236 |
+| Dar es Salaam, held-out blocks | 2 m       | 0.416        | 0.378       | 0.396 |
+| Dar es Salaam, held-out blocks | 4 m       | 0.634        | 0.570       | 0.600 |
+| Accra, unseen city             | 1 m       | 0.234        | 0.274       | 0.253 |
+| Accra, unseen city             | 2 m       | 0.400        | 0.456       | 0.426 |
+| Accra, unseen city             | 4 m       | 0.523        | 0.579       | 0.550 |
 
 Read these scores as agreement with OpenStreetMap, which is not the same as agreement
 with the ground. In the first two rows of the picture below, the model's lines follow
@@ -153,11 +153,11 @@ score on the predicted mask (F1 of mapped length found within 1 m of the mask an
 mask pixels within 1 m of a mapped drain, threshold 0.3). It is not comparable with
 the table above:
 
-| Training                                                  | F1    |
-| --------------------------------------------------------- | ----- |
-| Labels as mapped, margin only                             | 0.313 |
-| With the three images' lines moved                        | 0.360 |
-| With the slide step as well (the released model)          | 0.385 |
+| Training                                         | F1    |
+| ------------------------------------------------ | ----- |
+| Labels as mapped, margin only                    | 0.313 |
+| With the three images' lines moved               | 0.360 |
+| With the slide step as well (the released model) | 0.385 |
 
 Each row is one training run, so differences of about 0.02 are within what a rerun
 could change. An earlier run with the slide step scored 0.376.

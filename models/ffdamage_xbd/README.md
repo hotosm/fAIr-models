@@ -107,12 +107,12 @@ damage labels and a Maxar scene from OpenAerialMap (0.31 m). Training, validatio
 city (93, 38 and 124 chips). The test chips hold 1,277 damaged and 1,508 undamaged buildings, where a building cut by a
 chip edge counts once per chip. Except in the first row, the cutoffs are the ones `tune_cutoffs` fitted.
 
-| Model | Damaged recall | Undamaged buildings flagged | Inspections per damaged building found |
-| --- | --- | --- | --- |
-| Base, default cutoffs | 0.55 | 4.9 % | 1.19 |
-| Base, `epochs` 0 (cutoffs only) | 0.68 | 6.4 % | 1.40 |
-| Fine-tuned, `lora_rank` 0 | 0.77 | 17.1 % | 1.65 |
-| Fine-tuned, `lora_rank` 16 | 0.77 | 0.3 % | 1.18 |
+| Model                           | Damaged recall | Undamaged buildings flagged | Inspections per damaged building found |
+| ------------------------------- | -------------- | --------------------------- | -------------------------------------- |
+| Base, default cutoffs           | 0.55           | 4.9 %                       | 1.19                                   |
+| Base, `epochs` 0 (cutoffs only) | 0.68           | 6.4 %                       | 1.40                                   |
+| Fine-tuned, `lora_rank` 0       | 0.77           | 17.1 %                      | 1.65                                   |
+| Fine-tuned, `lora_rank` 16      | 0.77           | 0.3 %                       | 1.18                                   |
 
 With `damage_weight` 0.5 and `damage_threshold` 0.5, damaged recall goes from 0.75 to 0.79 (`lora_rank` 0) and from 0.79
 to 0.83 (`lora_rank` 16), and inspections per damaged building found from 1.30 to 1.46 and from 1.24 to 1.43. The base

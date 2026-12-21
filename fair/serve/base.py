@@ -4,6 +4,7 @@ by MODEL_MODULE."""
 
 import asyncio
 import functools
+import hashlib
 import importlib
 import inspect
 import json
@@ -16,10 +17,11 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from cachetools import TTLCache
 from starlette.applications import Starlette
 from starlette.middleware.cors import CORSMiddleware
 from starlette.requests import Request
-from starlette.responses import JSONResponse
+from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 from starlette.types import ASGIApp
 
@@ -33,6 +35,9 @@ _MIN_ZOOM = 14
 _MAX_ZOOM = 22
 _DISCONNECT_POLL_SECONDS = 0.5
 _CLIENT_CLOSED_REQUEST = 499
+# Response bodies of recent predictions, per pod and lost on scale to zero; the TTL bounds staleness when the
+# imagery behind a tile URL changes.
+_RESULT_CACHE: TTLCache[str, bytes] = TTLCache(maxsize=16, ttl=3600)
 # Off the event loop so /health answers Knative's probe; one worker keeps predictions sequential.
 _MODEL_EXECUTOR = ThreadPoolExecutor(max_workers=1, thread_name_prefix="fair-predict")
 
@@ -179,7 +184,7 @@ async def _await_unless_disconnected(request: Request, work: Awaitable[Any]) -> 
                     raise
 
 
-async def _predict(request: Request, pipeline: Any, forward_bbox: bool) -> JSONResponse:
+async def _predict(request: Request, pipeline: Any, forward_bbox: bool) -> Response:
     try:
         payload = await request.json()
     except json.JSONDecodeError as exc:
@@ -189,6 +194,9 @@ async def _predict(request: Request, pipeline: Any, forward_bbox: bool) -> JSONR
     if error is not None:
         return JSONResponse({"error": error}, status_code=400)
     assert parsed is not None
+    cache_key = hashlib.sha256(json.dumps(parsed, sort_keys=True).encode()).hexdigest()
+    if (cached := _RESULT_CACHE.get(cache_key)) is not None:
+        return Response(cached, media_type="application/json")
 
     try:
         loop = asyncio.get_running_loop()
@@ -216,14 +224,16 @@ async def _predict(request: Request, pipeline: Any, forward_bbox: bool) -> JSONR
         logger.exception("predict failed")
         return JSONResponse({"error": str(exc)}, status_code=500)
 
-    return JSONResponse(result)
+    response = JSONResponse(result)
+    _RESULT_CACHE[cache_key] = bytes(response.body)
+    return response
 
 
 def create_app() -> ASGIApp:
     pipeline = _load_pipeline()
     forward_bbox = "bbox" in inspect.signature(pipeline.predict).parameters
 
-    async def predict_route(request: Request) -> JSONResponse:
+    async def predict_route(request: Request) -> Response:
         return await _predict(request, pipeline, forward_bbox)
 
     app: ASGIApp = Starlette(

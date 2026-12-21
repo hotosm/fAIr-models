@@ -317,11 +317,11 @@ when the key isn't in the base model's `mlm:hyperparameters` or the value breaks
 Every prediction calls `predict` on the ONNX model. `input_images` maps each `mlm:input` name to a
 folder of that input's chips. Three paths call it:
 
-| Path                                      | Entrypoint                                                                           | Image                  |
-| ----------------------------------------- | ------------------------------------------------------------------------------------ | ---------------------- |
-| Live serving (try-now)                    | [Knative](https://knative.dev/) service; `fair/serve/base.py` serves `POST /predict` | distroless `inference` |
-| Offline prediction (`FairClient.predict`) | `inference_pipeline`, its `run_inference` step, then `predict`                       | `runtime`              |
-| Tests                                     | `predict` with a stubbed ONNX session                                                | `test`                 |
+| Path                                      | Entrypoint                                                                                                                                                                    | Image                  |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| Live serving (try-now)                    | [Knative](https://knative.dev/) service; `fair/serve/base.py` serves `POST /predict`, and answers a request repeated within an hour on the same pod without calling `predict` | distroless `inference` |
+| Offline prediction (`FairClient.predict`) | `inference_pipeline`, its `run_inference` step, then `predict`                                                                                                                | `runtime`              |
+| Tests                                     | `predict` with a stubbed ONNX session                                                                                                                                         | `test`                 |
 
 `inference_pipeline` has one step, `run_inference`, that loads the session with
 `fair.serve.base.load_session(model_uri)` and returns `predict(session, input_images, inference_params)`.
@@ -496,7 +496,9 @@ uv run --extra serve --extra bundle fair dataset build \
   --out models/your_model/sample
 ```
 
-Labels come from OSM, filtered by the classes' [`fair:osm_tags`](model-item.md#fairosm_tags). To
+Labels come from OSM, filtered by the classes' [`fair:osm_tags`](model-item.md#fairosm_tags).
+The default source is HOT's [Raw Data API](https://github.com/hotosm/raw-data-api);
+`--osm-engine postpass` reads from [Postpass](https://wiki.openstreetmap.org/wiki/Postpass). To
 use your own labels, give each feature its class in a `class` property, such as
 `"class": "waste"`, and add the labels and their license:
 

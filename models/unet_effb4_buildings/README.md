@@ -61,10 +61,10 @@ ignored, predictions are averaged over the 8 flips and transposes of each chip,
 and the decode settings were selected on validation. Nothing was tuned on the
 benchmark.
 
-| | val PQ | val SQ | val RQ | bench PQ | bench SQ | bench RQ |
-|---|---|---|---|---|---|---|
-| previous version of this model (`dist3` head) | 56.06 | 79.03 | 70.93 | 49.30 | 76.28 | 64.63 |
-| **this model** | **57.30** | **79.53** | **72.06** | **51.08** | **76.69** | **66.60** |
+|                                               | val PQ    | val SQ    | val RQ    | bench PQ  | bench SQ  | bench RQ  |
+| --------------------------------------------- | --------- | --------- | --------- | --------- | --------- | --------- |
+| previous version of this model (`dist3` head) | 56.06     | 79.03     | 70.93     | 49.30     | 76.28     | 64.63     |
+| **this model**                                | **57.30** | **79.53** | **72.06** | **51.08** | **76.69** | **66.60** |
 
 Validation is a spatially blocked cross-validation fold (2,651 chips, 1,532 with
 buildings). The benchmark is described under Evaluation Dataset below. Both
@@ -84,21 +84,21 @@ validation areas: building pixel IoU 0.743, instance precision 0.725, recall
 
 ### Breakdown (PQ, this model)
 
-| stratum | val | bench |
-|---|---|---|
-| size 0–8 px | 12.64 | 11.58 |
-| size 8–12 px | 33.02 | 29.67 |
-| size 12–16 px | 46.27 | 43.30 |
-| size 16–24 px | 58.53 | 54.59 |
-| size 24–40 px | 67.54 | 59.14 |
-| size 40+ px | 69.40 | 62.11 |
-| density 1–9 buildings | 60.78 | 56.76 |
-| density 10–49 | 59.84 | 51.61 |
-| density 50+ | 49.13 | 49.54 |
-| Africa | 57.07 | 51.49 |
-| Myanmar | 57.36 | 52.08 |
-| other regions | 58.23 | 43.32 |
-| pixel IoU | 77.75 | 74.41 |
+| stratum                             | val    | bench  |
+| ----------------------------------- | ------ | ------ |
+| size 0–8 px                         | 12.64  | 11.58  |
+| size 8–12 px                        | 33.02  | 29.67  |
+| size 12–16 px                       | 46.27  | 43.30  |
+| size 16–24 px                       | 58.53  | 54.59  |
+| size 24–40 px                       | 67.54  | 59.14  |
+| size 40+ px                         | 69.40  | 62.11  |
+| density 1–9 buildings               | 60.78  | 56.76  |
+| density 10–49                       | 59.84  | 51.61  |
+| density 50+                         | 49.13  | 49.54  |
+| Africa                              | 57.07  | 51.49  |
+| Myanmar                             | 57.36  | 52.08  |
+| other regions                       | 58.23  | 43.32  |
+| pixel IoU                           | 77.75  | 74.41  |
 | empty chips with ≥ 1 false positive | 10.2 % | 10.9 % |
 
 Size is the side of the square of equal area (√area in px); a 40 px side is a
@@ -108,8 +108,7 @@ building of about 1,600 px.
 
 Pixel IoU cannot tell a correctly separated building from several merged into
 one: a single blob over a terrace of four scores pixel IoU 86 and PQ 0, while
-the same four separated but traced one pixel too wide score pixel IoU 86 and PQ
-86. PQ is therefore the primary metric.
+the same four separated but traced one pixel too wide score pixel IoU 86 and PQ 86. PQ is therefore the primary metric.
 
 ## Evaluation Dataset
 
@@ -209,24 +208,24 @@ datasets.
 
 ## Third-party Components
 
-| Component | Licence |
-|---|---|
-| PyTorch | BSD-3-Clause |
-| segmentation-models-pytorch | MIT |
-| timm | Apache-2.0 |
-| TorchGeo | MIT |
-| ONNX | Apache-2.0 |
-| ONNX Script | MIT |
-| ONNX Runtime | MIT |
-| NumPy | BSD-3-Clause |
-| SciPy | BSD-3-Clause |
-| scikit-image | BSD-3-Clause |
-| rasterio | BSD-3-Clause |
-| pyproj | MIT |
-| Pillow | MIT-CMU |
-| huggingface_hub | Apache-2.0 |
-| ZenML | Apache-2.0 |
-| fair-py-ops (fAIr platform library) | AGPL-3.0-only |
+| Component                                                                                     | Licence                                                                 |
+| --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| PyTorch                                                                                       | BSD-3-Clause                                                            |
+| segmentation-models-pytorch                                                                   | MIT                                                                     |
+| timm                                                                                          | Apache-2.0                                                              |
+| TorchGeo                                                                                      | MIT                                                                     |
+| ONNX                                                                                          | Apache-2.0                                                              |
+| ONNX Script                                                                                   | MIT                                                                     |
+| ONNX Runtime                                                                                  | MIT                                                                     |
+| NumPy                                                                                         | BSD-3-Clause                                                            |
+| SciPy                                                                                         | BSD-3-Clause                                                            |
+| scikit-image                                                                                  | BSD-3-Clause                                                            |
+| rasterio                                                                                      | BSD-3-Clause                                                            |
+| pyproj                                                                                        | MIT                                                                     |
+| Pillow                                                                                        | MIT-CMU                                                                 |
+| huggingface_hub                                                                               | Apache-2.0                                                              |
+| ZenML                                                                                         | Apache-2.0                                                              |
+| fair-py-ops (fAIr platform library)                                                           | AGPL-3.0-only                                                           |
 | EfficientNet-B4 ImageNet weights (`smp-hub/efficientnet-b4.imagenet`, encoder initialisation) | listed as "other" on the hub; ported from Google's EfficientNet release |
 
 Exact versions are pinned in the `Dockerfile`.
@@ -246,6 +245,7 @@ Code and model weights: Apache-2.0 (matches `properties.license` in
 `stac-item.json`).
 
 Training data attribution:
+
 - [hotosm/vhr-building-segmentation](https://huggingface.co/datasets/hotosm/vhr-building-segmentation):
   imagery © OpenAerialMap contributors; labels © OpenStreetMap contributors,
   ODbL-1.0.

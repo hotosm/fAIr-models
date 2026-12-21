@@ -4,7 +4,7 @@ icon: lucide/settings
 
 # Utilities
 
-Data helpers, block inference and model validation utilities.
+Data helpers, block inference, Hugging Face publishing and model validation utilities.
 
 ## Data Helpers
 
@@ -13,6 +13,10 @@ Data helpers, block inference and model validation utilities.
 ## Block Inference
 
 ::: fair.inference
+
+## Hugging Face Publishing
+
+::: fair.hf
 
 ## Model Validator
 

@@ -21,6 +21,13 @@ VALID_REQUEST = {
 }
 
 
+@pytest.fixture(autouse=True)
+def _empty_result_cache() -> None:
+    from fair.serve import base as serve_base
+
+    serve_base._RESULT_CACHE.clear()
+
+
 def _write_stub_pipeline(tmp_path: Path, module_name: str, return_payload: dict[str, Any]) -> None:
     module_dir = tmp_path
     for part in module_name.split(".")[:-1]:
@@ -642,3 +649,70 @@ def test_cgroup_cpu_count_reads_whole_cpus_from_the_cgroup_quota(
     if cpu_max is not None:
         path.write_text(cpu_max)
     assert _cgroup_cpu_count(path) == expected
+
+
+class _CountingPipeline:
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def predict(self, session: Any, input_images: dict[str, str], params: dict[str, Any]) -> dict[str, Any]:
+        self.calls += 1
+        return {"type": "FeatureCollection", "features": [], "run": self.calls}
+
+
+def test_a_repeated_request_is_answered_from_the_cache(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    from fair.serve import base as serve_base
+
+    chips_calls = _patch_fetch_chips(monkeypatch, tmp_path)
+    monkeypatch.setattr(serve_base, "load_session", lambda model_uri: object())
+    pipeline = _CountingPipeline()
+    request = {**VALID_REQUEST, "params": {"a": 1, "b": 2}}
+    reordered = {**VALID_REQUEST, "params": {"b": 2, "a": 1}}
+
+    async def scenario() -> list[Any]:
+        return [
+            await serve_base._predict(_request(client_disconnects=False, body=body), pipeline, False)
+            for body in (request, reordered)
+        ]
+
+    first, again = asyncio.run(scenario())
+
+    assert first.status_code == again.status_code == 200
+    assert again.body == first.body
+    assert pipeline.calls == len(chips_calls) == 1
+
+
+def test_a_changed_request_runs_the_model_again(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    from fair.serve import base as serve_base
+
+    _patch_fetch_chips(monkeypatch, tmp_path)
+    monkeypatch.setattr(serve_base, "load_session", lambda model_uri: object())
+    pipeline = _CountingPipeline()
+    changed = {**VALID_REQUEST, "params": {"confidence_threshold": 0.7}}
+
+    async def scenario() -> None:
+        for body in (VALID_REQUEST, changed):
+            await serve_base._predict(_request(client_disconnects=False, body=body), pipeline, False)
+
+    asyncio.run(scenario())
+
+    assert pipeline.calls == 2
+
+
+def test_a_failed_prediction_is_not_cached(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    from fair.serve import base as serve_base
+
+    _patch_fetch_chips(monkeypatch, tmp_path)
+    pipeline = _CountingPipeline()
+
+    def missing_model(model_uri: str) -> object:
+        raise OSError("model missing")
+
+    async def predict() -> Any:
+        return await serve_base._predict(_request(client_disconnects=False), pipeline, False)
+
+    monkeypatch.setattr(serve_base, "load_session", missing_model)
+    assert asyncio.run(predict()).status_code == 500
+    monkeypatch.setattr(serve_base, "load_session", lambda model_uri: object())
+    assert asyncio.run(predict()).status_code == 200
+    assert pipeline.calls == 1

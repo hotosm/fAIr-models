@@ -575,6 +575,7 @@ def test_dataset_build_from_a_model_without_osm_tags_needs_them(tmp_path, monkey
     [
         (["--labels", "LABELS", "--osm-tags", "building"], "--osm-tags"),
         (["--class-property", "kind"], "--class-property"),
+        (["--osm-engine", "postpass", "--osm-url", "https://raw.example/v1"], "--osm-url"),
     ],
 )
 def test_dataset_build_rejects_options_that_do_not_apply(tmp_path, monkeypatch, extra, message) -> None:
@@ -601,3 +602,28 @@ def test_dataset_build_rejects_options_that_do_not_apply(tmp_path, monkeypatch, 
 
     assert result.exit_code != 0
     assert message in click.unstyle(result.output)
+
+
+@pytest.mark.parametrize(("flag", "engine"), [([], "raw-data"), (["--osm-engine", "postpass"], "postpass")])
+def test_dataset_build_passes_the_osm_engine(tmp_path, monkeypatch, flag, engine) -> None:
+    aoi = tmp_path / "aoi.geojson"
+    aoi.write_text(json.dumps({"type": "Polygon", "coordinates": _SQUARE}))
+    seen: dict = {}
+
+    def fake(**kwargs):
+        seen.update(kwargs)
+        raise SystemExit(0)
+
+    monkeypatch.setattr("fair.cli.materialize_dataset", fake)
+    command = ["dataset", "build", "--tms", "https://t/{z}/{x}/{y}", "--aoi", str(aoi), "--zoom", "19"]
+    runner.invoke(app, [*command, "--out", str(tmp_path / "d"), *flag])
+    assert seen["osm_engine"] == engine
+
+
+def test_dataset_build_rejects_an_unknown_osm_engine(tmp_path) -> None:
+    aoi = tmp_path / "aoi.geojson"
+    aoi.write_text(json.dumps({"type": "Polygon", "coordinates": _SQUARE}))
+    command = ["dataset", "build", "--tms", "https://t/{z}/{x}/{y}", "--aoi", str(aoi), "--zoom", "19"]
+    result = runner.invoke(app, [*command, "--osm-engine", "overpass"])
+    assert result.exit_code != 0
+    assert "overpass" in result.output

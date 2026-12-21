@@ -35,30 +35,21 @@
     "mlm:total_parameters": 19357924,
     "fair:flops": 9399420624,
     "gsd": 0.3,
-    "mlm:tasks": [
-      "instance-segmentation"
-    ],
+    "mlm:tasks": ["instance-segmentation"],
     "mlm:framework": "PyTorch",
     "mlm:framework_version": "2.10.0",
     "mlm:pretrained": true,
     "mlm:pretrained_source": "https://huggingface.co/nilsho01/unet-buildings-autorun-v2",
     "mlm:accelerator": "amd64",
     "mlm:accelerator_count": 1,
-    "keywords": [
-      "building",
-      "instance-segmentation",
-      "polygon"
-    ],
+    "keywords": ["building", "instance-segmentation", "polygon"],
     "license": "Apache-2.0",
     "version": "1",
     "deprecated": false,
     "providers": [
       {
         "name": "HOTOSM",
-        "roles": [
-          "producer",
-          "host"
-        ],
+        "roles": ["producer", "host"],
         "url": "https://www.hotosm.org",
         "description": "Humanitarian OpenStreetMap Team"
       }
@@ -93,11 +84,7 @@
     "mlm:input": [
       {
         "name": "image",
-        "bands": [
-          {"name": "red"},
-          {"name": "green"},
-          {"name": "blue"}
-        ],
+        "bands": [{ "name": "red" }, { "name": "green" }, { "name": "blue" }],
         "input": {
           "shape": [-1, 3, 256, 256],
           "dim_order": ["batch", "bands", "height", "width"],
@@ -113,9 +100,7 @@
       {
         "name": "multi-channel logits",
         "description": "Four logit channels: 0 building mask (sigmoid > threshold is foreground), 1 normalised distance transform and 2 building boundary (auxiliary training targets, unused at inference), 3 instance centreness (h-maxima inside the mask seed the watershed).",
-        "tasks": [
-          "instance-segmentation"
-        ],
+        "tasks": ["instance-segmentation"],
         "result": {
           "shape": [-1, 4, 256, 256],
           "dim_order": ["batch", "channel", "height", "width"],
@@ -143,9 +128,7 @@
       {
         "name": "buildings",
         "description": "Building polygons after centreness-seeded watershed post-processing, one row per feature.",
-        "tasks": [
-          "instance-segmentation"
-        ],
+        "tasks": ["instance-segmentation"],
         "result": {
           "shape": [-1, 2],
           "dim_order": ["batch", "variables"],
@@ -191,14 +174,14 @@
     },
     "fair:preview": {
       "center": [85.5203, 27.6349],
-      "zoom": {"recommended": 19, "min": 19, "max": 21},
+      "zoom": { "recommended": 19, "min": 19, "max": 21 },
       "imagery": {
         "url": "https://tiles.openaerialmap.org/62d85d11d8499800053796c1/0/62d85d11d8499800053796c2/{z}/{x}/{y}",
         "type": "tms",
         "name": "OpenAerialMap - Banepa",
         "attribution": "OpenAerialMap"
       },
-      "place": {"name": "Banepa", "country": "Nepal", "country_code": "NP"}
+      "place": { "name": "Banepa", "country": "Nepal", "country_code": "NP" }
     },
     "mlm:hyperparameters": {
       "training.epochs": 15,
@@ -252,7 +235,7 @@
         "key": "learning_rate",
         "type": "float",
         "default": 0.00005,
-        "min": 1e-07,
+        "min": 1e-7,
         "max": 1.0,
         "description": "Optimizer learning rate (decoder only; encoder frozen)"
       },
@@ -315,47 +298,29 @@
       "href": "https://huggingface.co/nilsho01/unet-buildings-autorun-v2/resolve/ec78f888714a093c177e09c23476e083acd1d035/best.pth",
       "title": "Pretrained weights (UNet EfficientNet-B4, dist4 head)",
       "type": "application/octet-stream; framework=pytorch",
-      "roles": [
-        "mlm:model",
-        "mlm:weights"
-      ],
+      "roles": ["mlm:model", "mlm:weights"],
       "mlm:artifact_type": "torch.save",
-      "raster:bands": [
-        {"name": "red"},
-        {"name": "green"},
-        {"name": "blue"}
-      ]
+      "raster:bands": [{ "name": "red" }, { "name": "green" }, { "name": "blue" }]
     },
     "model": {
       "href": "https://huggingface.co/nilsho01/unet-buildings-autorun-v2/resolve/ec78f888714a093c177e09c23476e083acd1d035/model.onnx",
       "title": "Portable ONNX inference model",
       "type": "application/octet-stream; framework=onnx",
-      "roles": [
-        "mlm:model",
-        "mlm:compiled"
-      ],
+      "roles": ["mlm:model", "mlm:compiled"],
       "mlm:artifact_type": "onnx",
-      "raster:bands": [
-        {"name": "red"},
-        {"name": "green"},
-        {"name": "blue"}
-      ]
+      "raster:bands": [{ "name": "red" }, { "name": "green" }, { "name": "blue" }]
     },
     "source-code": {
       "href": "https://github.com/hotosm/fAIr-models/tree/develop/models/unet_effb4_buildings",
       "type": "text/html",
-      "roles": [
-        "code"
-      ],
+      "roles": ["code"],
       "mlm:entrypoint": "models.unet_effb4_buildings.pipeline:predict"
     },
     "mlm:training": {
       "href": "ghcr.io/hotosm/fair-models/unet_effb4_buildings:latest",
       "type": "application/vnd.oci.image.index.v1+json",
       "title": "Training Docker Image",
-      "roles": [
-        "mlm:training-runtime"
-      ],
+      "roles": ["mlm:training-runtime"],
       "mlm:accelerator": "cuda",
       "mlm:accelerator_count": 1
     },
@@ -363,23 +328,20 @@
       "href": "ghcr.io/hotosm/fair-models/unet_effb4_buildings:latest-inference",
       "type": "application/vnd.oci.image.index.v1+json",
       "title": "Inference Docker Image",
-      "roles": [
-        "mlm:inference-runtime"
-      ],
+      "roles": ["mlm:inference-runtime"],
       "mlm:accelerator": "amd64"
     },
     "readme": {
       "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/unet_effb4_buildings/README.md",
       "type": "text/markdown",
-      "roles": [
-        "metadata"
-      ],
+      "roles": ["metadata"],
       "title": "Model README"
     },
     "splits": {
       "href": "https://huggingface.co/nilsho01/unet-buildings-autorun-v2/resolve/main/splits.geojson",
       "type": "application/geo+json",
-      "title": "Train, validation and test areas of the published checkpoint, one feature per split and project",      "roles": ["metadata"]
+      "title": "Train, validation and test areas of the published checkpoint, one feature per split and project",
+      "roles": ["metadata"]
     }
   },
   "links": [

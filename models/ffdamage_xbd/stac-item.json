@@ -15,35 +15,15 @@
     "type": "Polygon",
     "coordinates": [
       [
-        [
-          -180,
-          -90
-        ],
-        [
-          180,
-          -90
-        ],
-        [
-          180,
-          90
-        ],
-        [
-          -180,
-          90
-        ],
-        [
-          -180,
-          -90
-        ]
+        [-180, -90],
+        [180, -90],
+        [180, 90],
+        [-180, 90],
+        [-180, -90]
       ]
     ]
   },
-  "bbox": [
-    -180,
-    -90,
-    180,
-    90
-  ],
+  "bbox": [-180, -90, 180, 90],
   "properties": {
     "datetime": "2026-11-12T00:00:00Z",
     "created": "2026-11-12T00:00:00Z",
@@ -54,9 +34,7 @@
     "mlm:architecture": "DINOv3 ConvNeXt-L + LoRA (rank 16) + CenterNet point head (stride 8) + damage head",
     "mlm:total_parameters": 14050701,
     "fair:flops": 1586810397056,
-    "mlm:tasks": [
-      "object-detection"
-    ],
+    "mlm:tasks": ["object-detection"],
     "mlm:framework": "PyTorch",
     "mlm:framework_version": "2.5.1",
     "mlm:pretrained": true,
@@ -71,44 +49,32 @@
     "fair:memory_request": "4Gi",
     "fair:memory_limit": "8Gi",
     "gsd": 0.5,
-    "keywords": [
-      "building",
-      "point",
-      "object-detection"
-    ],
+    "keywords": ["building", "point", "object-detection"],
     "license": "other",
     "version": "1",
     "deprecated": false,
     "providers": [
       {
         "name": "Michele Lanfranconi, EPFL (VITA lab)",
-        "roles": [
-          "processor"
-        ],
+        "roles": ["processor"],
         "url": "https://www.epfl.ch/labs/vita/",
         "description": "Author of the ffdamage recipe (model, training, decoding, export), developed as an EPFL master's thesis."
       },
       {
         "name": "Meta AI",
-        "roles": [
-          "licensor"
-        ],
+        "roles": ["licensor"],
         "url": "https://arxiv.org/abs/2508.10104",
         "description": "DINOv3 ConvNeXt-L encoder. Covered by the DINOv3 License."
       },
       {
         "name": "xView2 / xBD authors",
-        "roles": [
-          "licensor"
-        ],
+        "roles": ["licensor"],
         "url": "https://arxiv.org/abs/1911.09296",
         "description": "xBD building damage dataset used for training. CC BY-NC-SA 4.0; the released weights inherit it."
       },
       {
         "name": "HOTOSM",
-        "roles": [
-          "host"
-        ],
+        "roles": ["host"],
         "url": "https://www.hotosm.org",
         "description": "Humanitarian OpenStreetMap Team"
       }
@@ -160,18 +126,8 @@
           }
         ],
         "input": {
-          "shape": [
-            -1,
-            3,
-            1024,
-            1024
-          ],
-          "dim_order": [
-            "batch",
-            "bands",
-            "height",
-            "width"
-          ],
+          "shape": [-1, 3, 1024, 1024],
+          "dim_order": ["batch", "bands", "height", "width"],
           "data_type": "float32"
         },
         "description": "Post-event RGB image, values in [0, 1] (uint8 / 255) resampled to 0.5 m ground sampling distance; ImageNet-style normalisation is applied inside the graph. Height and width are dynamic multiples of 32; 1024 is the sliding-window size.",
@@ -185,22 +141,10 @@
       {
         "name": "heat map",
         "description": "ONNX output heat: building-centre probability per stride-8 cell.",
-        "tasks": [
-          "object-detection"
-        ],
+        "tasks": ["object-detection"],
         "result": {
-          "shape": [
-            -1,
-            1,
-            -1,
-            -1
-          ],
-          "dim_order": [
-            "batch",
-            "channel",
-            "height",
-            "width"
-          ],
+          "shape": [-1, 1, -1, -1],
+          "dim_order": ["batch", "channel", "height", "width"],
           "data_type": "float32"
         },
         "classification:classes": [
@@ -226,22 +170,10 @@
       {
         "name": "offset map",
         "description": "ONNX output offset: sub-cell (x, y) offset of the building centre, in cells.",
-        "tasks": [
-          "object-detection"
-        ],
+        "tasks": ["object-detection"],
         "result": {
-          "shape": [
-            -1,
-            2,
-            -1,
-            -1
-          ],
-          "dim_order": [
-            "batch",
-            "channel",
-            "height",
-            "width"
-          ],
+          "shape": [-1, 2, -1, -1],
+          "dim_order": ["batch", "channel", "height", "width"],
           "data_type": "float32"
         },
         "classification:classes": [
@@ -267,22 +199,10 @@
       {
         "name": "damage map",
         "description": "ONNX output damage: probability that a building centred in the cell is damaged.",
-        "tasks": [
-          "object-detection"
-        ],
+        "tasks": ["object-detection"],
         "result": {
-          "shape": [
-            -1,
-            1,
-            -1,
-            -1
-          ],
-          "dim_order": [
-            "batch",
-            "channel",
-            "height",
-            "width"
-          ],
+          "shape": [-1, 1, -1, -1],
+          "dim_order": ["batch", "channel", "height", "width"],
           "data_type": "float32"
         },
         "classification:classes": [
@@ -308,25 +228,13 @@
       {
         "name": "buildings",
         "description": "One point per detected building after peak extraction, score cutoff and window stitching, with its damage probability.",
-        "tasks": [
-          "object-detection"
-        ],
+        "tasks": ["object-detection"],
         "result": {
-          "shape": [
-            -1,
-            3
-          ],
-          "dim_order": [
-            "batch",
-            "variables"
-          ],
+          "shape": [-1, 3],
+          "dim_order": ["batch", "variables"],
           "data_type": "float32"
         },
-        "variables": [
-          "class",
-          "confidence",
-          "p_damaged"
-        ],
+        "variables": ["class", "confidence", "p_damaged"],
         "classification:classes": [
           {
             "name": "undamaged",
@@ -350,53 +258,31 @@
     "cube:dimensions": {
       "features": {
         "type": "geometry",
-        "bbox": [
-          -180,
-          -90,
-          180,
-          90
-        ],
-        "geometry_types": [
-          "Point"
-        ],
+        "bbox": [-180, -90, 180, 90],
+        "geometry_types": ["Point"],
         "reference_system": 4326
       }
     },
     "cube:variables": {
       "class": {
-        "dimensions": [
-          "features"
-        ],
+        "dimensions": ["features"],
         "type": "data",
         "description": "Predicted class value (1 = undamaged, 2 = damaged).",
-        "values": [
-          1,
-          2
-        ],
+        "values": [1, 2],
         "data_type": "uint8"
       },
       "confidence": {
-        "dimensions": [
-          "features"
-        ],
+        "dimensions": ["features"],
         "type": "data",
         "description": "Detection confidence: probability that the point is a building centre (points below confidence_threshold are dropped).",
-        "extent": [
-          0,
-          1
-        ],
+        "extent": [0, 1],
         "data_type": "float32"
       },
       "p_damaged": {
-        "dimensions": [
-          "features"
-        ],
+        "dimensions": ["features"],
         "type": "data",
         "description": "Probability that the building is damaged.",
-        "extent": [
-          0,
-          1
-        ],
+        "extent": [0, 1],
         "data_type": "float32"
       }
     },
@@ -453,7 +339,7 @@
         "key": "learning_rate",
         "type": "float",
         "default": 0.0001,
-        "min": 1e-07,
+        "min": 1e-7,
         "max": 1.0,
         "description": "AdamW learning rate for the trainable parameters."
       },
@@ -515,10 +401,7 @@
       }
     ],
     "fair:preview": {
-      "center": [
-        -118.132,
-        34.195
-      ],
+      "center": [-118.132, 34.195],
       "zoom": {
         "recommended": 18,
         "min": 17,
@@ -536,20 +419,14 @@
         "country_code": "US"
       }
     },
-    "fair:label_geometry_types": [
-      "point",
-      "polygon"
-    ]
+    "fair:label_geometry_types": ["point", "polygon"]
   },
   "assets": {
     "checkpoint": {
       "href": "https://huggingface.co/hotosm/tech4dev-damage/resolve/main/ffdamage_xbd/ffdamage_xbd.pt",
       "title": "Full ffdamage checkpoint (backbone config, all weights, meta)",
       "type": "application/octet-stream; framework=pytorch",
-      "roles": [
-        "mlm:model",
-        "mlm:weights"
-      ],
+      "roles": ["mlm:model", "mlm:weights"],
       "mlm:artifact_type": "torch.save",
       "raster:bands": [
         {
@@ -567,10 +444,7 @@
       "href": "https://huggingface.co/hotosm/tech4dev-damage/resolve/main/ffdamage_xbd/ffdamage_xbd.onnx",
       "title": "Portable ONNX inference model (LoRA merged)",
       "type": "application/octet-stream; framework=onnx",
-      "roles": [
-        "mlm:model",
-        "mlm:compiled"
-      ],
+      "roles": ["mlm:model", "mlm:compiled"],
       "mlm:artifact_type": "onnx",
       "raster:bands": [
         {
@@ -588,18 +462,14 @@
       "href": "https://github.com/hotosm/fAIr-models/tree/develop/models/ffdamage_xbd",
       "title": "fAIr adapter; model code in the ffdamage package (https://github.com/MikyLanfra/ffdamage, tag v0.1.2)",
       "type": "text/html",
-      "roles": [
-        "code"
-      ],
+      "roles": ["code"],
       "mlm:entrypoint": "models.ffdamage_xbd.pipeline:run_inference"
     },
     "mlm:training": {
       "href": "ghcr.io/hotosm/fair-models/ffdamage_xbd:latest",
       "type": "application/vnd.oci.image.index.v1+json",
       "title": "Training Docker Image",
-      "roles": [
-        "mlm:training-runtime"
-      ],
+      "roles": ["mlm:training-runtime"],
       "mlm:accelerator": "cuda",
       "mlm:accelerator_count": 1
     },
@@ -607,26 +477,20 @@
       "href": "ghcr.io/hotosm/fair-models/ffdamage_xbd:latest-inference",
       "type": "application/vnd.oci.image.index.v1+json",
       "title": "Inference Docker Image",
-      "roles": [
-        "mlm:inference-runtime"
-      ],
+      "roles": ["mlm:inference-runtime"],
       "mlm:accelerator": "amd64"
     },
     "readme": {
       "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/ffdamage_xbd/README.md",
       "type": "text/markdown",
-      "roles": [
-        "metadata"
-      ],
+      "roles": ["metadata"],
       "title": "Model README"
     },
     "splits": {
       "href": "https://raw.githubusercontent.com/MikyLanfra/ffdamage/f6c2a1c9902e4f28e9772ab26ee030d02a992c2b/splits/xbd_splits.geojson",
       "type": "application/geo+json",
       "title": "xBD train, validation and test areas, one feature per split and event (tiles with buildings)",
-      "roles": [
-        "metadata"
-      ]
+      "roles": ["metadata"]
     }
   },
   "links": [

@@ -47,7 +47,7 @@
   "properties": {
     "datetime": "2026-11-01T00:00:00Z",
     "created": "2026-11-01T00:00:00Z",
-    "updated": "2026-11-26T00:00:00Z",
+    "updated": "2026-12-21T00:00:00Z",
     "title": "Road Surface (U-Net)",
     "description": "A U-Net with a ResNet34 encoder that segments roads in very high resolution RGB aerial and satellite imagery and returns the road surface as polygons. The road probability maps of a request are mosaicked, thresholded, vectorised, simplified and filtered by area. Trained on SpaceNet 3 roads (Khartoum, Paris) and fine-tuned on OpenAerialMap drone imagery with OpenStreetMap highways (Maputo, Freetown, Dar es Salaam). Fine-tunable on any road surface polygon dataset.",
     "mlm:name": "unet-roads",
@@ -58,8 +58,7 @@
     "mlm:framework": "PyTorch",
     "mlm:framework_version": "2.14.1",
     "mlm:pretrained": true,
-    "mlm:pretrained_source": "SpaceNet 3 roads (Khartoum, Paris), then OpenStreetMap highways over OpenAerialMap drone imagery (Maputo, Freetown, Dar es Salaam); ImageNet encoder",
-    "fair:recommended_zoom": 19,
+    "mlm:pretrained_source": "SpaceNet 3 roads (https://spacenet.ai/spacenet-roads-dataset/, Khartoum and Paris), then OpenStreetMap highways over OpenAerialMap drone imagery of Maputo, Freetown and Dar es Salaam; ImageNet encoder",
     "fair:preview": {
       "center": [
         85.5203,
@@ -110,29 +109,30 @@
       {
         "key": "iou_road",
         "name": "Road IoU",
-        "description": "Intersection over union of predicted and labelled road pixels on the held-out chips."
+        "description": "Intersection over union of predicted and labelled road pixels, pooled over the chips of the scored split (test when the split has one, else validation). Labels are centrelines buffered to the road width, so the IoU also reflects the width assumption."
       },
       {
         "key": "relaxed_precision",
         "name": "Relaxed precision",
-        "description": "Share of the predicted road mask's centreline within the relaxed tolerance of the labelled mask's centreline."
+        "description": "Share of the predicted road mask's centreline that lies within 3 model pixels (about 0.9 m at zoom 19) of the labelled centreline, averaged over the chips of the scored split."
       },
       {
         "key": "relaxed_recall",
         "name": "Relaxed recall",
-        "description": "Share of the labelled road mask's centreline within the relaxed tolerance of the predicted mask's centreline."
+        "description": "Share of the labelled centreline that lies within 3 model pixels (about 0.9 m at zoom 19) of the predicted road mask's centreline, averaged over the chips of the scored split."
       },
       {
         "key": "relaxed_f1",
         "name": "Relaxed F1",
-        "description": "Harmonic mean of relaxed precision and relaxed recall."
+        "description": "Harmonic mean of relaxed precision and recall. The base model score is measured on the test blocks of SpaceNet 3 Khartoum and Paris."
       }
     ],
     "fair:split_spec": {
       "strategy": "spatial",
       "default_ratio": 0.2,
       "seed": 42,
-      "description": "Blocks of neighbouring OpenAerialMap tiles are held out together so a road never runs across train and validation; small datasets fall back to holding out single chips."
+      "block_size": 4,
+      "description": "Spatial block split on the OAM x-y-z chip names: whole 4 x 4 tile blocks are held out together, so a road never runs across train and validation; small datasets fall back to holding out single chips. The seed is fixed."
     },
     "fair:hyperparameters_spec": [
       {
@@ -143,24 +143,6 @@
         "default": 0.2,
         "min": 0.1,
         "max": 0.5
-      },
-      {
-        "key": "split_seed",
-        "name": "Split seed",
-        "description": "Random seed for the train and validation split.",
-        "type": "int",
-        "default": 42,
-        "min": 0,
-        "max": 100000
-      },
-      {
-        "key": "block_size",
-        "name": "Split block size",
-        "description": "Side length, in tiles, of the spatial blocks held out together.",
-        "type": "int",
-        "default": 4,
-        "min": 1,
-        "max": 32
       },
       {
         "key": "epochs",
@@ -197,15 +179,6 @@
         "default": 6.0,
         "min": 1.0,
         "max": 30.0
-      },
-      {
-        "key": "relaxed_tolerance_px",
-        "name": "Relaxed tolerance (px)",
-        "description": "Distance, in model pixels, within which the centrelines of the predicted and labelled road masks count as matching.",
-        "type": "int",
-        "default": 3,
-        "min": 0,
-        "max": 20
       },
       {
         "key": "confidence_threshold",
@@ -402,13 +375,10 @@
     },
     "mlm:hyperparameters": {
       "training.val_ratio": 0.2,
-      "training.split_seed": 42,
-      "training.block_size": 4,
       "training.epochs": 20,
       "training.batch_size": 8,
       "training.learning_rate": 5e-05,
       "training.road_width_m": 6.0,
-      "training.relaxed_tolerance_px": 3,
       "inference.confidence_threshold": 0.5,
       "inference.simplify_m": 0.5,
       "training.photometric_augment": true,
@@ -417,11 +387,25 @@
     "fair:label_geometry_types": [
       "line",
       "polygon"
-    ]
+    ],
+    "gsd": 0.3,
+    "fair:metrics": {
+      "iou_road": 0.5444,
+      "relaxed_precision": 0.2614,
+      "relaxed_recall": 0.2773,
+      "relaxed_f1": 0.2691
+    },
+    "fair:split": {
+      "train_count": 7099,
+      "val_count": 848,
+      "test_count": 949
+    },
+    "mlm:total_parameters": 24426865,
+    "fair:flops": 15653732352
   },
   "assets": {
     "checkpoint": {
-      "href": "https://huggingface.co/Rafael990/unet-roads/resolve/main/unet-roads.pt",
+      "href": "https://huggingface.co/Rafael990/unet-roads/resolve/fe1bed259c13ad8558775abf026af29287299743/unet-roads.pt",
       "type": "application/octet-stream; framework=pytorch",
       "roles": [
         "mlm:model",
@@ -438,10 +422,11 @@
         {
           "name": "blue"
         }
-      ]
+      ],
+      "title": "Pretrained weights (U-Net ResNet34, torch.save)"
     },
     "model": {
-      "href": "https://huggingface.co/Rafael990/unet-roads/resolve/main/unet-roads.onnx",
+      "href": "https://huggingface.co/Rafael990/unet-roads/resolve/fe1bed259c13ad8558775abf026af29287299743/unet-roads.onnx",
       "type": "application/octet-stream; framework=onnx",
       "roles": [
         "mlm:model",
@@ -458,7 +443,8 @@
         {
           "name": "blue"
         }
-      ]
+      ],
+      "title": "Portable ONNX inference model"
     },
     "source-code": {
       "href": "https://github.com/hotosm/fAIr-models/tree/develop/models/unet_roads",
@@ -473,24 +459,44 @@
       "type": "application/vnd.oci.image.index.v1+json",
       "roles": [
         "mlm:training-runtime"
-      ]
+      ],
+      "title": "Training Docker Image",
+      "mlm:accelerator": "cuda",
+      "mlm:accelerator_count": 1
     },
     "mlm:inference": {
       "href": "ghcr.io/hotosm/fair-models/unet_roads:latest-inference",
       "type": "application/vnd.oci.image.index.v1+json",
       "roles": [
         "mlm:inference-runtime"
-      ]
+      ],
+      "title": "Inference Docker Image",
+      "mlm:accelerator": "amd64"
     },
     "readme": {
       "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/unet_roads/README.md",
       "type": "text/markdown",
       "roles": [
         "metadata"
-      ]
+      ],
+      "title": "Model README"
+    },
+    "splits": {
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/unet_roads/splits.geojson",
+      "type": "application/geo+json",
+      "roles": [
+        "metadata"
+      ],
+      "title": "Train, validation and test areas of the released checkpoint (SpaceNet 3 Khartoum and Paris; Maputo, Freetown and Dar es Salaam drone chips)"
     }
   },
   "links": [
+    {
+      "rel": "fair:finetune-example",
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/unet_roads/finetune-example.json",
+      "type": "application/geo+json",
+      "title": "OpenStreetMap highways over OpenAerialMap drone imagery of Banepa, Nepal"
+    },
     {
       "rel": "license",
       "href": "https://creativecommons.org/licenses/by-sa/4.0/",
@@ -508,6 +514,12 @@
       "href": "https://arxiv.org/abs/1807.01232",
       "type": "text/html",
       "title": "Van Etten et al. 2018, SpaceNet: A Remote Sensing Dataset and Challenge Series"
+    },
+    {
+      "rel": "derived_from",
+      "href": "https://spacenet.ai/spacenet-roads-dataset/",
+      "type": "text/html",
+      "title": "SpaceNet 3 roads (Khartoum, Paris), CC-BY-SA-4.0"
     }
   ]
 }

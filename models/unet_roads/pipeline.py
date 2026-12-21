@@ -1,9 +1,9 @@
-"""unet-roads: a U-Net road segmenter that returns road surfaces as polygons.
+"""unet-roads: the ZenML pipelines that fine-tune the U-Net road segmenter in fAIr and predict offline.
 
-Training burns road labels into a binary mask (polygons as drawn, centrelines
-buffered to a road width) and fits a U-Net on it. Inference mosaics the predicted
-road probability of every chip in a request, thresholds it and vectorises the
-mask into simplified WGS84 polygons.
+Training burns road labels into a binary mask (polygons as drawn, centrelines buffered to a
+road width) and fits the U-Net on it with BCE plus Dice loss, scoring the validation split
+after every epoch and keeping the best weights. `predict.py` holds the prediction code, which
+live serving imports without ZenML or MLflow; this module re-exports it.
 """
 
 import io
@@ -13,30 +13,29 @@ import re
 from pathlib import Path
 from typing import Annotated, Any
 
+import mlflow
 from zenml import log_metadata, pipeline, step
 
 from fair.stac.inputs import IMAGE_INPUT
 from fair.utils.data import resolve_directory, resolve_path
 from fair.zenml.instrumentation import log_evaluation_results, mlflow_training_context
 from fair.zenml.materializers import CheckpointBytesMaterializer, ONNXMaterializer
-from fair.zenml.metrics import log_loss_history
+from fair.zenml.metrics import log_baseline_metrics, log_loss_history
+
+from .predict import DEFAULT_INFERENCE_PARAMS, MODEL_INPUT_SIZE, chip_paths
+from .predict import postprocess as postprocess
+from .predict import predict as predict
+from .predict import preprocess as preprocess
 
 MODEL_NAME = "unet-roads"
 CLASS_NAMES = ("background", "road")
-MODEL_INPUT_SIZE = 256
 DEFAULT_ENCODER = "resnet34"
 CHIP_NAME = re.compile(r"OAM-(\d+)-(\d+)-(\d+)")
-
-DEFAULT_INFERENCE_PARAMS: dict[str, Any] = {
-    "confidence_threshold": 0.5,
-    "min_area_m2": 30.0,
-    "simplify_m": 0.5,
-}
-
-
-def _chip_paths(chips_href: str) -> list[Path]:
-    chips = resolve_directory(chips_href, "*.tif*")
-    return [chips] if chips.is_file() else sorted(chips.rglob("*.tif"))
+# Fixed by the pipeline: users tune the exposed hyperparameters only.
+SPLIT_SEED = 42
+BLOCK_SIZE = 4
+RELAXED_TOLERANCE_PX = 3
+DEFAULT_ROAD_WIDTH_M = 6.0
 
 
 def _label_geometries(dataset_labels: str) -> Any:
@@ -109,13 +108,23 @@ def _build_model(encoder_name: str, encoder_weights: str | None) -> Any:
 
 
 def _load_model(checkpoint: bytes) -> tuple[Any, str]:
-    """Rebuild the U-Net from checkpoint bytes; returns the model and its encoder name."""
+    """Rebuild the U-Net from checkpoint bytes; returns the model in eval mode and its encoder name."""
     import torch
 
     state = torch.load(io.BytesIO(checkpoint), map_location="cpu", weights_only=False)
     model = _build_model(state["encoder_name"], None)
     model.load_state_dict(state["state_dict"])
     return model.eval(), state["encoder_name"]
+
+
+def _checkpoint_bytes(model: Any, encoder_name: str) -> bytes:
+    import torch
+
+    buffer = io.BytesIO()
+    torch.save(
+        {"encoder_name": encoder_name, "state_dict": {k: v.cpu() for k, v in model.state_dict().items()}}, buffer
+    )
+    return buffer.getvalue()
 
 
 def _read_weights(base_model_weights: str) -> bytes | None:
@@ -125,134 +134,13 @@ def _read_weights(base_model_weights: str) -> bytes | None:
     return resolve_path(base_model_weights).read_bytes()
 
 
-def preprocess(image_path: Any) -> Any:
-    """Read an RGB chip as a (1, 3, 256, 256) float32 tensor scaled to 0 to 1."""
-    import numpy as np
-    import rasterio
-
-    with rasterio.open(image_path) as src:
-        rgb = src.read([1, 2, 3], out_shape=(3, MODEL_INPUT_SIZE, MODEL_INPUT_SIZE)).astype(np.float32) / 255.0
-    return rgb[np.newaxis]
-
-
-def postprocess(logits: Any, threshold: float) -> Any:
-    """Turn (1, H, W) road logits into a uint8 road mask."""
-    import numpy as np
-
-    logits = np.asarray(logits, dtype=np.float64)
-    probability = 1.0 / (1.0 + np.exp(-logits.reshape(logits.shape[-2:])))
-    return (probability >= threshold).astype(np.uint8)
-
-
-# Probability mosaics above this many pixels are vectorised chip by chip instead (memory guard).
-MAX_MOSAIC_PIXELS = 150_000_000
-
-
-def _mosaic_groups(chip_paths: list[Path]) -> list[dict[str, Any]]:
-    """Group chips that share a CRS and pixel size, and place each on a common pixel grid.
-
-    Tiles downloaded for one request are aligned, so a group's probability maps can be
-    pasted into one mosaic and vectorised together; a road then comes out as one polygon
-    across chip edges instead of being cut at every tile boundary.
-    """
-    import rasterio
-    from rasterio.transform import Affine
-
-    groups: dict[tuple[str, float, float], dict[str, Any]] = {}
-    for chip_path in chip_paths:
-        with rasterio.open(chip_path) as src:
-            t = src.transform
-            key = (str(src.crs), round(t.a, 12), round(t.e, 12))
-            group = groups.setdefault(key, {"crs": src.crs, "res": (t.a, t.e), "chips": []})
-            group["chips"].append(
-                {"path": chip_path, "left": t.c, "top": t.f, "width": src.width, "height": src.height}
-            )
-    for group in groups.values():
-        a, e = group["res"]
-        left = min(c["left"] for c in group["chips"])
-        top = max(c["top"] for c in group["chips"])
-        for c in group["chips"]:
-            c["col"] = round((c["left"] - left) / a)
-            c["row"] = round((c["top"] - top) / e)
-        group["width"] = max(c["col"] + c["width"] for c in group["chips"])
-        group["height"] = max(c["row"] + c["height"] for c in group["chips"])
-        group["transform"] = Affine(a, 0.0, left, 0.0, e, top)
-    return list(groups.values())
-
-
-def _polygon_features(probability: Any, transform: Any, crs: Any, params: dict[str, Any]) -> list[dict[str, Any]]:
-    """Threshold one probability raster and vectorise the road mask into WGS84 polygon features."""
-    import numpy as np
-    from pyproj import Geod, Transformer
-    from rasterio.features import geometry_mask, shapes
-    from shapely.geometry import mapping, shape
-    from shapely.ops import transform as shapely_transform
-
-    probability = np.asarray(probability, dtype=np.float32)
-    mask = (probability >= float(params["confidence_threshold"])).astype(np.uint8)
-    to_wgs84 = Transformer.from_crs(crs, "EPSG:4326", always_xy=True)
-    geod = Geod(ellps="WGS84")
-    width = mask.shape[1]
-    (lon0, lon1), (lat0, lat1) = to_wgs84.transform([transform.c, transform.c + transform.a * width], [transform.f] * 2)
-    pixel_m = geod.inv(lon0, lat0, lon1, lat1)[2] / width
-    # Simplify in raster CRS units so the tolerance means the same on EPSG:4326 and EPSG:3857 chips.
-    tolerance = float(params["simplify_m"]) / pixel_m * abs(transform.a)
-    features = []
-    for geometry, _ in shapes(mask, mask=mask.astype(bool), transform=transform):
-        # Confidence is the mean road probability over the raw (unsimplified) polygon.
-        inside = geometry_mask([geometry], out_shape=mask.shape, transform=transform, invert=True)
-        confidence = round(float(probability[inside].mean()), 4) if inside.any() else 0.0
-        polygon = shape(geometry).simplify(tolerance, preserve_topology=True)
-        if not polygon.is_valid:
-            polygon = polygon.buffer(0)
-        if polygon.is_empty:
-            continue
-        geo_polygon = shapely_transform(lambda x, y, _z=None, t=to_wgs84: t.transform(x, y), polygon)
-        if abs(geod.geometry_area_perimeter(geo_polygon)[0]) < float(params["min_area_m2"]):
-            continue
-        features.append(
-            {
-                "type": "Feature",
-                "properties": {"class": 1, "confidence": confidence},
-                "geometry": mapping(geo_polygon),
-            }
-        )
-    return features
-
-
-def predict(session: Any, input_images: dict[str, str], params: dict[str, Any]) -> dict[str, Any]:
-    import numpy as np
-    import rasterio
-    from skimage.transform import resize
-
-    params = {**DEFAULT_INFERENCE_PARAMS, **(params or {})}
-    input_name = session.get_inputs()[0].name
-
-    chip_paths = _chip_paths(input_images[IMAGE_INPUT])
-    if not chip_paths:
-        msg = f"No georeferenced (.tif) chips found in {input_images[IMAGE_INPUT]}"
-        raise FileNotFoundError(msg)
-
-    def chip_probability(chip: dict[str, Any]) -> Any:
-        logits = np.asarray(session.run(None, {input_name: preprocess(chip["path"])})[0])[0, 0]
-        probability = 1.0 / (1.0 + np.exp(-logits.astype(np.float64)))
-        if probability.shape != (chip["height"], chip["width"]):
-            probability = resize(probability, (chip["height"], chip["width"]), order=1, anti_aliasing=False)
-        return probability.astype(np.float32)
-
-    features: list[dict[str, Any]] = []
-    for group in _mosaic_groups(chip_paths):
-        if group["width"] * group["height"] <= MAX_MOSAIC_PIXELS:
-            mosaic = np.zeros((group["height"], group["width"]), dtype=np.float32)
-            for chip in group["chips"]:
-                r, c = chip["row"], chip["col"]
-                mosaic[r : r + chip["height"], c : c + chip["width"]] = chip_probability(chip)
-            features.extend(_polygon_features(mosaic, group["transform"], group["crs"], params))
-        else:
-            for chip in group["chips"]:
-                with rasterio.open(chip["path"]) as src:
-                    features.extend(_polygon_features(chip_probability(chip), src.transform, src.crs, params))
-    return {"type": "FeatureCollection", "features": features}
+def _base_or_new_model(base_model_weights: str, hyperparameters: dict[str, Any]) -> tuple[Any, str]:
+    """The base checkpoint when fAIr gives one, else a fresh U-Net (ImageNet encoder unless the tests say otherwise)."""
+    weights = _read_weights(base_model_weights)
+    if weights is not None:
+        return _load_model(weights)
+    encoder_name = hyperparameters.get("encoder_name", DEFAULT_ENCODER)
+    return _build_model(encoder_name, hyperparameters.get("encoder_weights", "imagenet")).eval(), encoder_name
 
 
 def _spatial_split(names: list[str], val_ratio: float, seed: int, block_size: int) -> tuple[list[str], list[str]]:
@@ -281,13 +169,13 @@ def _spatial_split(names: list[str], val_ratio: float, seed: int, block_size: in
     return sorted(n for n in names if n not in val_set), sorted(val)
 
 
-def _load_xy(chip_paths: list[Path], roads: Any, road_width_m: float) -> tuple[Any, Any]:
+def _load_xy(chips: list[Path], roads: Any, road_width_m: float) -> tuple[Any, Any]:
     """Stack chips into (N, 3, 256, 256) float32 images and (N, 1, 256, 256) float32 road masks."""
     import numpy as np
     import rasterio
 
     images, masks = [], []
-    for chip_path in chip_paths:
+    for chip_path in chips:
         images.append(preprocess(chip_path)[0])
         with rasterio.open(chip_path) as src:
             masks.append(_road_mask(src, roads, road_width_m)[np.newaxis].astype(np.float32))
@@ -295,6 +183,11 @@ def _load_xy(chip_paths: list[Path], roads: Any, road_width_m: float) -> tuple[A
         size = (0, 1, MODEL_INPUT_SIZE, MODEL_INPUT_SIZE)
         return np.zeros((0, 3, *size[2:]), dtype=np.float32), np.zeros(size, dtype=np.float32)
     return np.stack(images), np.stack(masks)
+
+
+def _split_chips(dataset_chips: dict[str, str], split_info: dict[str, Any], split: str) -> list[Path]:
+    names = set(split_info.get(f"{split}_chip_names", []))
+    return [p for p in chip_paths(dataset_chips[IMAGE_INPUT]) if p.name in names]
 
 
 def _relaxed_scores(pred: Any, truth: Any, tolerance_px: int) -> tuple[float, float]:
@@ -315,6 +208,40 @@ def _relaxed_scores(pred: Any, truth: Any, tolerance_px: int) -> tuple[float, fl
     return float(precision), float(recall)
 
 
+def _probabilities(model: Any, x: Any, batch_size: int) -> Any:
+    """Road probabilities (N, 256, 256) of the images, run in batches on the CPU."""
+    import numpy as np
+    import torch
+
+    if not len(x):
+        return np.zeros((0, MODEL_INPUT_SIZE, MODEL_INPUT_SIZE), dtype=np.float32)
+    model = model.cpu().eval()
+    with torch.no_grad():
+        return np.concatenate(
+            [
+                torch.sigmoid(model(torch.from_numpy(x[i : i + batch_size]))).numpy()[:, 0]
+                for i in range(0, len(x), batch_size)
+            ]
+        )
+
+
+def _score(model: Any, x: Any, y: Any, threshold: float, batch_size: int) -> dict[str, float]:
+    """Road pixel IoU and relaxed centreline precision, recall and F1 of the model on (x, y)."""
+    import numpy as np
+
+    pred, truth = _probabilities(model, x, batch_size) >= threshold, y[:, 0].astype(bool)
+    scores = [_relaxed_scores(p, t, RELAXED_TOLERANCE_PX) for p, t in zip(pred, truth, strict=True)]
+    precision = float(np.mean([s[0] for s in scores])) if scores else 0.0
+    recall = float(np.mean([s[1] for s in scores])) if scores else 0.0
+    union = (pred | truth).sum()
+    return {
+        "iou_road": float((pred & truth).sum() / union) if union else 0.0,
+        "relaxed_precision": precision,
+        "relaxed_recall": recall,
+        "relaxed_f1": 2 * precision * recall / (precision + recall) if precision + recall else 0.0,
+    }
+
+
 @step
 def split_dataset(
     dataset_chips: dict[str, str],
@@ -322,10 +249,10 @@ def split_dataset(
     hyperparameters: dict[str, Any],
 ) -> Annotated[dict[str, Any], "split_info"]:
     """Hold out spatial blocks of neighbouring OAM tiles so a road never straddles train and val."""
-    names = [p.name for p in _chip_paths(dataset_chips[IMAGE_INPUT])]
-    val_ratio = hyperparameters.get("val_ratio", 0.2)
-    seed = hyperparameters.get("split_seed", 42)
-    block_size = hyperparameters.get("block_size", 4)
+    names = [p.name for p in chip_paths(dataset_chips[IMAGE_INPUT])]
+    val_ratio = float(hyperparameters.get("val_ratio", 0.2))
+    seed = int(hyperparameters.get("split_seed", SPLIT_SEED))
+    block_size = int(hyperparameters.get("block_size", BLOCK_SIZE))
     train_names, val_names = _spatial_split(names, val_ratio, seed, block_size)
     info = {
         "strategy": "spatial",
@@ -381,6 +308,16 @@ def augment_batch(xb: Any, yb: Any, rng: Any, photometric: bool = True) -> tuple
     return xb.clamp(0, 1), yb
 
 
+def _train_mode(model: Any) -> None:
+    """Training mode with the encoder's batch norm kept in eval: small fine-tune batches give noisy statistics."""
+    import torch
+
+    model.train()
+    for layer in model.encoder.modules():
+        if isinstance(layer, torch.nn.BatchNorm2d):
+            layer.eval()
+
+
 @step(output_materializers={"trained_model_artifact": CheckpointBytesMaterializer})
 def train_model(
     dataset_chips: dict[str, str],
@@ -393,52 +330,81 @@ def train_model(
     base_model_id: str | None = None,
     dataset_id: str | None = None,
 ) -> Annotated[bytes, "trained_model_artifact"]:
-    """Fine-tune the U-Net on the train split with BCE plus Dice loss and geometric and colour augmentation."""
+    """Fine-tune the U-Net on the train split and return the weights that score best on the val split.
+
+    The loss is BCE plus Dice, with geometric and colour augmentation. The encoder learns at a
+    tenth of the decoder's rate and keeps its batch norm statistics. The val relaxed F1 is
+    scored after every epoch, starting with the base weights, so the returned checkpoint is
+    never worse than the base model on the user's validation data.
+    """
     import numpy as np
     import segmentation_models_pytorch as smp
     import torch
 
-    seed = int(split_info["seed"])
+    seed = int(split_info.get("seed", SPLIT_SEED))
     torch.manual_seed(seed)
     rng = np.random.default_rng(seed)
-    train = set(split_info["train_chip_names"])
-    chips = [p for p in _chip_paths(dataset_chips[IMAGE_INPUT]) if p.name in train]
-    x, y = _load_xy(chips, _label_geometries(dataset_labels), hyperparameters.get("road_width_m", 6.0))
+    roads = _label_geometries(dataset_labels)
+    road_width_m = float(hyperparameters.get("road_width_m", DEFAULT_ROAD_WIDTH_M))
+    x, y = _load_xy(_split_chips(dataset_chips, split_info, "train"), roads, road_width_m)
+    x_val, y_val = _load_xy(_split_chips(dataset_chips, split_info, "val"), roads, road_width_m)
 
-    weights = _read_weights(base_model_weights)
-    if weights is not None:
-        model, encoder_name = _load_model(weights)
-    else:
-        encoder_name = hyperparameters.get("encoder_name", DEFAULT_ENCODER)
-        model = _build_model(encoder_name, hyperparameters.get("encoder_weights", "imagenet"))
+    model, encoder_name = _base_or_new_model(base_model_weights, hyperparameters)
+    threshold = float(DEFAULT_INFERENCE_PARAMS["confidence_threshold"])
+    batch_size = int(hyperparameters.get("batch_size", 8))
+    best_score = _score(model, x_val, y_val, threshold, batch_size)["relaxed_f1"]
+    best_weights = _checkpoint_bytes(model, encoder_name)
 
     use_cuda = torch.cuda.is_available() and os.environ.get("FAIR_FORCE_CPU") != "1"
     device = "cuda" if use_cuda else "cpu"
-    model = model.to(device).train()
-    optimizer = torch.optim.AdamW(model.parameters(), lr=hyperparameters.get("learning_rate", 1e-4))
+    model = model.to(device)
+    learning_rate = float(hyperparameters.get("learning_rate", 5e-5))
+    encoder = [p for n, p in model.named_parameters() if n.startswith("encoder.")]
+    decoder = [p for n, p in model.named_parameters() if not n.startswith("encoder.")]
+    optimizer = torch.optim.AdamW(
+        [{"params": encoder, "lr": learning_rate / 10}, {"params": decoder, "lr": learning_rate}]
+    )
     bce, dice = torch.nn.BCEWithLogitsLoss(), smp.losses.DiceLoss(mode="binary")
-    batch_size = int(hyperparameters.get("batch_size", 8))
+    photometric = bool(hyperparameters.get("photometric_augment", True))
+
+    def mean_loss(images: Any, masks: Any) -> float:
+        total = 0.0
+        with torch.no_grad():
+            for start in range(0, len(images), batch_size):
+                xb = torch.from_numpy(images[start : start + batch_size]).to(device)
+                yb = torch.from_numpy(masks[start : start + batch_size]).to(device)
+                logits = model(xb)
+                total += (bce(logits, yb) + dice(logits, yb)).item() * len(xb)
+        return total / max(len(images), 1)
 
     train_losses: list[float] = []
+    val_losses: list[float] = []
     with mlflow_training_context(hyperparameters, model_name, base_model_id, dataset_id):
-        for _ in range(int(hyperparameters.get("epochs", 30))):
+        for epoch in range(int(hyperparameters.get("epochs", 20))):
+            _train_mode(model)
             order, epoch_loss = rng.permutation(len(x)), 0.0
             for start in range(0, len(x), batch_size):
                 idx = order[start : start + batch_size]
                 xb, yb = torch.from_numpy(x[idx]).to(device), torch.from_numpy(y[idx]).to(device)
-                xb, yb = augment_batch(xb, yb, rng, photometric=bool(hyperparameters.get("photometric_augment", True)))
+                xb, yb = augment_batch(xb, yb, rng, photometric=photometric)
                 logits = model(xb)
                 loss = bce(logits, yb) + dice(logits, yb)
                 optimizer.zero_grad()
                 loss.backward()
                 optimizer.step()
                 epoch_loss += loss.item() * len(idx)
+            model.eval()
             train_losses.append(epoch_loss / max(len(x), 1))
-    log_loss_history(train_losses, [])
-
-    buffer = io.BytesIO()
-    torch.save({"encoder_name": encoder_name, "state_dict": model.cpu().state_dict()}, buffer)
-    return buffer.getvalue()
+            val_losses.append(mean_loss(x_val, y_val))
+            score = _score(model, x_val, y_val, threshold, batch_size)["relaxed_f1"]
+            model = model.to(device)
+            mlflow.log_metric("train_loss", train_losses[-1], step=epoch)
+            mlflow.log_metric("val_loss", val_losses[-1], step=epoch)
+            mlflow.log_metric("val_relaxed_f1", score, step=epoch)
+            if score > best_score:
+                best_score, best_weights = score, _checkpoint_bytes(model, encoder_name)
+    log_loss_history(train_losses, val_losses)
+    return best_weights
 
 
 @step
@@ -448,45 +414,22 @@ def evaluate_model(
     dataset_labels: str,
     hyperparameters: dict[str, Any],
     split_info: dict[str, Any],
+    base_model_weights: str = "",
     class_names: list[str] | None = None,
 ) -> Annotated[dict[str, Any], "metrics"]:
-    """Report road pixel IoU and relaxed centreline precision, recall and F1 on the val split."""
-    import numpy as np
-    import torch
+    """Road pixel IoU and relaxed centreline precision, recall and F1 of the fine-tuned model, and of the base
+    model on the same chips, on the test split when `split_info` has one and otherwise on val."""
+    split = "test" if split_info.get("test_chip_names") else "val"
+    road_width_m = float(hyperparameters.get("road_width_m", DEFAULT_ROAD_WIDTH_M))
+    x, y = _load_xy(_split_chips(dataset_chips, split_info, split), _label_geometries(dataset_labels), road_width_m)
+    threshold = float(hyperparameters.get("confidence_threshold", DEFAULT_INFERENCE_PARAMS["confidence_threshold"]))
+    batch_size = int(hyperparameters.get("batch_size", 8))
 
     model, _ = _load_model(trained_model)
-    val = set(split_info["val_chip_names"])
-    chips = [p for p in _chip_paths(dataset_chips[IMAGE_INPUT]) if p.name in val]
-    x, y = _load_xy(chips, _label_geometries(dataset_labels), hyperparameters.get("road_width_m", 6.0))
-    threshold = hyperparameters.get("confidence_threshold", DEFAULT_INFERENCE_PARAMS["confidence_threshold"])
-    tolerance = int(hyperparameters.get("relaxed_tolerance_px", 3))
-
-    batch_size = int(hyperparameters.get("batch_size", 8))
-    with torch.no_grad():
-        # Batched so a real validation split (hundreds of chips) does not go through the net at once.
-        probs = (
-            np.concatenate(
-                [
-                    torch.sigmoid(model(torch.from_numpy(x[i : i + batch_size]))).numpy()[:, 0]
-                    for i in range(0, len(x), batch_size)
-                ]
-            )
-            if len(x)
-            else np.zeros((0, MODEL_INPUT_SIZE, MODEL_INPUT_SIZE), dtype=np.float32)
-        )
-    pred, truth = probs >= threshold, y[:, 0].astype(bool)
-
-    scores = [_relaxed_scores(p, t, tolerance) for p, t in zip(pred, truth, strict=True)]
-    precision = float(np.mean([s[0] for s in scores])) if scores else 0.0
-    recall = float(np.mean([s[1] for s in scores])) if scores else 0.0
-    union = (pred | truth).sum()
-    metrics = {
-        "iou_road": float((pred & truth).sum() / union) if union else 0.0,
-        "relaxed_precision": precision,
-        "relaxed_recall": recall,
-        "relaxed_f1": 2 * precision * recall / (precision + recall) if precision + recall else 0.0,
-    }
+    metrics = _score(model, x, y, threshold, batch_size)
     log_evaluation_results(metrics)
+    baseline, _ = _base_or_new_model(base_model_weights, hyperparameters)
+    log_baseline_metrics(_score(baseline, x, y, threshold, batch_size))
     return metrics
 
 
@@ -548,6 +491,7 @@ def training_pipeline(
         dataset_labels=dataset_labels,
         hyperparameters=hyperparameters,
         split_info=split_info,
+        base_model_weights=base_model_weights,
     )
     export_onnx(trained_model=trained_model)
 

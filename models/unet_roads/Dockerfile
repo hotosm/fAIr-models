@@ -3,7 +3,7 @@
 # (the NVIDIA driver is injected by the device plugin) and falls back to CPU in CI.
 FROM ghcr.io/astral-sh/uv:0.11.8-python3.13-trixie-slim AS builder
 ENV UV_SYSTEM_PYTHON=1 UV_LINK_MODE=copy
-ARG FAIR_PY_OPS_VERSION=0.3.34
+ARG FAIR_PY_OPS_VERSION=0.7.1
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential libgdal-dev ca-certificates \
@@ -46,7 +46,7 @@ ENTRYPOINT ["/usr/local/bin/python"]
 
 # Test stage: pytest extras for CI.
 FROM runtime AS test
-ARG FAIR_PY_OPS_VERSION=0.3.34
+ARG FAIR_PY_OPS_VERSION=0.7.1
 COPY --from=ghcr.io/astral-sh/uv:0.11.8 /uv /usr/local/bin/uv
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv pip install --system "fair-py-ops[test]==${FAIR_PY_OPS_VERSION}"
@@ -54,7 +54,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 # Inference builder: distroless-ready CPU venv (ONNX serving, no torch).
 FROM ghcr.io/astral-sh/uv:0.11.8-trixie-slim AS inference-builder
 ENV UV_PYTHON_INSTALL_DIR=/python UV_PYTHON_PREFERENCE=only-managed
-ARG FAIR_PY_OPS_VERSION=0.3.34
+ARG FAIR_PY_OPS_VERSION=0.7.1
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 RUN uv python install 3.13
@@ -67,7 +67,7 @@ RUN --mount=type=cache,target=/python/.cache/uv \
     rasterio==1.5.1 \
     pyproj==3.7.2 \
     shapely==2.1.2
-COPY models/unet_roads/pipeline.py /app/models/unet_roads/pipeline.py
+COPY models/unet_roads/__init__.py models/unet_roads/predict.py /app/models/unet_roads/
 
 # Inference stage: distroless live-serving runtime.
 FROM gcr.io/distroless/python3-debian12:nonroot AS inference

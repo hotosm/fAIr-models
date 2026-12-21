@@ -145,7 +145,8 @@ def test_export_onnx(base_checkpoint: Path, panel_chips: Path) -> None:
     assert logits.shape == (1, 1, 256, 256)
     with torch.no_grad():
         expected = _load_model(weights).eval()(torch.from_numpy(chip)).numpy()
-    assert np.abs(logits - expected).max() < 1e-3
+    # Random weights give logits of about 10, so allow float32 rounding relative to the largest one.
+    assert np.abs(logits - expected).max() < 1e-3 * max(1.0, float(np.abs(expected).max()))
 
 
 def test_run_inference(panel_chips: Path, toy_model: Path) -> None:

@@ -27,10 +27,11 @@ from . import regular
 KEEP_FEATURES = ("ring", "max", "mean", "vector", "perimeter")  # the columns of piece_features, and of keep_weights
 OUTLINES: dict[str, regular.Settings | None] = {  # the outline modes: their regular settings, None for pixel outlines
     "regular-fill": regular.DEFAULT,
-    "regular": replace(regular.DEFAULT, fill_share=0.0),
+    "regular": replace(regular.DEFAULT, fill_share=0.0, step_area=0.05),
     "pixel": None,
 }
 PIXEL_SIMPLIFY_PX = 1.0  # Douglas-Peucker of the pixel outlines: removes their staircase
+MIN_HOLE_PX = 120.0  # px² (about 2.7 m2 at the equator): smaller holes are gaps in the interior map, not courtyards
 PRECISION_PX = 1e-3  # grid of the regular outlines: sub-pixel vertices that nearly touch can't make them invalid
 
 
@@ -135,13 +136,13 @@ def piece_features(
 
 
 def vectorise(
-    labels: np.ndarray, score: np.ndarray, transform: Affine, mode: str = "regular", min_hole_px: float = 2.0
+    labels: np.ndarray, score: np.ndarray, transform: Affine, mode: str = "regular", min_hole_px: float = MIN_HOLE_PX
 ) -> list[tuple[shapely.Geometry, float]]:
     """Instance ids (H, W) -> (polygon, mean `score` inside the instance) per building.
 
     `transform` maps the pixels to a CRS, and the polygons are in that CRS. The buildings are outlined in the
-    `OUTLINES` mode `mode`, and holes smaller than `min_hole_px` are filled. A building is one polygon: of an instance
-    in several pieces, only the largest is kept (the others are specks or bits of a neighbour)."""
+    `OUTLINES` mode `mode`, and holes under `min_hole_px` px² are filled. A building is one polygon: of an instance in
+    several pieces, only the largest is kept (the others are specks or bits of a neighbour)."""
     if mode not in OUTLINES:
         raise ValueError(f"outlines must be one of {', '.join(OUTLINES)}, not {mode!r}")
     labels = np.asarray(labels, np.int32)

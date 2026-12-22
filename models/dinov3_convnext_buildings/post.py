@@ -8,7 +8,8 @@ outlines them. The outline modes are in `outlines.OUTLINES`: squared walls and r
 corners completed, or the pixel outlines.
 
 A large image is processed in blocks with a margin. A building belongs to the block that contains a point inside it
-(its `representative_point`).
+(its `representative_point`). On a seam the blocks' outlines differ a little, so both blocks or neither may have that
+point: `without_repeats` keeps one.
 """
 
 from collections.abc import Callable, Iterator
@@ -129,23 +130,40 @@ def blocks(h: int, w: int) -> Iterator[tuple[tuple[int, int, int, int], tuple[in
             yield core, (max(r - MARGIN, 0), max(c - MARGIN, 0), min(core[2] + MARGIN, h), min(core[3] + MARGIN, w))
 
 
+def without_repeats(polygons: list[shapely.Polygon], block: list[int]) -> list[shapely.Polygon]:
+    """The polygons, best first, without what better ones of other blocks cover. Of a cut polygon the largest part
+    stays, or an empty polygon if that is less than half of it: the same building found twice."""
+    tree = shapely.STRtree(polygons)
+    out = list(polygons)
+    for i, polygon in enumerate(polygons):
+        near = tree.query(polygon, predicate="intersects")
+        better = [out[j] for j in near if j < i and block[j] != block[i]]
+        if better:
+            parts = outlines.regular.polygons(polygon.difference(shapely.union_all(better)))
+            rest = max(parts, key=lambda p: p.area, default=shapely.Polygon())
+            out[i] = rest if rest.area > polygon.area / 2 else shapely.Polygon()
+    return out
+
+
 def predict_image(run: Run, image: Image, settings: Settings) -> list[dict[str, Any]]:
     """The buildings of an image at the model's resolution, as GeoJSON features in lon/lat."""
     h, w, _ = image.rgb.shape
-    features = []
-    for (r0, c0, r1, c1), (rr0, rc0, rr1, rc1) in blocks(h, w):
+    found = []  # (in its block's core, polygon, score, block)
+    for n, ((r0, c0, r1, c1), (rr0, rc0, rr1, rc1)) in enumerate(blocks(h, w)):
         maps = predict_maps(run, image.rgb[rr0:rr1, rc0:rc1], settings.sliding_stride)
         to_crs = image.transform * Affine.translation(rc0, rr0) * Affine.scale(0.5)
         core = shapely.Polygon([image.transform * xy for xy in ((c0, r0), (c1, r0), (c1, r1), (c0, r1))])
         for polygon, score in vectorise(maps, to_crs, settings):
-            if polygon.is_empty or not core.covers(polygon.representative_point()):
-                continue
-            geometry = transform_geom(image.crs, WGS84, shapely.geometry.mapping(polygon))
-            features.append(
-                {
-                    "type": "Feature",
-                    "geometry": geometry,
-                    "properties": {"class": 1, "confidence": round(float(score), 4)},
-                }
-            )
-    return features
+            if polygon.intersects(core):
+                found.append((core.covers(polygon.representative_point()), polygon, score, n))
+    found.sort(key=lambda f: (not f[0], -f[1].area))  # a block's own buildings first, then the larger
+    kept = without_repeats([f[1] for f in found], [f[3] for f in found])
+    return [
+        {
+            "type": "Feature",
+            "geometry": transform_geom(image.crs, WGS84, shapely.geometry.mapping(polygon)),
+            "properties": {"class": 1, "confidence": round(float(score), 4)},
+        }
+        for polygon, (_, _, score, _) in zip(kept, found, strict=True)
+        if not polygon.is_empty
+    ]

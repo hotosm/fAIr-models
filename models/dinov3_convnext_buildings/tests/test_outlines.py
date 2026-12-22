@@ -78,8 +78,37 @@ def test_a_building_in_pieces_keeps_its_largest(mode: str) -> None:
     assert g.geom_type == "Polygon" and g.area > 300
 
 
+@pytest.mark.parametrize("mode", list(outlines.OUTLINES))
+def test_small_gaps_are_filled_and_courtyards_kept(mode: str) -> None:
+    labels = np.zeros((256, 256), np.int32)
+    labels[20:120, 20:140] = 1
+    labels[40:48, 40:48] = 0  # a gap in the interior map
+    labels[60:90, 80:110] = 0  # a courtyard
+    (g,) = found(labels, mode)
+    (courtyard,) = g.interiors
+    assert shapely.Polygon(courtyard).area == pytest.approx(30 * 30, rel=0.1)
+
+
 def test_settings_read_the_mode() -> None:
     assert post.Settings().outlines == "regular"
     assert post.Settings.from_params({"outlines": "regular-fill"}).outlines == "regular-fill"
     with pytest.raises(ValueError, match="outlines"):
         post.Settings.from_params({"outlines": "squares"})
+
+
+def test_a_spike_between_two_walls_becomes_a_square_step() -> None:
+    """The outline goes up a wall, back down a slant and up the next wall: a step whose corners were cut."""
+    outline = shapely.Polygon([(87, 63), (130, 82), (120, 106), (173, 80), (180, 111), (108, 280), (10, 242)])
+    yy, xx = np.mgrid[:300, :256] + 0.5
+    labels = shapely.contains_xy(outline, xx, yy).astype(np.int32)
+    (g,) = found(labels, "regular")
+    assert len(g.exterior.coords) == 7  # an L shape
+    assert g.area == pytest.approx(outline.area, rel=0.02)
+
+
+def test_a_slanted_end_of_a_building_stays_slanted() -> None:
+    outline = shapely.Polygon([(40, 40), (100, 40), (100, 200), (40, 160)])
+    yy, xx = np.mgrid[:256, :256] + 0.5
+    labels = shapely.contains_xy(outline, xx, yy).astype(np.int32)
+    (g,) = found(labels, "regular")
+    assert g.symmetric_difference(outline).area < 0.03 * outline.area

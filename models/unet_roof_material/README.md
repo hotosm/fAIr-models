@@ -140,10 +140,30 @@ above:
 Metal sheet carries over to a new city, though less well than in Nacala. Rusty brown
 sheet is sometimes called thatch. The flat concrete roofs of Accra are not recognised:
 in Nacala other roof was mostly asbestos, and the model reads a concrete slab as metal
-or as bare ground. The thatch score rests on 32 roofs, some of which are corrugated
-sheet in the imagery, so it says little. This area is the test split in
-`splits.geojson`, and its best-tagged block is the fine-tune example: finetuning on
-labelled concrete roofs there is what this test suggests.
+or as bare ground. The thatch score rests on 32 roofs, and at least one of them is
+corrugated sheet in the imagery, so it says little. This area is the test split in
+`splits.geojson`, and its best-tagged block is the fine-tune example.
+
+### Fine-tuning test in Accra
+
+The released weights were finetuned on that example with this pipeline's `train_model`
+and its defaults (15 epochs, batch size 8, learning rate 0.0001): 139 zoom 20 chips with
+496 labelled roofs, 472 metal and 24 concrete, in 21 minutes on a CPU. Both sets of
+weights were then scored on the 948 Akweteman chips outside the block, leaving out the 36
+chips next to it. Scoring is as in the zero-shot test, from one training run.
+
+| Class                 | IoU before | IoU after | Roofs | Right before | Right after |
+| --------------------- | ---------- | --------- | ----- | ------------ | ----------- |
+| Metal sheet           | 0.545      | 0.644     | 3,744 | 71.8%        | 81.8%       |
+| Other roof (concrete) | 0.013      | 0.123     | 156   | 1.9%         | 10.3%       |
+| Thatch                | 0.011      | 0.000     | 30    | 13.3%        | 0.0%        |
+
+Roof against background went from an IoU of 0.650 to 0.687. One small labelled block
+brings metal sheet to its Nacala level (0.637), mostly because metal roofs are no longer
+called thatch or other roof. Concrete improves but is still not usable: two thirds of
+these roofs are called metal, though some roofs tagged concrete look like grey sheet in
+the imagery. The block has no thatch label, and the finetuned model no longer finds any
+thatch. So label some roofs of every material you need, and more than 24 of a rare one.
 
 ## Related work
 
@@ -195,6 +215,8 @@ finetuned model is exported to ONNX with the same input and output as the base m
 - Trained on one city, with drone imagery from 2021 and 2022. In the Accra test metal
   sheet held up (IoU 0.54) but concrete roofs were not recognised; finetune on local
   labels before relying on it elsewhere.
+- Finetuning on labels that lack a material can make the model forget it, as happened
+  with thatch in the Accra fine-tuning test.
 - Other roof is weak (about half of these roofs right) and was learned from only
   asbestos and concrete. Painted metal, tiled or other roofs may land in any class.
 - About 8% to 13% of roofs are missed. In the example images, roofs partly under trees

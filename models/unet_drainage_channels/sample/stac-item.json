@@ -1,0 +1,117 @@
+{
+  "type": "Feature",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://stac-extensions.github.io/label/v1.0.1/schema.json",
+    "https://stac-extensions.github.io/file/v2.1.0/schema.json",
+    "https://stac-extensions.github.io/version/v1.2.0/schema.json",
+    "https://hotosm.github.io/fAIr-models/schemas/v1.0.0/dataset/schema.json"
+  ],
+  "id": "unet-drainage-channels-sample",
+  "geometry": {
+    "type": "MultiPolygon",
+    "coordinates": [
+      [
+        [
+          [
+            39.23595771789551,
+            -6.831666779054403
+          ],
+          [
+            39.23869743347168,
+            -6.831666779054403
+          ],
+          [
+            39.23869743347168,
+            -6.828946556687247
+          ],
+          [
+            39.23595771789551,
+            -6.828946556687247
+          ],
+          [
+            39.23595771789551,
+            -6.831666779054403
+          ]
+        ]
+      ]
+    ]
+  },
+  "bbox": [
+    39.23595771789551,
+    -6.831666779054403,
+    39.23869743347168,
+    -6.828946556687247
+  ],
+  "properties": {
+    "title": "unet-drainage-channels-sample",
+    "description": "Sample for the unet_drainage_channels pipeline: OSM drains and ditches over the Msimbazi River Delta drone image of Dar es Salaam, Tanzania (OMDTZ & HeiGIT gGmbH via OpenAerialMap, 2023, CC BY 4.0).",
+    "label:type": "vector",
+    "label:tasks": [
+      "semantic-segmentation"
+    ],
+    "label:classes": [
+      {
+        "name": "waterway",
+        "classes": [
+          "drain"
+        ]
+      }
+    ],
+    "label:properties": [
+      "waterway"
+    ],
+    "keywords": [
+      "waterway",
+      "water",
+      "drain",
+      "drainage",
+      "flood",
+      "semantic-segmentation",
+      "line"
+    ],
+    "fair:user_id": "anonymous",
+    "version": "1",
+    "deprecated": false,
+    "providers": [
+      {
+        "name": "anonymous",
+        "roles": [
+          "producer"
+        ]
+      }
+    ],
+    "fair:source_imagery": "https://tiles.openaerialmap.org/6a7c34e1a45360fc942a6cd1/0/6a7c34e1a45360fc942a6cd2/{z}/{x}/{y}",
+    "fair:geometry_type": "line",
+    "license": "ODbL-1.0",
+    "label:description": "OpenStreetMap waterway=drain and waterway=ditch lines with their width, tunnel and covered tags (© OpenStreetMap contributors, ODbL).",
+    "created": "2026-12-07T09:26:29.424348+00:00",
+    "updated": "2026-12-07T09:26:29.424348+00:00",
+    "datetime": "2026-12-07T09:26:29.424348Z"
+  },
+  "links": [
+    {
+      "rel": "source",
+      "href": "https://tiles.openaerialmap.org/6a7c34e1a45360fc942a6cd1/0/6a7c34e1a45360fc942a6cd2/{z}/{x}/{y}",
+      "title": "Imagery for input image"
+    }
+  ],
+  "assets": {
+    "chips-image": {
+      "href": "image.tif",
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+      "title": "Chips for input image",
+      "roles": [
+        "data"
+      ]
+    },
+    "labels": {
+      "href": "labels.parquet",
+      "type": "application/vnd.apache.parquet",
+      "title": "Training labels",
+      "roles": [
+        "labels"
+      ]
+    }
+  }
+}

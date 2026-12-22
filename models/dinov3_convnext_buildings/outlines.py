@@ -27,7 +27,7 @@ from . import regular
 KEEP_FEATURES = ("ring", "max", "mean", "vector", "perimeter")  # the columns of piece_features, and of keep_weights
 OUTLINES: dict[str, regular.Settings | None] = {  # the outline modes: their regular settings, None for pixel outlines
     "regular-fill": regular.DEFAULT,
-    "regular": replace(regular.DEFAULT, fill_share=0.0),
+    "regular": replace(regular.DEFAULT, fill_share=0.0, step_area=0.05),
     "pixel": None,
 }
 PIXEL_SIMPLIFY_PX = 1.0  # Douglas-Peucker of the pixel outlines: removes their staircase

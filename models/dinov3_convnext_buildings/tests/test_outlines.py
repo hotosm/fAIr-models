@@ -94,3 +94,21 @@ def test_settings_read_the_mode() -> None:
     assert post.Settings.from_params({"outlines": "regular-fill"}).outlines == "regular-fill"
     with pytest.raises(ValueError, match="outlines"):
         post.Settings.from_params({"outlines": "squares"})
+
+
+def test_a_spike_between_two_walls_becomes_a_square_step() -> None:
+    """The outline goes up a wall, back down a slant and up the next wall: a step whose corners were cut."""
+    outline = shapely.Polygon([(87, 63), (130, 82), (120, 106), (173, 80), (180, 111), (108, 280), (10, 242)])
+    yy, xx = np.mgrid[:300, :256] + 0.5
+    labels = shapely.contains_xy(outline, xx, yy).astype(np.int32)
+    (g,) = found(labels, "regular")
+    assert len(g.exterior.coords) == 7  # an L shape
+    assert g.area == pytest.approx(outline.area, rel=0.02)
+
+
+def test_a_slanted_end_of_a_building_stays_slanted() -> None:
+    outline = shapely.Polygon([(40, 40), (100, 40), (100, 200), (40, 160)])
+    yy, xx = np.mgrid[:256, :256] + 0.5
+    labels = shapely.contains_xy(outline, xx, yy).astype(np.int32)
+    (g,) = found(labels, "regular")
+    assert g.symmetric_difference(outline).area < 0.03 * outline.area

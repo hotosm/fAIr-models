@@ -14,6 +14,7 @@ with.
    edge within `snap_deg` of the axis or its perpendicular is made parallel to it. Diagonal corners are squared if they
    are short (`chamfer`) or straight cuts (`corner`), and the corners are re-intersected. A snap is not taken if it
    moves a corner more than `max_move` px, changes the area by more than 15%, or changes the shape by more than 30%.
+   With `step_area`, a spike between two parallel walls becomes a square step (`square_steps`).
 4. Overlaps are removed, round huts first, then larger buildings first.
 5. Corner fill. Sometimes two perpendicular walls would meet at a right corner if continued, but the outline dents in
    between (a tree, a shadow). The corner is then completed, as follows:
@@ -85,6 +86,7 @@ class Settings:
     refill_area: float = 0.05
     fill_simplify: float = 1.5  # Douglas-Peucker of the pixel outlines that the fill is burnt from
     fill_min_area: float = 40.0  # px²: smaller buildings get no fill
+    step_area: float = 0.0  # spikes become square steps if that moves at most this share of the building (0: never)
 
 
 DEFAULT = Settings()
@@ -523,6 +525,8 @@ def snap_ring(c: Floats, axis: float, s: Settings, jog: float = 1.5, fill: Fill 
     origin = [p[g[0]] for g in groups]
     if s.chamfer > 0:
         lines, origin = drop_chamfers(lines, origin, s.chamfer, s.corner, jog)
+    if s.step_area > 0 and len(lines) > 4:
+        lines, origin = square_steps(lines, origin, s.step_area, s.chamfer, jog)
     if fill is not None:
         lines, origin = fill_corners(lines, origin, fill)
     if len(lines) < 3:
@@ -588,6 +592,48 @@ def drop_chamfers(
             lines, origin = [lines[t] for t in keep], [origin[t] for t in keep]
             changed = True
             break
+    return lines, origin
+
+
+def square_steps(
+    lines: list[Line], origin: list[Floats], share: float, chamfer: float, jog: float
+) -> tuple[list[Line], list[Floats]]:
+    """Turn spikes into square steps: a slant that runs back between two parallel walls becomes one perpendicular wall,
+    placed so that the building's area stays the same.
+
+    The simplification cuts the corners of a small step, which leaves such a zigzag: up a wall, back down a slant, up
+    the next wall. The slant may be several free edges, and walls shorter than `chamfer` at its tips. It is kept if the
+    walls are less than `jog` apart, or if squaring it could move more than `share` of the area."""
+    limit = share * Polygon(origin).area
+    for _ in range(len(lines)):
+        lines, origin = [*lines[1:], lines[0]], [*origin[1:], origin[0]]  # each line comes first once
+        a, ends = lines[0], [*origin, origin[0]]
+        k = 1  # the wall after the slant
+        while k < len(lines) and (
+            lines[k][0] == "F" or (lines[k][0] != a[0] and math.dist(*ends[k : k + 2]) < chamfer)
+        ):
+            k += 1
+        if k == len(lines) or all(line[0] != "F" for line in lines[1:k]):
+            continue
+        b = lines[k]
+        if a[0] == "F" or b[0] != a[0]:
+            continue
+        along = 0 if a[0] == "H" else 1  # the coordinate the walls run along
+        u, v = np.asarray(ends[: k + 2])[:, [along, 1 - along]].T  # wall a, the slant's points 1 to k, wall b
+        back = u[k] - u[1]
+        if back * (u[1] - u[0]) >= 0 or back * (u[k + 1] - u[k]) >= 0:
+            continue  # the slant goes on in the direction of a wall
+        u, v = u[1:-1], v[1:-1]
+        across = v[-1] - v[0]
+        if min(abs(across), abs(b[1] - a[1])) < jog or abs(across) * np.ptp(u) / 4 > limit:
+            continue
+        at = float(np.diff(v) @ (u[:-1] + u[1:]) / 2 / across)  # where the wall adds as much area as it cuts
+        if not u.min() <= at <= u.max():
+            continue
+        step: Wall = ("V", at) if a[0] == "H" else ("H", at)
+        corners = np.full((2, 2), at)  # the corners' origins move along, so max_move keeps them
+        corners[:, 1 - along] = a[1], b[1]
+        lines, origin = [a, step, *lines[k:]], [origin[0], *corners, *origin[k + 1 :]]
     return lines, origin
 
 

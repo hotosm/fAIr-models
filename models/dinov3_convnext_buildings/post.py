@@ -130,45 +130,40 @@ def blocks(h: int, w: int) -> Iterator[tuple[tuple[int, int, int, int], tuple[in
             yield core, (max(r - MARGIN, 0), max(c - MARGIN, 0), min(core[2] + MARGIN, h), min(core[3] + MARGIN, w))
 
 
-def without_repeats(found: list[shapely.Polygon], block: list[int], own: list[bool]) -> list[shapely.Polygon | None]:
-    """The polygons without what another block's polygons cover, those that are their block's `own` first and then the
-    larger first. None if that is most of the polygon (the same building found twice), else the largest part left."""
-    area = shapely.area(found)
-    tree = shapely.STRtree(found)
-    out: list[shapely.Polygon | None] = list(found)
-    done: set[int] = set()
-    for i in np.lexsort((-area, ~np.asarray(own, bool))).tolist():
-        rest = found[i]
-        for j in tree.query(rest, predicate="intersects").tolist():
-            if j in done and block[j] != block[i] and out[j] is not None:
-                rest = rest.difference(out[j])
-        if rest is not found[i]:
-            part = max(outlines.regular.polygons(rest), key=lambda p: p.area, default=None)
-            out[i] = part if part is not None and part.area > area[i] / 2 else None
-        done.add(i)
+def without_repeats(polygons: list[shapely.Polygon], block: list[int]) -> list[shapely.Polygon]:
+    """The polygons, best first, without what better ones of other blocks cover. Of a cut polygon the largest part
+    stays, or an empty polygon if that is less than half of it: the same building found twice."""
+    tree = shapely.STRtree(polygons)
+    out = list(polygons)
+    for i, polygon in enumerate(polygons):
+        near = tree.query(polygon, predicate="intersects")
+        better = [out[j] for j in near if j < i and block[j] != block[i]]
+        if better:
+            parts = outlines.regular.polygons(polygon.difference(shapely.union_all(better)))
+            rest = max(parts, key=lambda p: p.area, default=shapely.Polygon())
+            out[i] = rest if rest.area > polygon.area / 2 else shapely.Polygon()
     return out
 
 
 def predict_image(run: Run, image: Image, settings: Settings) -> list[dict[str, Any]]:
     """The buildings of an image at the model's resolution, as GeoJSON features in lon/lat."""
     h, w, _ = image.rgb.shape
-    found, scores, block, own = [], [], [], []
+    found = []  # (in its block's core, polygon, score, block)
     for n, ((r0, c0, r1, c1), (rr0, rc0, rr1, rc1)) in enumerate(blocks(h, w)):
         maps = predict_maps(run, image.rgb[rr0:rr1, rc0:rc1], settings.sliding_stride)
         to_crs = image.transform * Affine.translation(rc0, rr0) * Affine.scale(0.5)
         core = shapely.Polygon([image.transform * xy for xy in ((c0, r0), (c1, r0), (c1, r1), (c0, r1))])
         for polygon, score in vectorise(maps, to_crs, settings):
             if polygon.intersects(core):
-                found.append(polygon)
-                scores.append(score)
-                block.append(n)
-                own.append(core.covers(polygon.representative_point()))
+                found.append((core.covers(polygon.representative_point()), polygon, score, n))
+    found.sort(key=lambda f: (not f[0], -f[1].area))  # a block's own buildings first, then the larger
+    kept = without_repeats([f[1] for f in found], [f[3] for f in found])
     return [
         {
             "type": "Feature",
             "geometry": transform_geom(image.crs, WGS84, shapely.geometry.mapping(polygon)),
             "properties": {"class": 1, "confidence": round(float(score), 4)},
         }
-        for polygon, score in zip(without_repeats(found, block, own), scores, strict=True)
-        if polygon is not None
+        for polygon, (_, _, score, _) in zip(kept, found, strict=True)
+        if not polygon.is_empty
     ]

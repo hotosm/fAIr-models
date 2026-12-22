@@ -102,6 +102,10 @@ def test_train_model(generate_toy_dataset: dict[str, Path], base_checkpoint: Pat
     trained_weights, base_weights = trained.state_dict(), base.state_dict()
     assert trained_weights.keys() == base_weights.keys()
     assert any(not torch.equal(trained_weights[k], base_weights[k]) for k in base_weights)
+    # Batch normalisation keeps the base model's statistics, however few chips the finetune has.
+    running = [k for k in base_weights if k.endswith(("running_mean", "running_var"))]
+    assert running
+    assert all(torch.equal(trained_weights[k], base_weights[k]) for k in running)
 
 
 def test_evaluate_model(

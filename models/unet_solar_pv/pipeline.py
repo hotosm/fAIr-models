@@ -131,6 +131,19 @@ def _augment(images: Any, masks: Any) -> tuple[Any, Any]:
     return np.ascontiguousarray(np.stack(x), np.float32) / 255.0, np.ascontiguousarray(np.stack(y), np.float32)
 
 
+def _train_mode(model: Any) -> None:
+    """Training mode, with batch normalisation keeping the base model's running statistics.
+
+    Re-estimated from the few chips of a finetune, they no longer fit the network at prediction time.
+    """
+    import torch
+
+    model.train()
+    for module in model.modules():
+        if isinstance(module, torch.nn.BatchNorm2d):
+            module.eval()
+
+
 def _panel_probabilities(model: Any, images: Any, batch_size: int = 8) -> Any:
     import numpy as np
     import torch
@@ -254,7 +267,7 @@ def train_model(
     losses: list[float] = []
     with mlflow_training_context(hyperparameters, model_name, base_model_id, dataset_id):
         for epoch in range(epochs):
-            model.train()
+            _train_mode(model)
             order = np.random.permutation(len(images))
             total = 0.0
             for start in range(0, len(order), batch_size):

@@ -83,6 +83,21 @@ misses the top array and only partly outlines the bottom one. Label yellow,
 prediction blue, threshold 0.5. Imagery: Jiang et al. (2021), CC-BY-4.0, and
 OpenAerialMap (shamaki, 2025-05-29), CC-BY 4.0.
 
+### Fine-tuning test in Kaduna
+
+The released weights were finetuned on the fine-tune example (33 outlines on one drone
+image) with the settings of `train_model`: 15 epochs, batch size 8, learning rate 0.0001.
+The 35 zoom 20 chips were cut into a western part of 23 and an eastern part of 12 with
+about the same panel area. The model was finetuned on one part and scored on the other,
+then the reverse, so every pixel is scored by a model that did not train on it. No outline
+crosses the cut, but the two parts are neighbours in one image, so this shows what local
+labels do for the same neighbourhood, not for another city. Threshold 0.5:
+
+| Weights                   | IoU                 | Precision | Recall |
+| ------------------------- | ------------------- | --------- | ------ |
+| Released                  | 0.307               | 0.787     | 0.334  |
+| Finetuned, mean of 3 runs | 0.680 (0.668-0.700) | 0.898     | 0.737  |
+
 ## Imagery
 
 RGB aerial or drone imagery at zoom 19 or 20 (about 0.15 to 0.3 m per pixel). The
@@ -108,6 +123,10 @@ defaults are 15 epochs, batch size 8 and an AdamW learning rate of 0.0001 that
 decays to zero on a cosine schedule. With only a handful of labelled chips,
 `freeze_encoder` keeps the ImageNet and solar features of the encoder and trains
 the decoder alone.
+
+Batch normalisation keeps the running statistics of the base model. Without that, the
+Kaduna test above fell to an IoU of 0.09 to 0.23: statistics estimated from a dozen or
+two chips did not fit the network at prediction time, and whole roofs came back as panels.
 
 The split is spatial: fAIr names chips after their map tiles, so neighbouring chips
 are grouped into 4 x 4 tile blocks and whole blocks go to validation. Neighbouring

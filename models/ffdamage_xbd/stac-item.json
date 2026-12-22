@@ -408,7 +408,7 @@
         "max": 19
       },
       "imagery": {
-        "url": "https://api.imagery.hotosm.org/raster/collections/openaerialmap/items/6791212258af4b00017c6dd7/tiles/WebMercatorQuad/{z}/{x}/{y}?assets=visual",
+        "url": "https://api.imagery.hotosm.org/raster/collections/openaerialmap/items/6791212258af4b00017c6dd7/tiles/WebMercatorQuad/{z}/{x}/{y}.png?assets=visual",
         "type": "tms",
         "name": "Maxar post-fire image, 14 Jan 2025 (Eaton fire)",
         "attribution": "Maxar, CC BY-NC 4.0, via OpenAerialMap"

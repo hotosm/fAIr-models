@@ -12,6 +12,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - add ZenML integration for model promotion and STAC catalog synchronization
 - implement STAC catalog management and builders for datasets and models
 
+## v0.8.2 (2026-12-22)
+
+### Fix
+
+- **dinov3_convnext_buildings**: fix ty type error
+- **dinov3_convnext_buildings**: square jagged outlines and simplify the seam handling
+- **dinov3_convnext_buildings**: fill tiny holes and drop duplicate buildings at block seams
+- keep the damage points preview URL in the form the app recognises
+- request PNG tiles for the damage points preview imagery
+- credit the VITA lab as producer of the damage points model
+- **cache**: fixes cache in try now page
+- point sample preview imagery at HOT imagery catalog items
+
 ## v0.8.1 (2026-12-21)
 
 ### Fix

@@ -1,4 +1,4 @@
-ARG FAIR_PY_OPS_VERSION=0.6.0
+ARG FAIR_PY_OPS_VERSION=0.8.2
 
 # Builder stage: training + batch dependencies.
 FROM ghcr.io/astral-sh/uv:0.11.8-python3.13-trixie-slim AS builder
@@ -57,7 +57,7 @@ RUN --mount=type=cache,target=/python/.cache/uv \
     uv venv && uv pip install --no-sources \
     "fair-py-ops[serve]==${FAIR_PY_OPS_VERSION}" \
     onnxruntime==1.28.0 \
-    geomltoolkits==2.1.2 \
+    geomltoolkits==2.1.4 \
     omegaconf==2.3.0 \
     && uv pip install --no-deps "dda @ git+https://github.com/hotosm/dda@${DDA_REF}"
 COPY models/dinov3_damage/predict.py /app/models/dinov3_damage/predict.py

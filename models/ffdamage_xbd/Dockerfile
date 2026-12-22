@@ -1,4 +1,4 @@
-ARG FAIR_PY_OPS_VERSION=0.6.0
+ARG FAIR_PY_OPS_VERSION=0.8.2
 
 # Builder stage: training + batch dependencies (GPU torch; the wheels bundle the CUDA runtime, CPU fallback in CI).
 FROM ghcr.io/astral-sh/uv:0.11.8-python3.13-trixie-slim AS builder

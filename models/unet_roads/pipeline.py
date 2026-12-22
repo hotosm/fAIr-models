@@ -158,10 +158,14 @@ def _spatial_split(names: list[str], val_ratio: float, seed: int, block_size: in
     val_target = max(1, round(len(names) * val_ratio))
     val: list[str] = []
     for key in keys:
-        # Stop before a block would leave nothing to train on.
-        if len(val) >= val_target or len(val) + len(blocks[key]) >= len(names):
+        if len(val) >= val_target:
             break
-        val.extend(blocks[key])
+        # Skip a block that would leave nothing to train on, and one that overshoots the target by more than it
+        # closes the gap (on a small AOI a single block can hold most of the chips).
+        if len(val) + len(blocks[key]) >= len(names):
+            continue
+        if abs(len(val) + len(blocks[key]) - val_target) <= abs(len(val) - val_target):
+            val.extend(blocks[key])
     if not val and block_size > 1:
         # Too few blocks to hold one out (small AOIs): fall back to holding out single chips.
         return _spatial_split(names, val_ratio, seed, 1)

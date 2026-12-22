@@ -47,7 +47,7 @@
   "properties": {
     "datetime": "2026-11-01T00:00:00Z",
     "created": "2026-11-01T00:00:00Z",
-    "updated": "2026-12-21T00:00:00Z",
+    "updated": "2026-12-22T00:00:00Z",
     "title": "Road Surface (U-Net)",
     "description": "A U-Net with a ResNet34 encoder that segments roads in very high resolution RGB aerial and satellite imagery and returns the road surface as polygons. The road probability maps of a request are mosaicked, thresholded, vectorised, simplified and filtered by area. Trained on SpaceNet 3 roads (Khartoum, Paris) and fine-tuned on OpenAerialMap drone imagery with OpenStreetMap highways (Maputo, Freetown, Dar es Salaam). Fine-tunable on any road surface polygon dataset.",
     "mlm:name": "unet-roads",
@@ -192,18 +192,18 @@
       {
         "key": "min_area_m2",
         "name": "Minimum area (m2)",
-        "description": "Road polygons smaller than this are dropped as noise.",
+        "description": "Road pieces smaller than this are dropped; lower it to keep short detections at the cost of more isolated pieces.",
         "type": "float",
-        "default": 30.0,
+        "default": 150.0,
         "min": 0.0,
         "max": 10000.0
       },
       {
         "key": "simplify_m",
         "name": "Simplification tolerance (m)",
-        "description": "Douglas-Peucker tolerance applied to the road polygons.",
+        "description": "Douglas-Peucker tolerance applied to the road polygons, in ground metres.",
         "type": "float",
-        "default": 0.5,
+        "default": 1.0,
         "min": 0.0,
         "max": 10.0
       },
@@ -380,9 +380,9 @@
       "training.learning_rate": 5e-05,
       "training.road_width_m": 6.0,
       "inference.confidence_threshold": 0.5,
-      "inference.simplify_m": 0.5,
+      "inference.simplify_m": 1.0,
       "training.photometric_augment": true,
-      "inference.min_area_m2": 30.0
+      "inference.min_area_m2": 150.0
     },
     "fair:label_geometry_types": [
       "line",

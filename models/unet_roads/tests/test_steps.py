@@ -68,6 +68,17 @@ def test_spatial_split_keeps_blocks_whole() -> None:
     )
 
 
+def test_spatial_split_does_not_let_one_block_swallow_a_small_aoi() -> None:
+    from models.unet_roads.pipeline import _spatial_split
+
+    # 16 chips in one 4x4 block and 4 in the next column: the big block must never become the validation set.
+    names = [f"OAM-{x}-{y}-19.tif" for x in range(5) for y in range(4)]
+    for seed in range(10):
+        train, val = _spatial_split(names, val_ratio=0.2, seed=seed, block_size=4)
+        assert len(val) == 4 and len(train) == 16
+        assert all(n.startswith("OAM-4-") for n in val)
+
+
 def test_train_model(generate_toy_dataset: dict[str, Path]) -> None:
     from models.unet_roads.pipeline import _load_model
 

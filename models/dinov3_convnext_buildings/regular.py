@@ -633,7 +633,8 @@ def square_steps(
         step: Wall = ("V", at) if a[0] == "H" else ("H", at)
         corners = np.full((2, 2), at)  # the corners' origins move along, so max_move keeps them
         corners[:, 1 - along] = a[1], b[1]
-        lines, origin = [a, step, *lines[k:]], [origin[0], *corners, *origin[k + 1 :]]
+        squared: list[Line] = [a, step, *lines[k:]]
+        lines, origin = squared, [origin[0], *corners, *origin[k + 1 :]]
     return lines, origin
 
 

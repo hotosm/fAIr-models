@@ -8,7 +8,8 @@ outlines them. The outline modes are in `outlines.OUTLINES`: squared walls and r
 corners completed, or the pixel outlines.
 
 A large image is processed in blocks with a margin. A building belongs to the block that contains a point inside it
-(its `representative_point`).
+(its `representative_point`). On a seam the blocks' outlines differ a little, so both blocks or neither may have that
+point: `without_repeats` keeps one.
 """
 
 from collections.abc import Callable, Iterator
@@ -129,23 +130,45 @@ def blocks(h: int, w: int) -> Iterator[tuple[tuple[int, int, int, int], tuple[in
             yield core, (max(r - MARGIN, 0), max(c - MARGIN, 0), min(core[2] + MARGIN, h), min(core[3] + MARGIN, w))
 
 
+def without_repeats(found: list[shapely.Polygon], block: list[int], own: list[bool]) -> list[shapely.Polygon | None]:
+    """The polygons without what another block's polygons cover, those that are their block's `own` first and then the
+    larger first. None if that is most of the polygon (the same building found twice), else the largest part left."""
+    area = shapely.area(found)
+    tree = shapely.STRtree(found)
+    out: list[shapely.Polygon | None] = list(found)
+    done: set[int] = set()
+    for i in np.lexsort((-area, ~np.asarray(own, bool))).tolist():
+        rest = found[i]
+        for j in tree.query(rest, predicate="intersects").tolist():
+            if j in done and block[j] != block[i] and out[j] is not None:
+                rest = rest.difference(out[j])
+        if rest is not found[i]:
+            part = max(outlines.regular.polygons(rest), key=lambda p: p.area, default=None)
+            out[i] = part if part is not None and part.area > area[i] / 2 else None
+        done.add(i)
+    return out
+
+
 def predict_image(run: Run, image: Image, settings: Settings) -> list[dict[str, Any]]:
     """The buildings of an image at the model's resolution, as GeoJSON features in lon/lat."""
     h, w, _ = image.rgb.shape
-    features = []
-    for (r0, c0, r1, c1), (rr0, rc0, rr1, rc1) in blocks(h, w):
+    found, scores, block, own = [], [], [], []
+    for n, ((r0, c0, r1, c1), (rr0, rc0, rr1, rc1)) in enumerate(blocks(h, w)):
         maps = predict_maps(run, image.rgb[rr0:rr1, rc0:rc1], settings.sliding_stride)
         to_crs = image.transform * Affine.translation(rc0, rr0) * Affine.scale(0.5)
         core = shapely.Polygon([image.transform * xy for xy in ((c0, r0), (c1, r0), (c1, r1), (c0, r1))])
         for polygon, score in vectorise(maps, to_crs, settings):
-            if polygon.is_empty or not core.covers(polygon.representative_point()):
-                continue
-            geometry = transform_geom(image.crs, WGS84, shapely.geometry.mapping(polygon))
-            features.append(
-                {
-                    "type": "Feature",
-                    "geometry": geometry,
-                    "properties": {"class": 1, "confidence": round(float(score), 4)},
-                }
-            )
-    return features
+            if polygon.intersects(core):
+                found.append(polygon)
+                scores.append(score)
+                block.append(n)
+                own.append(core.covers(polygon.representative_point()))
+    return [
+        {
+            "type": "Feature",
+            "geometry": transform_geom(image.crs, WGS84, shapely.geometry.mapping(polygon)),
+            "properties": {"class": 1, "confidence": round(float(score), 4)},
+        }
+        for polygon, score in zip(without_repeats(found, block, own), scores, strict=True)
+        if polygon is not None
+    ]

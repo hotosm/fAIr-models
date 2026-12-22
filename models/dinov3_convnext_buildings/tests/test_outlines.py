@@ -78,6 +78,17 @@ def test_a_building_in_pieces_keeps_its_largest(mode: str) -> None:
     assert g.geom_type == "Polygon" and g.area > 300
 
 
+@pytest.mark.parametrize("mode", list(outlines.OUTLINES))
+def test_small_gaps_are_filled_and_courtyards_kept(mode: str) -> None:
+    labels = np.zeros((256, 256), np.int32)
+    labels[20:120, 20:140] = 1
+    labels[40:48, 40:48] = 0  # a gap in the interior map
+    labels[60:90, 80:110] = 0  # a courtyard
+    (g,) = found(labels, mode)
+    (courtyard,) = g.interiors
+    assert shapely.Polygon(courtyard).area == pytest.approx(30 * 30, rel=0.1)
+
+
 def test_settings_read_the_mode() -> None:
     assert post.Settings().outlines == "regular"
     assert post.Settings.from_params({"outlines": "regular-fill"}).outlines == "regular-fill"

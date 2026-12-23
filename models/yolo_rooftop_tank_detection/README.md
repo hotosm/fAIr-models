@@ -53,6 +53,19 @@ Results on the held-out test split, overall and by source:
 
 The test split was never used to select a checkpoint, and the test scores are at or above validation, so there is no sign of overfitting to validation. Compared with the same model trained at image size 256 on this dataset, the 512 run raises test mAP50 from 0.927 to 0.934 and mAP50-95 from 0.519 to 0.575. mAP50-95 stays well below mAP50 because most tanks are about 20 px wide, so being off by one or two pixels already fails the stricter IoU thresholds. The Dhaka test subset has only 36 tanks, so its scores carry wide uncertainty.
 
+### Fine-tuning on a new area
+
+Fine-tuned with the default training parameters on 81 labelled zoom-21 tiles of Meru, Kenya, an area the base model never saw, with 36 validation tiles, the model beats the base model on 34 test tiles (53 tanks):
+
+| Model | Precision | Recall | mAP50 | mAP50-95 |
+| ----- | --------: | -----: | ----: | -------: |
+| Base | 0.684 | 0.604 | 0.592 | 0.385 |
+| Fine-tuned | 0.697 | 0.774 | 0.801 | 0.460 |
+
+Only 17 of the test tiles contain tanks, so the scores carry wide uncertainty. At the default confidence of 0.25, the fine-tuned model finds more tanks (43 against 36) but also marks more cars and dark roofs as tanks: 53 boxes against 17 on 315 other tiles without labels.
+
+[`finetune-example.json`](finetune-example.json), which `just try` fine-tunes on, covers a smaller part of this area, and its results are mixed: mAP50 went from 0.919 to 0.938 on one split and from 0.642 to 0.601 on another. The likely reason is the limited dataset size: these splits leave only 28 to 45 labelled training tiles, against 81 above. More labeling shall be required for a reliable gain.
+
 ### Model size
 
 - **Parameters:** 9.5 M (fused); about 13.3 GFLOPs per 512 × 512 input

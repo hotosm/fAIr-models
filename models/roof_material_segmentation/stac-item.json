@@ -1,0 +1,758 @@
+{
+  "type": "Feature",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://stac-extensions.github.io/mlm/v1.5.1/schema.json",
+    "https://stac-extensions.github.io/version/v1.2.0/schema.json",
+    "https://stac-extensions.github.io/classification/v2.0.0/schema.json",
+    "https://stac-extensions.github.io/file/v2.1.0/schema.json",
+    "https://stac-extensions.github.io/raster/v1.1.0/schema.json",
+    "https://stac-extensions.github.io/datacube/v2.3.0/schema.json",
+    "https://hotosm.github.io/fAIr-models/schemas/v1.0.0/base-model/schema.json"
+  ],
+  "id": "roof_material_segmentation",
+  "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+      [
+        [
+          -180,
+          -90
+        ],
+        [
+          180,
+          -90
+        ],
+        [
+          180,
+          90
+        ],
+        [
+          -180,
+          90
+        ],
+        [
+          -180,
+          -90
+        ]
+      ]
+    ]
+  },
+  "bbox": [
+    -180,
+    -90,
+    180,
+    90
+  ],
+  "properties": {
+    "mlm:input": [
+      {
+        "name": "image",
+        "bands": [
+          {
+            "name": "red"
+          },
+          {
+            "name": "green"
+          },
+          {
+            "name": "blue"
+          }
+        ],
+        "input": {
+          "shape": [
+            -1,
+            3,
+            256,
+            256
+          ],
+          "dim_order": [
+            "batch",
+            "bands",
+            "height",
+            "width"
+          ],
+          "data_type": "float32"
+        },
+        "pre_processing_function": {
+          "format": "python",
+          "expression": "models.roof_material_segmentation.pipeline:preprocess"
+        }
+      }
+    ],
+    "mlm:output": [
+      {
+        "name": "segmentation logits",
+        "tasks": [
+          "semantic-segmentation"
+        ],
+        "result": {
+          "shape": [
+            -1,
+            6,
+            256,
+            256
+          ],
+          "dim_order": [
+            "batch",
+            "channel",
+            "height",
+            "width"
+          ],
+          "data_type": "float32"
+        },
+        "classification:classes": [
+          {
+            "value": 0,
+            "name": "non-roof",
+            "color_hint": "808080",
+            "description": "Ground, vegetation and anything that is not a roof."
+          },
+          {
+            "value": 1,
+            "name": "cgi",
+            "color_hint": "C0C0C0",
+            "description": "Corrugated galvanised iron sheet roofing.",
+            "fair:osm_tags": {
+              "roof:material": [
+                "tin",
+                "metal",
+                "metal_sheet"
+              ]
+            }
+          },
+          {
+            "value": 2,
+            "name": "concrete",
+            "color_hint": "A08060",
+            "description": "Concrete slab roofing.",
+            "fair:osm_tags": {
+              "roof:material": [
+                "concrete",
+                "concerte"
+              ]
+            }
+          },
+          {
+            "value": 3,
+            "name": "tile",
+            "color_hint": "D95F02",
+            "description": "Tiled roofing.",
+            "fair:osm_tags": {
+              "roof:material": [
+                "clay_tiles",
+                "roof_tiles",
+                "tile",
+                "tiles"
+              ]
+            }
+          },
+          {
+            "value": 4,
+            "name": "thatch",
+            "color_hint": "E6AB02",
+            "description": "Thatch or other plant material roofing.",
+            "fair:osm_tags": {
+              "roof:material": [
+                "thatch"
+              ]
+            }
+          },
+          {
+            "value": 5,
+            "name": "other",
+            "color_hint": "7570B3",
+            "description": "Any other labelled rooftop surface, mostly water tanks and solar panels.",
+            "fair:osm_tags": {
+              "roof:material": [
+                "plastic",
+                "slate",
+                "stone",
+                "wood",
+                "glass"
+              ]
+            }
+          }
+        ],
+        "post_processing_function": {
+          "format": "python",
+          "expression": "models.roof_material_segmentation.pipeline:postprocess"
+        },
+        "bands": []
+      },
+      {
+        "name": "post-processed-features",
+        "description": "Roof material polygons from connected class regions, clipped to building footprints, either supplied or taken from OpenStreetMap; one row per feature.",
+        "tasks": [
+          "semantic-segmentation"
+        ],
+        "result": {
+          "shape": [
+            -1,
+            2
+          ],
+          "dim_order": [
+            "batch",
+            "variables"
+          ],
+          "data_type": "float32"
+        },
+        "variables": [
+          "class",
+          "confidence"
+        ],
+        "classification:classes": [
+          {
+            "value": 1,
+            "name": "cgi",
+            "color_hint": "C0C0C0",
+            "description": "Corrugated galvanised iron sheet roofing.",
+            "fair:osm_tags": {
+              "roof:material": [
+                "tin",
+                "metal",
+                "metal_sheet"
+              ]
+            }
+          },
+          {
+            "value": 2,
+            "name": "concrete",
+            "color_hint": "A08060",
+            "description": "Concrete slab roofing.",
+            "fair:osm_tags": {
+              "roof:material": [
+                "concrete",
+                "concerte"
+              ]
+            }
+          },
+          {
+            "value": 3,
+            "name": "tile",
+            "color_hint": "D95F02",
+            "description": "Tiled roofing.",
+            "fair:osm_tags": {
+              "roof:material": [
+                "clay_tiles",
+                "roof_tiles",
+                "tile",
+                "tiles"
+              ]
+            }
+          },
+          {
+            "value": 4,
+            "name": "thatch",
+            "color_hint": "E6AB02",
+            "description": "Thatch or other plant material roofing.",
+            "fair:osm_tags": {
+              "roof:material": [
+                "thatch"
+              ]
+            }
+          },
+          {
+            "value": 5,
+            "name": "other",
+            "color_hint": "7570B3",
+            "description": "Any other labelled rooftop surface, mostly water tanks and solar panels.",
+            "fair:osm_tags": {
+              "roof:material": [
+                "plastic",
+                "slate",
+                "stone",
+                "wood",
+                "glass"
+              ]
+            }
+          }
+        ],
+        "post_processing_function": {
+          "format": "python",
+          "expression": "models.roof_material_segmentation.pipeline:postprocess"
+        }
+      }
+    ],
+    "cube:dimensions": {
+      "features": {
+        "type": "geometry",
+        "bbox": [
+          -180,
+          -90,
+          180,
+          90
+        ],
+        "geometry_types": [
+          "Polygon"
+        ],
+        "reference_system": 4326
+      }
+    },
+    "cube:variables": {
+      "class": {
+        "dimensions": [
+          "features"
+        ],
+        "type": "data",
+        "description": "Roof material class value: 1 cgi, 2 concrete, 3 tile, 4 thatch, 5 other.",
+        "values": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "data_type": "uint8"
+      },
+      "confidence": {
+        "dimensions": [
+          "features"
+        ],
+        "type": "data",
+        "description": "Mean softmax probability of the predicted roof class over its connected region, before footprint clipping.",
+        "extent": [
+          0,
+          1
+        ],
+        "data_type": "float32"
+      }
+    },
+    "providers": [
+      {
+        "name": "Facebook Research",
+        "roles": [
+          "licensor"
+        ],
+        "url": "https://arxiv.org/abs/2508.10104",
+        "description": "DINOv3-ViT-S/16 encoder, used frozen."
+      },
+      {
+        "name": "HOTOSM",
+        "roles": [
+          "producer",
+          "host"
+        ],
+        "url": "https://www.hotosm.org",
+        "description": "Humanitarian OpenStreetMap Team"
+      },
+      {
+        "name": "NAXA",
+        "roles": [
+          "host"
+        ],
+        "url": "https://huggingface.co/naxa-developers",
+        "description": "Hosts the model weights."
+      }
+    ],
+    "datetime": "2026-12-11T00:00:00Z",
+    "title": "DINOv3 Roof Material Segmentation",
+    "description": "Roof material segmentation from very high resolution RGB imagery, returning GeoJSON polygons inside building footprints, either supplied or taken from OpenStreetMap. Trained on hand-labelled roofs, for reviewed humanitarian mapping and local fine-tuning.",
+    "mlm:name": "roof-material-segmentation",
+    "mlm:architecture": "DINOv3 UperNet",
+    "mlm:framework": "PyTorch",
+    "mlm:framework_version": "2.14.0",
+    "mlm:tasks": [
+      "semantic-segmentation"
+    ],
+    "mlm:pretrained": true,
+    "mlm:pretrained_source": "LVD-1689M",
+    "mlm:total_parameters": 51389939,
+    "fair:flops": 119498760722,
+    "keywords": [
+      "building",
+      "roof",
+      "semantic-segmentation",
+      "polygon"
+    ],
+    "version": "1",
+    "license": "other",
+    "mlm:hyperparameters": {
+      "training.epochs": 30,
+      "training.batch_size": 4,
+      "training.learning_rate": 0.001,
+      "training.val_ratio": 0.2,
+      "training.split_seed": 42,
+      "training.unlabelled_as_non_roof": false,
+      "inference.confidence_threshold": 0.5,
+      "inference.min_area_m2": 0.0,
+      "inference.simplify_tolerance_m": 0.0,
+      "inference.footprints_geojson_uri": ""
+    },
+    "fair:hyperparameters_spec": [
+      {
+        "key": "epochs",
+        "type": "int",
+        "default": 30,
+        "description": "Decoder training epochs.",
+        "min": 1,
+        "max": 500
+      },
+      {
+        "key": "batch_size",
+        "type": "int",
+        "default": 4,
+        "description": "Training batch size.",
+        "min": 1,
+        "max": 64
+      },
+      {
+        "key": "learning_rate",
+        "type": "float",
+        "default": 0.001,
+        "description": "AdamW learning rate.",
+        "min": 1e-07,
+        "max": 1.0
+      },
+      {
+        "key": "val_ratio",
+        "type": "float",
+        "default": 0.2,
+        "description": "Fraction of chips held out by spatial blocks.",
+        "min": 0.01,
+        "max": 0.99
+      },
+      {
+        "key": "split_seed",
+        "type": "int",
+        "default": 42,
+        "description": "Seed for spatial block ordering.",
+        "min": 0,
+        "max": 2147483647
+      },
+      {
+        "key": "unlabelled_as_non_roof",
+        "type": "bool",
+        "default": false,
+        "description": "Treat unlabelled image-only pixels as non-roof instead of ignored."
+      },
+      {
+        "key": "confidence_threshold",
+        "type": "float",
+        "default": 0.5,
+        "description": "Minimum polygon mean class probability.",
+        "min": 0.0,
+        "max": 1.0
+      },
+      {
+        "key": "footprints_geojson_uri",
+        "type": "str",
+        "default": "",
+        "description": "https:// URL or GeoJSON text of the building footprints to classify; empty uses OpenStreetMap building=* footprints in the area.",
+        "fair:osm_tags": {
+          "building": [
+            "*"
+          ]
+        }
+      },
+      {
+        "key": "min_area_m2",
+        "type": "float",
+        "default": 0.0,
+        "description": "Minimum polygon area in square metres.",
+        "min": 0.0,
+        "max": 1000000.0
+      },
+      {
+        "key": "simplify_tolerance_m",
+        "type": "float",
+        "default": 0.0,
+        "description": "Polygon simplification tolerance in metres; zero disables simplification.",
+        "min": 0.0,
+        "max": 100.0
+      }
+    ],
+    "fair:metrics_spec": [
+      {
+        "key": "iou_non_roof",
+        "name": "non-roof IoU",
+        "description": "Intersection over union for non-roof pixels, excluding ignored labels; zero when absent from both target and prediction. The base model is scored on a held-out test split, with the study area's surveyed building footprints. Fine-tuned models, and the base score they are compared with, use the label outlines as footprints."
+      },
+      {
+        "key": "iou_cgi",
+        "name": "cgi IoU",
+        "description": "Intersection over union for cgi pixels, excluding ignored labels; zero when absent from both target and prediction. The base model is scored on a held-out test split, with the study area's surveyed building footprints. Fine-tuned models, and the base score they are compared with, use the label outlines as footprints."
+      },
+      {
+        "key": "iou_concrete",
+        "name": "concrete IoU",
+        "description": "Intersection over union for concrete pixels, excluding ignored labels; zero when absent from both target and prediction. The base model is scored on a held-out test split, with the study area's surveyed building footprints. Fine-tuned models, and the base score they are compared with, use the label outlines as footprints."
+      },
+      {
+        "key": "iou_tile",
+        "name": "tile IoU",
+        "description": "Intersection over union for tile pixels, excluding ignored labels; zero when absent from both target and prediction. The base model is scored on a held-out test split, with the study area's surveyed building footprints. Fine-tuned models, and the base score they are compared with, use the label outlines as footprints."
+      },
+      {
+        "key": "iou_thatch",
+        "name": "thatch IoU",
+        "description": "Intersection over union for thatch pixels, excluding ignored labels; zero when absent from both target and prediction. The base model is scored on a held-out test split, with the study area's surveyed building footprints. Fine-tuned models, and the base score they are compared with, use the label outlines as footprints."
+      },
+      {
+        "key": "iou_other",
+        "name": "other IoU",
+        "description": "Intersection over union for other pixels, excluding ignored labels; zero when absent from both target and prediction. The base model is scored on a held-out test split, with the study area's surveyed building footprints. Fine-tuned models, and the base score they are compared with, use the label outlines as footprints."
+      },
+      {
+        "key": "mean_iou",
+        "name": "Mean roof IoU",
+        "description": "Mean IoU over roof classes 1–5 present in validation targets; non-roof and absent target classes excluded; zero when none are present. The base model is scored on a held-out test split, with the study area's surveyed building footprints. Fine-tuned models, and the base score they are compared with, use the label outlines as footprints."
+      },
+      {
+        "key": "pixel_accuracy",
+        "name": "Pixel accuracy",
+        "description": "Correctly classified validation pixels divided by labelled validation pixels; ignored pixels excluded. The base model is scored on a held-out test split, with the study area's surveyed building footprints. Fine-tuned models, and the base score they are compared with, use the label outlines as footprints."
+      },
+      {
+        "key": "precision_cgi",
+        "name": "cgi precision",
+        "description": "Share of pixels predicted as cgi that are labelled cgi, on the evaluated split, excluding ignored labels; zero when undefined. The base model is scored on a held-out test split, with the study area's surveyed building footprints. Fine-tuned models, and the base score they are compared with, use the label outlines as footprints."
+      },
+      {
+        "key": "recall_cgi",
+        "name": "cgi recall",
+        "description": "Share of pixels labelled cgi that are predicted as cgi, on the evaluated split, excluding ignored labels; zero when undefined. The base model is scored on a held-out test split, with the study area's surveyed building footprints. Fine-tuned models, and the base score they are compared with, use the label outlines as footprints."
+      },
+      {
+        "key": "f1_cgi",
+        "name": "cgi F1",
+        "description": "Harmonic mean of pixel precision and recall for cgi, on the evaluated split, excluding ignored labels; zero when undefined. The base model is scored on a held-out test split, with the study area's surveyed building footprints. Fine-tuned models, and the base score they are compared with, use the label outlines as footprints."
+      },
+      {
+        "key": "precision_concrete",
+        "name": "concrete precision",
+        "description": "Share of pixels predicted as concrete that are labelled concrete, on the evaluated split, excluding ignored labels; zero when undefined. The base model is scored on a held-out test split, with the study area's surveyed building footprints. Fine-tuned models, and the base score they are compared with, use the label outlines as footprints."
+      },
+      {
+        "key": "recall_concrete",
+        "name": "concrete recall",
+        "description": "Share of pixels labelled concrete that are predicted as concrete, on the evaluated split, excluding ignored labels; zero when undefined. The base model is scored on a held-out test split, with the study area's surveyed building footprints. Fine-tuned models, and the base score they are compared with, use the label outlines as footprints."
+      },
+      {
+        "key": "f1_concrete",
+        "name": "concrete F1",
+        "description": "Harmonic mean of pixel precision and recall for concrete, on the evaluated split, excluding ignored labels; zero when undefined. The base model is scored on a held-out test split, with the study area's surveyed building footprints. Fine-tuned models, and the base score they are compared with, use the label outlines as footprints."
+      },
+      {
+        "key": "precision_tile",
+        "name": "tile precision",
+        "description": "Share of pixels predicted as tile that are labelled tile, on the evaluated split, excluding ignored labels; zero when undefined. The base model is scored on a held-out test split, with the study area's surveyed building footprints. Fine-tuned models, and the base score they are compared with, use the label outlines as footprints."
+      },
+      {
+        "key": "recall_tile",
+        "name": "tile recall",
+        "description": "Share of pixels labelled tile that are predicted as tile, on the evaluated split, excluding ignored labels; zero when undefined. The base model is scored on a held-out test split, with the study area's surveyed building footprints. Fine-tuned models, and the base score they are compared with, use the label outlines as footprints."
+      },
+      {
+        "key": "f1_tile",
+        "name": "tile F1",
+        "description": "Harmonic mean of pixel precision and recall for tile, on the evaluated split, excluding ignored labels; zero when undefined. The base model is scored on a held-out test split, with the study area's surveyed building footprints. Fine-tuned models, and the base score they are compared with, use the label outlines as footprints."
+      },
+      {
+        "key": "precision_thatch",
+        "name": "thatch precision",
+        "description": "Share of pixels predicted as thatch that are labelled thatch, on the evaluated split, excluding ignored labels; zero when undefined. The base model is scored on a held-out test split, with the study area's surveyed building footprints. Fine-tuned models, and the base score they are compared with, use the label outlines as footprints."
+      },
+      {
+        "key": "recall_thatch",
+        "name": "thatch recall",
+        "description": "Share of pixels labelled thatch that are predicted as thatch, on the evaluated split, excluding ignored labels; zero when undefined. The base model is scored on a held-out test split, with the study area's surveyed building footprints. Fine-tuned models, and the base score they are compared with, use the label outlines as footprints."
+      },
+      {
+        "key": "f1_thatch",
+        "name": "thatch F1",
+        "description": "Harmonic mean of pixel precision and recall for thatch, on the evaluated split, excluding ignored labels; zero when undefined. The base model is scored on a held-out test split, with the study area's surveyed building footprints. Fine-tuned models, and the base score they are compared with, use the label outlines as footprints."
+      },
+      {
+        "key": "precision_other",
+        "name": "other precision",
+        "description": "Share of pixels predicted as other that are labelled other, on the evaluated split, excluding ignored labels; zero when undefined. The base model is scored on a held-out test split, with the study area's surveyed building footprints. Fine-tuned models, and the base score they are compared with, use the label outlines as footprints."
+      },
+      {
+        "key": "recall_other",
+        "name": "other recall",
+        "description": "Share of pixels labelled other that are predicted as other, on the evaluated split, excluding ignored labels; zero when undefined. The base model is scored on a held-out test split, with the study area's surveyed building footprints. Fine-tuned models, and the base score they are compared with, use the label outlines as footprints."
+      },
+      {
+        "key": "f1_other",
+        "name": "other F1",
+        "description": "Harmonic mean of pixel precision and recall for other, on the evaluated split, excluding ignored labels; zero when undefined. The base model is scored on a held-out test split, with the study area's surveyed building footprints. Fine-tuned models, and the base score they are compared with, use the label outlines as footprints."
+      },
+      {
+        "key": "object_precision",
+        "name": "Object precision @ IoU>0.5",
+        "description": "Object precision of returned polygons (confidence 0.5) matched one-to-one to same-class label polygons at IoU above 0.5, per chip on the evaluated split. Polygons touching no label are not counted unless unlabelled pixels count as non-roof. The base model is scored on a held-out test split, with the study area's surveyed building footprints. Fine-tuned models, and the base score they are compared with, use the label outlines as footprints."
+      },
+      {
+        "key": "object_recall",
+        "name": "Object recall @ IoU>0.5",
+        "description": "Object recall of returned polygons (confidence 0.5) matched one-to-one to same-class label polygons at IoU above 0.5, per chip on the evaluated split. Polygons touching no label are not counted unless unlabelled pixels count as non-roof. The base model is scored on a held-out test split, with the study area's surveyed building footprints. Fine-tuned models, and the base score they are compared with, use the label outlines as footprints."
+      },
+      {
+        "key": "object_f1",
+        "name": "Object F1 @ IoU>0.5",
+        "description": "Object F1 of returned polygons (confidence 0.5) matched one-to-one to same-class label polygons at IoU above 0.5, per chip on the evaluated split. Polygons touching no label are not counted unless unlabelled pixels count as non-roof. The base model is scored on a held-out test split, with the study area's surveyed building footprints. Fine-tuned models, and the base score they are compared with, use the label outlines as footprints."
+      }
+    ],
+    "fair:split_spec": {
+      "strategy": "spatial",
+      "default_ratio": 0.2,
+      "seed": 42,
+      "block_size": 4,
+      "description": "Whole OAM tile blocks (x // 4, y // 4) are assigned to train or validation using a seeded shuffle. Requires at least two blocks at one zoom; invalid tile names are rejected."
+    },
+    "gsd": 0.04,
+    "fair:metrics": {
+      "iou_non_roof": 0.0,
+      "iou_cgi": 0.7843,
+      "iou_concrete": 0.7663,
+      "iou_tile": 0.6207,
+      "iou_thatch": 0.0,
+      "iou_other": 0.3538,
+      "mean_iou": 0.6313,
+      "pixel_accuracy": 0.8555,
+      "precision_cgi": 0.9189,
+      "recall_cgi": 0.8427,
+      "f1_cgi": 0.8791,
+      "precision_concrete": 0.8339,
+      "recall_concrete": 0.9043,
+      "f1_concrete": 0.8677,
+      "precision_tile": 0.7922,
+      "recall_tile": 0.7414,
+      "f1_tile": 0.7659,
+      "precision_thatch": 0.0,
+      "recall_thatch": 0.0,
+      "f1_thatch": 0.0,
+      "precision_other": 0.5005,
+      "recall_other": 0.5469,
+      "f1_other": 0.5227,
+      "object_precision": 0.4201,
+      "object_recall": 0.4946,
+      "object_f1": 0.4543
+    },
+    "fair:split": {
+      "train_count": 340,
+      "test_count": 205
+    },
+    "fair:preview": {
+      "center": [
+        85.5203,
+        27.6349
+      ],
+      "zoom": {
+        "recommended": 21,
+        "min": 20,
+        "max": 22
+      },
+      "imagery": {
+        "url": "https://api.imagery.hotosm.org/raster/collections/openaerialmap/items/62d86c65d8499800053796c4/tiles/WebMercatorQuad/{z}/{x}/{y}?assets=visual",
+        "type": "tms",
+        "name": "OpenAerialMap - Banepa",
+        "attribution": "OpenAerialMap"
+      },
+      "place": {
+        "name": "Banepa",
+        "country": "Nepal",
+        "country_code": "NP"
+      }
+    }
+  },
+  "assets": {
+    "checkpoint": {
+      "href": "https://huggingface.co/naxa-developers/roof-material-segmentation/resolve/509c9070336cbdfe625626541a03bedde09f36f8/roof-material-segmentation.pt",
+      "title": "Roof material checkpoint v0.1 (preliminary)",
+      "type": "application/octet-stream; framework=pytorch",
+      "roles": [
+        "mlm:model",
+        "mlm:weights"
+      ],
+      "mlm:artifact_type": "torch.save",
+      "raster:bands": [
+        {
+          "name": "red"
+        },
+        {
+          "name": "green"
+        },
+        {
+          "name": "blue"
+        }
+      ]
+    },
+    "model": {
+      "href": "https://huggingface.co/naxa-developers/roof-material-segmentation/resolve/509c9070336cbdfe625626541a03bedde09f36f8/roof-material-segmentation.onnx",
+      "title": "Roof material ONNX model v0.1 (preliminary)",
+      "type": "application/octet-stream; framework=onnx",
+      "roles": [
+        "mlm:model",
+        "mlm:compiled"
+      ],
+      "mlm:artifact_type": "onnx",
+      "raster:bands": [
+        {
+          "name": "red"
+        },
+        {
+          "name": "green"
+        },
+        {
+          "name": "blue"
+        }
+      ]
+    },
+    "source-code": {
+      "href": "https://github.com/hotosm/fAIr-models/tree/develop/models/roof_material_segmentation",
+      "type": "text/html",
+      "roles": [
+        "code"
+      ],
+      "mlm:entrypoint": "models.roof_material_segmentation.pipeline:predict"
+    },
+    "mlm:training": {
+      "href": "ghcr.io/hotosm/fair-models/roof_material_segmentation:latest",
+      "type": "application/vnd.oci.image.index.v1+json",
+      "title": "Training Docker Image",
+      "roles": [
+        "mlm:training-runtime"
+      ],
+      "mlm:accelerator": "cuda",
+      "mlm:accelerator_count": 1
+    },
+    "mlm:inference": {
+      "href": "ghcr.io/hotosm/fair-models/roof_material_segmentation:latest-inference",
+      "type": "application/vnd.oci.image.index.v1+json",
+      "title": "Inference Docker Image",
+      "roles": [
+        "mlm:inference-runtime"
+      ],
+      "mlm:accelerator": "amd64"
+    },
+    "readme": {
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/roof_material_segmentation/README.md",
+      "type": "text/markdown",
+      "roles": [
+        "metadata"
+      ],
+      "title": "Model README"
+    }
+  },
+  "links": [
+    {
+      "rel": "license",
+      "href": "https://github.com/facebookresearch/dinov3/blob/main/LICENSE.md",
+      "type": "text/html",
+      "title": "DINOv3 License"
+    },
+    {
+      "rel": "cite-as",
+      "href": "https://arxiv.org/abs/2508.10104",
+      "type": "text/html",
+      "title": "DINOv3 (Siméoni et al., 2025), encoder"
+    },
+    {
+      "rel": "fair:finetune-example",
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/roof_material_segmentation/finetune-example.json",
+      "type": "application/geo+json"
+    }
+  ]
+}

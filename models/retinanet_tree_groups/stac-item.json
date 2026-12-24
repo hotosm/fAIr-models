@@ -298,8 +298,8 @@
         "type": "int",
         "default": 4,
         "min": 1,
-        "max": 16,
-        "description": "Training crops per batch. Each crop is cut at a random ground size of 30 to 80 m, measured from the chip's GSD, and resized to 800 px on its short side before the network, so memory per crop is high."
+        "max": 12,
+        "description": "Training crops per batch. Each crop is cut at a random ground size of 30 to 80 m, measured from the chip's GSD, and resized to 800 px on its short side before the network, so memory per crop is high. On a T4 (15 GiB), batch 12 with all five backbone stages training peaks at about 12 GiB of GPU memory; CPU-only training within 2.5 GiB of memory fits only the defaults."
       },
       {
         "key": "learning_rate",

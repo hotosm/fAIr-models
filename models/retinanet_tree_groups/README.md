@@ -114,7 +114,10 @@ boxes.
   batch predictions. Each prediction stitches its chips into mosaics, and the bounding rectangles of those mosaics may
   add up to at most 268,435,456 pixels (16,384 x 16,384).
 - Training requests a GPU. Each training crop is cut at a random ground size of 30 to 80 m, measured from the chip's GSD, and
-  resized to 800 px on its short side, so memory per crop is high.
+  resized to 800 px on its short side, so memory per crop is high. On a T4 (15 GiB), the defaults peak at about 1.3 GiB of GPU
+  memory, `trainable_layers` 5 at about 4.7 GiB, and `batch_size` 12 with `trainable_layers` 5 at about 12 GiB. CPU-only
+  training (`FAIR_FORCE_CPU`) within the 2.5 GiB training memory limit fits only the defaults: they peaked at 2.35 GiB,
+  and `batch_size` 8 or `trainable_layers` 5 ran out of memory.
 
 ## Usage
 
@@ -174,7 +177,7 @@ The training settings, with their defaults and allowed ranges, are:
 | Key                | Default | Range           |
 | ------------------ | ------- | --------------- |
 | `epochs`           | 10      | 1 to 100        |
-| `batch_size`       | 4       | 1 to 16         |
+| `batch_size`       | 4       | 1 to 12         |
 | `learning_rate`    | 0.001   | 0.000001 to 0.1 |
 | `val_ratio`        | 0.2     | 0.05 to 0.5     |
 | `block_size`       | 4       | 1 to 32         |

@@ -38,7 +38,7 @@
     "mlm:framework": "PyTorch",
     "mlm:framework_version": "2.11.0",
     "mlm:pretrained": true,
-    "mlm:pretrained_source": "NeonTreeEvaluation and OAM-TCD (restor/tcd, restor/tcd-nc), from DeepForest's NEON tree-crown weights, then HOT's Freetown trees and tree groups: https://huggingface.co/datasets/hotosm/fAIr-guru-td-trees",
+    "mlm:pretrained_source": "DeepForest's NEON tree crowns (weecology/deepforest-tree), then NeonTreeEvaluation and OAM-TCD (restor/tcd, restor/tcd-nc), then HOT's Freetown trees and tree groups v0.1.0: https://huggingface.co/datasets/hotosm/fAIr-guru-td-trees/tree/v0.1.0",
     "mlm:accelerator": "amd64",
     "mlm:accelerator_count": 1,
     "gsd": 0.15,
@@ -101,7 +101,7 @@
       {
         "key": "recall_tree",
         "name": "Tree recall @ IoU>0.4",
-        "description": "Fraction of labelled tree boxes matched by a predicted tree box (one-to-one Hungarian assignment on pairs with IoU > 0.4, which keeps the most pairs), on the val split for a fine-tuned model; on the test split for the base item; pooled over all chips of the split, at the default confidence threshold. 0 when the split has no tree labels (see val_trees)."
+        "description": "Fraction of labelled tree boxes matched by a predicted tree box, on the val split for a fine-tuned model; on the test split for the base item. Matching is one-to-one (Hungarian assignment on pairs with IoU > 0.4, which keeps the most pairs); counts are pooled over all chips of the split (micro-average), at the default confidence threshold. 0 when the split has no tree labels (see val_trees)."
       },
       {
         "key": "f1_tree",
@@ -116,7 +116,7 @@
       {
         "key": "recall_tree_group",
         "name": "Tree group recall @ IoU>0.4",
-        "description": "Fraction of labelled tree-group boxes matched by a predicted tree-group box (one-to-one Hungarian assignment on pairs with IoU > 0.4, which keeps the most pairs), on the val split for a fine-tuned model; on the test split for the base item; pooled over all chips of the split, at the default confidence threshold. 0 when the split has no tree_group labels (see val_tree_groups)."
+        "description": "Fraction of labelled tree-group boxes matched by a predicted tree-group box, on the val split for a fine-tuned model; on the test split for the base item. Matching is one-to-one (Hungarian assignment on pairs with IoU > 0.4, which keeps the most pairs); counts are pooled over all chips of the split (micro-average), at the default confidence threshold. 0 when the split has no tree_group labels (see val_tree_groups)."
       },
       {
         "key": "f1_tree_group",
@@ -302,6 +302,16 @@
       "inference.confidence_threshold": 0.175,
       "inference.window_overlap": 0.125,
       "inference.edge_band": 0.02
+    },
+    "fair:metrics": {
+      "precision_tree": 0.6165,
+      "recall_tree": 0.7712,
+      "f1_tree": 0.6852,
+      "val_trees": 10010,
+      "precision_tree_group": 0.2303,
+      "recall_tree_group": 0.5789,
+      "f1_tree_group": 0.3296,
+      "val_tree_groups": 779
     },
     "fair:split": {
       "train_count": 38705,

@@ -11,6 +11,7 @@ from fair.datasets import (
     _aoi_geometry_and_bbox,
     _require_geomltoolkits,
     label_classes_of,
+    label_overviews_of,
     materialize_dataset,
     model_osm_tags,
     osm_filters,
@@ -84,6 +85,13 @@ def test_label_classes_of_lists_values_per_property() -> None:
     assert label_classes_of(features, ["building", "class", "natural"]) == [
         {"name": "building", "classes": ["house", "yes"]},
         {"name": "class", "classes": ["waste"]},
+    ]
+
+
+def test_label_overviews_of_counts_each_value_most_common_first() -> None:
+    features = [{"properties": {"class": name}} for name in ("tree", "tree_group", "tree", None)]
+    assert label_overviews_of(features, ["class", "natural"]) == [
+        {"property_key": "class", "counts": [{"name": "tree", "count": 2}, {"name": "tree_group", "count": 1}]}
     ]
 
 

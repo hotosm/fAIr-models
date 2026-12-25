@@ -8,7 +8,7 @@ icon: lucide/blocks
 
 ## STAC catalog structure
 
-The catalog has three collections. Model items use the [MLM extension](https://github.com/stac-extensions/mlm), dataset items the [Label extension](https://github.com/stac-extensions/label), and all items the [Version extension](https://github.com/stac-extensions/version).
+The catalog has four collections. Model items use the [MLM extension](https://github.com/stac-extensions/mlm), dataset items the [Label extension](https://github.com/stac-extensions/label), and both use the [Version extension](https://github.com/stac-extensions/version).
 
 ```text title="Catalog hierarchy"
 Catalog: fair-models
@@ -31,10 +31,15 @@ Catalog: fair-models
 |     +-- Item: <model version UUID>   (version 1, deprecated: true)
 |
 +-- Collection: datasets
-      Training data registered via fAIr UI/backend.
+|     Training data registered via fAIr UI/backend.
+|     |
+|     +-- Item: buildings-banepa                          category: semantic-segmentation
+|     +-- Item: buildings-banepa-object-detection         category: object-detection
+|
++-- Collection: predictions
+      Features detected by a model, published by fAIr users. Unpublishing removes the item.
       |
-      +-- Item: buildings-banepa                          category: semantic-segmentation
-      +-- Item: buildings-banepa-object-detection         category: object-detection
+      +-- Item: prediction-<id>
 ```
 
 ## What STAC items contain
@@ -64,14 +69,41 @@ The same MLM fields as the base model, plus:
 
 ### Dataset item
 
-Label and file extensions. Properties: `label:type`, `label:tasks`, `label:classes`, `keywords`.
-Assets: `chips-<input>` (image directory per input), `labels` (GeoJSON). With `bundle_hrefs`
-from `fair.bundle.write_bundle` (needs `fair-py-ops[bundle]` and `tippecanoe`), it also has
-`labels_parquet`, `tiles_parquet` (one row per chip), `labels_pmtiles` and, for web-mercator
-tile chips, `imagery_pmtiles` (`imagery_pmtiles_<input>` per input). Each PMTiles asset is
-also a `rel: pmtiles` [Web Map Link](https://github.com/stac-extensions/web-map-links). With
-`write_bundle(..., min_zoom=...)`, the PMTiles also cover the zooms from it up to the chips' zoom, so maps show the
-dataset when zoomed out.
+Properties: `label:type`, `label:tasks`, `label:classes`, `keywords`.
+Assets: `chips-<input>` (image directory per input), `labels` (GeoJSON).
+
+`fair.bundle.write_bundle` (needs `fair-py-ops[bundle]` and `tippecanoe`) writes the files that
+`bundle_hrefs` adds as assets:
+
+| Asset                                                             | Content                                                              |
+| ----------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `labels_parquet`                                                  | Labels (GeoParquet)                                                  |
+| `tiles_parquet`                                                   | One row per chip of the first input                                  |
+| `labels_pmtiles`                                                  | Labels as vector tiles                                               |
+| `imagery_pmtiles` (`imagery_pmtiles_<input>` with several inputs) | Imagery, for 8-bit RGB chips that are web-mercator tiles at one zoom |
+| `imagery` (`imagery_<input>` with several inputs)                 | One Cloud Optimized GeoTIFF per input, with `imagery_format="cog"`   |
+
+The COG holds WebP tiles, one per chip, with overviews. Tiles without a chip are transparent and are not stored.
+`imagery_format="cog"` raises `ValueError` unless the chips are:
+
+- 8-bit RGB, with or without an alpha band
+- distinct web-mercator tiles at one zoom
+- square, of one size and with a width divisible by 16
+- within a grid of 4,000,000 tiles (about 2,000 by 2,000), empty tiles included
+
+`min_zoom` extends the PMTiles from `min_zoom` up to the chips' zoom, so maps show the dataset when zoomed out. Each
+PMTiles asset is also a `rel: pmtiles` [Web Map Link](https://github.com/stac-extensions/web-map-links).
+
+For chips named after web tiles, the item's `gsd` is the ground resolution in metres per pixel,
+when `chip_size` or `bundle_hrefs` is set. Three `DatasetItemParams` fields add metadata:
+
+- `label_count` sets `table:row_count` on `labels_parquet`
+- `label_overviews` sets `label:overviews` (labels per class)
+- `page_url` adds `sci:citation`
+
+For each `imagery_hrefs` tile URL on `api.imagery.hotosm.org` or `tiles.imagery.hotosm.org`
+(OpenAerialMap), the item has a `rel: derived_from` link to that imagery's STAC item, which holds
+its provider, date and license.
 
 ## Tagging and classification
 

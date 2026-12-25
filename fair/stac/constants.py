@@ -6,8 +6,11 @@ CLASSIFICATION_SCHEMA = "https://stac-extensions.github.io/classification/v2.0.0
 FILE_SCHEMA = "https://stac-extensions.github.io/file/v2.1.0/schema.json"
 LABEL_SCHEMA = "https://stac-extensions.github.io/label/v1.0.1/schema.json"
 WEB_MAP_LINKS_SCHEMA = "https://stac-extensions.github.io/web-map-links/v1.3.0/schema.json"
+SCIENTIFIC_SCHEMA = "https://stac-extensions.github.io/scientific/v1.0.0/schema.json"
+TABLE_SCHEMA = "https://stac-extensions.github.io/table/v1.2.0/schema.json"
 PARQUET_MEDIA_TYPE = "application/vnd.apache.parquet"
 PMTILES_MEDIA_TYPE = "application/vnd.pmtiles"
+COG_MEDIA_TYPE = "image/tiff; application=geotiff; profile=cloud-optimized"
 RASTER_SCHEMA = "https://stac-extensions.github.io/raster/v1.1.0/schema.json"
 DATACUBE_SCHEMA = "https://stac-extensions.github.io/datacube/v2.3.0/schema.json"
 TILED_ASSETS_SCHEMA = "https://stac-extensions.github.io/tiled-assets/v1.0.0/schema.json"
@@ -45,6 +48,7 @@ LABEL_CLASS_PROPERTY = "label"
 BASE_MODELS_COLLECTION = "base-models"
 LOCAL_MODELS_COLLECTION = "local-models"
 DATASETS_COLLECTION = "datasets"
+PREDICTIONS_COLLECTION = "predictions"
 
 CONTAINER_REGISTRIES = ("ghcr.io", "docker.io", "quay.io")
 

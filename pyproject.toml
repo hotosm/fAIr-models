@@ -82,6 +82,7 @@ bundle = [
   "pmtiles>=3.8.1",
   "pyarrow>=21",
   "rasterio>=1.4",
+  "tifffile>=2026.3.3",
 ]
 hf = ["fair-py-ops[bundle]", "huggingface-hub>=1.16"]
 
@@ -137,6 +138,7 @@ dev = [
   "pre-commit>=4.0",
   "mercantile>=1.2.1",
   "shapely>=2.0",
+  "rio-cogeo>=7.0",
 ]
 ci = [{ include-group = "dev" }]
 docs = [

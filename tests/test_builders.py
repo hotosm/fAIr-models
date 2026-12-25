@@ -144,6 +144,24 @@ class TestDatasetLabelSemantics:
         assert self._item(geojson_path).properties["label:description"] == "Chips and labels."
         assert self._item(geojson_path, label_description="OSM").properties["label:description"] == "OSM"
 
+    def test_overviews_and_citation_make_a_valid_item(self, geojson_path):
+        overviews = [{"property_key": "building", "counts": [{"name": "yes", "count": 3}]}]
+        item = self._item(geojson_path, label_overviews=overviews, page_url="https://fair.example/datasets/7")
+        assert item.properties["label:overviews"] == overviews
+        assert item.properties["sci:citation"] == (
+            f"{_PROVIDERS[0]['name']} ({item.properties['created'][:4]}). Labelled dataset, version 1. fAIr. "
+            "https://fair.example/datasets/7"
+        )
+        assert validate_item(item) == []
+
+    def test_openaerialmap_imagery_links_its_stac_item(self, geojson_path):
+        tiles = "https://tiles.imagery.hotosm.org/raster/collections/openaerialmap/items/62d8/tiles/W/{z}/{x}/{y}"
+        item = self._item(geojson_path, imagery_hrefs={"post": tiles, "pre": "https://t.example/{z}/{x}/{y}"})
+        links = [(link.target, link.title) for link in item.links if link.rel == "derived_from"]
+        assert links == [
+            ("https://api.imagery.hotosm.org/stac/collections/openaerialmap/items/62d8", "Imagery for input post")
+        ]
+
     def test_raster_labels_declare_no_properties(self, geojson_path):
         properties = self._item(geojson_path, label_type="raster", label_properties=None).properties
         assert properties["label:properties"] is None

@@ -13,6 +13,7 @@ import asyncio
 import json
 import logging
 import tempfile
+from collections import Counter
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -199,6 +200,18 @@ def label_classes_of(features: list[dict[str, Any]], names: list[str]) -> list[d
     return [{"name": name, "classes": sorted(found)} for name, found in values.items() if found]
 
 
+def label_overviews_of(features: list[dict[str, Any]], names: list[str]) -> list[dict[str, Any]]:
+    """STAC Label extension `label:overviews`: how many features carry each value, most common first."""
+    overviews = []
+    for name in names:
+        values = ((feature.get("properties") or {}).get(name) for feature in features)
+        counts = Counter(str(value) for value in values if value is not None)
+        if counts:
+            entries = [{"name": value, "count": count} for value, count in counts.most_common()]
+            overviews.append({"property_key": name, "counts": entries})
+    return overviews
+
+
 def feature_collection_lines(features: list[dict[str, Any]]) -> str:
     lines = ",\n".join(json.dumps(feature, separators=(",", ":")) for feature in features)
     return f'{{"type":"FeatureCollection","features":[\n{lines}\n]}}\n'
@@ -225,6 +238,8 @@ class MaterializedDataset:
     bbox: list[float]
     label_properties: list[str]
     label_classes: list[dict[str, Any]]
+    label_count: int | None = None
+    label_overviews: list[dict[str, Any]] | None = None
     labels_outside_imagery: int | None = None
 
 

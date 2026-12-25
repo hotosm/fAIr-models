@@ -1,0 +1,1 @@
+"""Footprint-guided roof segmentation."""

@@ -3,13 +3,13 @@
 ## Overview
 
 Finds single trees and groups of trees in very high resolution RGB aerial imagery and returns one box polygon per tree
-(class 1, `tree`) and per tree group (class 2, `tree_group`). It is a second tree model next to `deepforest_tree`:
-besides single crowns it marks clusters of trees that OpenStreetMap maps as one `natural=tree_group` area, and each tree
-says whether its centre lies inside a detected group. The weights were fine-tuned on HOT's trees and tree groups in
-Freetown, Sierra Leone, with each tree's crown box redrawn on the imagery, on OpenAerialMap imagery at zoom 19 to 21
-(about 30 to 7.5 cm per pixel). They can be used directly on OAM chips or fine-tuned on a mapper's own OSM tree labels.
-The model code, preprocessing, sliding-window prediction, fine-tuning and scoring live in the MIT-licensed
-[`fair_trees`](https://github.com/OmdenaAI/HOTOSM-fAIr-Trees) library; this directory connects that library to fAIr.
+(class 1, `tree`) and per tree group (class 2, `tree_group`). Besides single crowns it marks clusters of trees that
+OpenStreetMap maps as one `natural=tree_group` area, and each tree says whether its centre lies inside a detected group.
+The weights were fine-tuned on HOT's trees and tree groups in Freetown, Sierra Leone, with each tree's crown box redrawn
+on the imagery, on OpenAerialMap imagery at zoom 19 to 21 (about 30 to 7.5 cm per pixel). They can be used directly on
+OAM chips or fine-tuned on a mapper's own OSM tree labels. The model code, preprocessing, sliding-window prediction,
+fine-tuning and scoring live in the MIT-licensed [`fair_trees`](https://github.com/OmdenaAI/HOTOSM-fAIr-Trees) library;
+this directory connects that library to fAIr.
 
 ## Architecture
 
@@ -70,10 +70,10 @@ changed. Release `v0.1.0` of the weights was trained on the tag squares.
 
 The scores below are F1 on HOT's Freetown trees and tree groups, with trees scored against the redrawn crown boxes, at
 zoom 20 (about 15 cm per pixel) only: zoom 19 and 21 imagery was used in training but not scored. Predicted and labelled
-boxes are matched one-to-one (Hungarian matching) and a pair counts when its IoU is above 0.4. Some other packs, such as
-`deepforest_tree`, report at IoU 0.5, so the numbers are not directly comparable. Predicted tree boxes whose centre lies
-inside a labelled tree-group polygon are left out of the scores. The test part, about 8.0 km² of Freetown, was held out
-from training and from picking thresholds; the validation part covers about 5.9 km².
+boxes are matched one-to-one (Hungarian matching) and a pair counts when its IoU is above 0.4. Scores reported at
+another IoU, such as 0.5, are not directly comparable. Predicted tree boxes whose centre lies inside a labelled
+tree-group polygon are left out of the scores. The test part, about 8.0 km² of Freetown, was held out from training and
+from picking thresholds; the validation part covers about 5.9 km².
 
 | Setting                                                                           | Val trees | Val tree groups | Test trees | Test tree groups |
 | --------------------------------------------------------------------------------- | --------- | --------------- | ---------- | ---------------- |
@@ -93,9 +93,9 @@ fAIr serves this pack at the first setting, with the pack's edge band of 2%, so 
 one that describes predictions on fAIr. The model card quotes its second row: the per-class thresholds picked on
 validation, with the library's own defaults for window overlap, edge band (5%) and group merge (`drop_edge` drops
 tree-group boxes cut by a window edge). The fAIr setting gives less tree F1 and a little more tree-group F1 on test, and
-the card's setting needs about 2.7 times its window passes. The default overlap was chosen for serving cost: at overlap
-0.25, with the same threshold, band and merge, tree recall is higher (0.764 against 0.720 on validation, 0.821 against
-0.771 on test) for about a third more window passes.
+the card's setting needs two to three times its window passes. The default overlap was chosen for serving cost: at
+overlap 0.25, with the same threshold, band and merge, tree recall is higher (0.764 against 0.720 on validation, 0.821
+against 0.771 on test) for about a third more window passes.
 
 The train, validation and test boxes were drawn the same way, so these scores say how well the model reproduces such
 boxes.
@@ -132,14 +132,15 @@ States.
 - Outside labelled tree-group polygons, every chip of a fAIr dataset counts as fully mapped: a tree there that the
   labels miss is background in training and a false positive in the validation scores. Inside a labelled tree-group
   polygon, tree predictions are not penalised in training, and neither tree labels nor tree predictions are scored
-  (for scoring, a box counts as inside when its centre is).
+  (for scoring, a box counts as inside when its centre is). With per-tree crowns (see Usage), the base model's
+  detections that overlap no label are left out of training and scoring too.
 - The weights are for non-commercial use only (CC-BY-NC-4.0), and so are models fine-tuned from them.
 - Sliding windows are slow on CPU. In the inference image limited to 2 CPUs and 3 GiB of memory (fAIr's default serving
   limits), a prediction on 25 sample chips made 29 forward passes in about 41 s, about 1.4 s per window including the
   library's decoding and merging; this was measured on a laptop, not on fAIr's servers. At the default overlap, an area
-  of about 200 m square at zoom 20 needs about 34 windows, so live predictions suit small areas; larger areas belong in
-  batch predictions. Each prediction stitches its chips into mosaics, and the bounding rectangles of those mosaics may
-  add up to at most 268,435,456 pixels (16,384 x 16,384).
+  of 6 by 6 tiles at zoom 20 (about 230 m square) needs 34 windows, so live predictions suit small areas; larger areas
+  belong in batch predictions. Each prediction stitches its chips into mosaics, and the bounding rectangles of those
+  mosaics may add up to at most 268,435,456 pixels (16,384 x 16,384).
 - Training requests a GPU. Each training crop is cut at a random ground size of 30 to 80 m, measured from the chip's GSD, and
   resized to 800 px on its short side, so memory per crop is high. On a T4 (15 GiB), the defaults peak at about 1.3 GiB of GPU
   memory, `trainable_layers` 5 at about 4.7 GiB, and `batch_size` 12 with `trainable_layers` 5 at about 12 GiB. CPU-only
@@ -200,15 +201,15 @@ Data whose labels fall on no train chip is refused before training, with a messa
 chips' area.
 
 Per-tree crowns turn on only when fewer than half of the tree points have a usable diameter. Training then first sizes
-the points without one by the start model's own detections over the train and validation chips. A start-model
-detection scoring at least 0.2 that covers exactly one point gives that point its own box, if the box is 3 to 9 m.
-Other points get a square of the median matched crown size, clamped to 3 to 9 m; this needs at least 30 matches on
-the train chips, otherwise the square is 4 m. Detections scoring at least 0.1 that overlap no label become ignore
-zones, so trees the labels miss are not learned as background. In Nungwi, a fine-tune on OSM tree points sized this
-way was level on point F1 with a fine-tune on crown boxes drawn by an agentic annotation tool, but 0.061 behind on box
-F1 (0.596 against 0.657, from 0.389 for the base model). The validation scores of such a run, for the fine-tune and the
-base model alike, are measured against these sized labels and ignore zones. The boxes come from the base model's own
-detections, so they slightly favour the base model.
+the points without one by the start model's own detections over the train and validation chips. A start-model detection
+scoring at least 0.2 that covers exactly one point gives that point its own box, if the box is 3 to 9 m. Other points
+get a square of the median matched crown size, clamped to 3 to 9 m; this needs at least 30 matches on the train chips,
+otherwise the square is 4 m. Detections scoring at least 0.1 that overlap no label become ignore zones, so trees the
+labels miss are not learned as background. In Nungwi, a fine-tune on OSM tree points sized this way was level on point
+F1 with a fine-tune on crown boxes drawn by an agentic annotation tool, but 0.061 behind on box F1 (0.596 against 0.657,
+from 0.389 for the base model). The validation scores of such a run, for the fine-tune and the base model alike, are
+measured against these sized labels and ignore zones. Both come from the base model's own detections, so the scores
+favour the base model: its boxes away from every label can't count as false positives.
 
 The training settings, with their defaults and allowed ranges, are:
 
@@ -230,14 +231,14 @@ was not scored, and its scores read 0.
 Prediction takes three parameters. `confidence_threshold` (default 0.175, 0 to 1) keeps the boxes scoring above it, for
 trees and tree groups alike; a value the caller sends, including 0, always wins. `window_overlap` (default 0.125, 0 to
 0.5) is the overlap of neighbouring windows as a share of the window side; 0.25 needs about a third more window passes
-than the default and 0.5 about 2.7 times as many. `edge_band` (default 0.02, 0 to 0.06) is the share of the window side
-at a seam where tree boxes are dropped and group boxes merged. fAIr checks these ranges when it builds a request. The
-library itself refuses, with an error that names the parameter, a threshold outside 0 to 1 and an overlap outside 0 to
-0.5, but accepts any band from 0 to just under 0.5. Other parameters are dropped, so predictions use the settings the
+than the default and 0.5 two to three times as many. `edge_band` (default 0.02, 0 to 0.06) is the share of the window
+side at a seam where tree boxes are dropped and group boxes merged. fAIr checks these ranges when it builds a request.
+The library itself refuses, with an error that names the parameter, a threshold outside 0 to 1 and an overlap outside 0
+to 0.5, but accepts any band from 0 to just under 0.5. Other parameters are dropped, so predictions use the settings the
 metrics were scored with. This pack always hands the library one threshold, the caller's or 0.175, so a fine-tune's
-model file stores the item's default, 0.175, for both classes, the threshold fAIr serves it at. Live
-predictions keep only the boxes whose centre lies in the requested area; batch predictions keep every box on the given
-chips. Live predictions accept chips of several zoom levels and predict each zoom separately.
+model file stores the item's default, 0.175, for both classes, the threshold fAIr serves it at. Live predictions keep
+only the boxes whose centre lies in the requested area; batch predictions keep every box on the given chips. Live
+predictions accept chips of several zoom levels and predict each zoom separately.
 
 Batch (offline) prediction runs over blocks of 16 x 16 tiles, one block at a time, and neighbouring blocks share 4
 tiles (about 150 m at zoom 20), which is wider than a 120 m group window at zoom 19 and 20 but not at zoom 21 (about

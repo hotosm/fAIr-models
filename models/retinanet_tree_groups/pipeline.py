@@ -148,7 +148,6 @@ def train_model(
     into the model: steps run in separate pods, so they travel as an artifact, not as files.
     """
     import mlflow
-    from fair_trees.export import checkpoint_thresholds
     from fair_trees.params import CLASSES
     from fair_trees.train import fine_tune
 
@@ -179,12 +178,10 @@ def train_model(
             [row["train/loss_cls"] + row["train/loss_reg"] for row in result.history],
             [row["val/loss_cls"] + row["val/loss_reg"] for row in result.history],
         )
-        # train writes a threshold only for a class validation scored, and windows.json only beside one; the
-        # model carries a threshold per class (the default where none was picked) and the windows it validated at.
-        picked = checkpoint_thresholds(result.best_checkpoint) or {}
+        # fAIr sends a threshold with every request, so the model carries the item's default for each class.
         default = INFERENCE_DEFAULTS["confidence_threshold"]
         serving_metadata = {
-            "thresholds": {name: picked.get(name, default) for name in CLASSES[:num_classes]},
+            "thresholds": {name: default for name in CLASSES[:num_classes]},
             "windows": dict(WINDOWS_M),
         }
         return result.best_checkpoint.read_bytes(), serving_metadata

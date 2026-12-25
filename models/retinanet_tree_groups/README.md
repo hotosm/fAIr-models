@@ -69,8 +69,8 @@ changed. Release `v0.1.0` of the weights was trained on the tag squares.
 ## Accuracy
 
 The scores below are F1 on HOT's Freetown trees and tree groups, with trees scored against the redrawn crown boxes, at
-zoom 20 only: zoom 19 and 21 imagery was used in training but not scored. Predicted and labelled boxes are matched
-one-to-one (Hungarian matching) and a pair counts when its IoU is above 0.4. Some other packs, such as
+zoom 20 (about 15 cm per pixel) only: zoom 19 and 21 imagery was used in training but not scored. Predicted and labelled
+boxes are matched one-to-one (Hungarian matching) and a pair counts when its IoU is above 0.4. Some other packs, such as
 `deepforest_tree`, report at IoU 0.5, so the numbers are not directly comparable. Predicted tree boxes whose centre lies
 inside a labelled tree-group polygon are left out of the scores. The test part, about 8.0 km² of Freetown, was held out
 from training and from picking thresholds; the validation part covers about 5.9 km².
@@ -80,15 +80,22 @@ from training and from picking thresholds; the validation part covers about 5.9 
 | fAIr defaults: confidence 0.175 for both classes, overlap 0.125, merge `overlap`  | 0.723     | 0.483           | 0.685      | 0.330            |
 | Model card: confidence 0.2 trees and 0.175 groups, overlap 0.5, merge `drop_edge` | 0.750     | 0.484           | 0.732      | 0.312            |
 
-<!-- test scores pending -->
+At the fAIr defaults, precision and recall for each split are as follows. The item's `fair:metrics` holds the test rows.
 
-fAIr serves this pack at the first setting, with the pack's edge band of 2%, so the first row is the one that describes
-predictions on fAIr. The model card quotes the second row: the per-class thresholds picked on validation, with the
-library's own defaults for window overlap, edge band (5%) and group merge (`drop_edge` drops tree-group boxes cut by a
-window edge). The fAIr setting gives less tree F1 and a little more tree-group F1 on test, and the card's setting needs
-about 2.7 times its window passes. The default overlap was chosen for serving cost: at overlap 0.25, with the same
-threshold, band and merge, tree recall is higher (0.764 against 0.720 on validation, 0.821 against 0.771 on test) for
-about a third more window passes.
+| Split      | Class       | Precision | Recall | F1    | Labelled boxes |
+| ---------- | ----------- | --------- | ------ | ----- | -------------- |
+| Validation | Trees       | 0.726     | 0.720  | 0.723 | 11,492         |
+| Validation | Tree groups | 0.458     | 0.510  | 0.483 | 1,831          |
+| Test       | Trees       | 0.617     | 0.771  | 0.685 | 10,010         |
+| Test       | Tree groups | 0.230     | 0.579  | 0.330 | 779            |
+
+fAIr serves this pack at the first setting, with the pack's edge band of 2%, so the first row of the first table is the
+one that describes predictions on fAIr. The model card quotes its second row: the per-class thresholds picked on
+validation, with the library's own defaults for window overlap, edge band (5%) and group merge (`drop_edge` drops
+tree-group boxes cut by a window edge). The fAIr setting gives less tree F1 and a little more tree-group F1 on test, and
+the card's setting needs about 2.7 times its window passes. The default overlap was chosen for serving cost: at overlap
+0.25, with the same threshold, band and merge, tree recall is higher (0.764 against 0.720 on validation, 0.821 against
+0.771 on test) for about a third more window passes.
 
 The train, validation and test boxes were drawn the same way, so these scores say how well the model reproduces such
 boxes.

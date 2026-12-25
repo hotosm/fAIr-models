@@ -1,4 +1,4 @@
-ARG FAIR_PY_OPS_VERSION=0.6.0
+ARG FAIR_PY_OPS_VERSION=0.8.3
 # One fair-trees release for every stage: training, the ONNX export and serving must share
 # the library's preprocessing and decoding. This is the library's release tag.
 ARG FAIR_TREES_REF=v0.2.0

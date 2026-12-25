@@ -10,6 +10,7 @@ from typing import Annotated, Any
 
 from zenml import log_metadata, pipeline, step
 
+from fair.inference import predict_in_blocks
 from fair.stac.inputs import IMAGE_INPUT
 from fair.utils.data import resolve_directory, resolve_path
 from fair.zenml.instrumentation import log_evaluation_results, mlflow_training_context
@@ -278,7 +279,8 @@ def run_inference(
 ) -> Annotated[dict[str, Any], "predictions"]:
     from fair.serve.base import load_session
 
-    return predict(load_session(model_uri), input_images, inference_params)
+    # 16-tile blocks sharing 4 tiles: about 150 m at zoom 20, wider than a 120 m group window.
+    return predict_in_blocks(predict, load_session(model_uri), input_images, inference_params, block_size=16, stride=12)
 
 
 @pipeline

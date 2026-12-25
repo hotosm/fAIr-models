@@ -210,7 +210,11 @@ library itself refuses, with an error that names the parameter, a threshold outs
 metrics were scored with. This pack always hands the library one threshold, the caller's or 0.175, so a fine-tune's
 model file stores the item's default, 0.175, for both classes, the threshold fAIr serves it at. Live
 predictions keep only the boxes whose centre lies in the requested area; batch predictions keep every box on the given
-chips. Chips of several zoom levels are predicted separately.
+chips. Live predictions accept chips of several zoom levels and predict each zoom separately.
+
+Batch (offline) prediction runs over blocks of 16 x 16 tiles, one block at a time, and neighbouring blocks share 4
+tiles (about 150 m at zoom 20), which is wider than a 120 m group window at zoom 19 and 20 but not at zoom 21 (about
+75 m). Its tiles must share one zoom.
 
 ## Citation
 

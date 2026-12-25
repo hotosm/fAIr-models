@@ -715,6 +715,24 @@ def test_run_inference(
         assert west - margin <= lon <= east + margin and south - margin <= lat <= north + margin
 
 
+def test_run_inference_predicts_a_large_area_block_by_block(block_tile_counts) -> None:
+    from models.retinanet_tree_groups import pipeline
+
+    # 20 x 20 tiles in blocks of 16 at a stride of 12: two blocks a side, the second holding the last 8 tiles.
+    assert block_tile_counts(pipeline, "image") == [256, 128, 128, 64]
+
+
+def test_run_inference_refuses_mixed_zooms(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from models.retinanet_tree_groups.pipeline import run_inference
+
+    for zoom in (19, 20):
+        (tmp_path / f"OAM-1-1-{zoom}.tif").write_bytes(b"")
+    monkeypatch.setattr("fair.serve.base.load_session", lambda _uri: None)
+
+    with pytest.raises(ValueError, match=r"Tiles must share one zoom, got \[19, 20\]"):
+        run_inference.entrypoint("model.onnx", {"image": str(tmp_path)}, {})
+
+
 def test_predict_keeps_a_threshold_of_zero_for_both_classes(session: Any, one_chip: Path) -> None:
     from models.retinanet_tree_groups.pipeline import predict
 

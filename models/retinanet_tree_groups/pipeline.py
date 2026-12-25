@@ -279,7 +279,8 @@ def run_inference(
 ) -> Annotated[dict[str, Any], "predictions"]:
     from fair.serve.base import load_session
 
-    # 16-tile blocks sharing 4 tiles: about 150 m at zoom 20, wider than a 120 m group window.
+    # 16-tile blocks sharing 4 tiles: about 150 m at zoom 20, wider than a 120 m group window; at zoom 21 the overlap
+    # (about 75 m) is narrower than that window.
     return predict_in_blocks(predict, load_session(model_uri), input_images, inference_params, block_size=16, stride=12)
 
 

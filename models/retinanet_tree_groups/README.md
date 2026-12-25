@@ -214,7 +214,9 @@ chips. Live predictions accept chips of several zoom levels and predict each zoo
 
 Batch (offline) prediction runs over blocks of 16 x 16 tiles, one block at a time, and neighbouring blocks share 4
 tiles (about 150 m at zoom 20), which is wider than a 120 m group window at zoom 19 and 20 but not at zoom 21 (about
-75 m). Its tiles must share one zoom.
+75 m). Its tiles must share one zoom. A merged tree group wider than the 4-tile overlap can be cut at a block edge;
+each block keeps or drops its piece by that piece's own representative point, so such a group can come out split, twice
+or missing.
 
 ## Citation
 

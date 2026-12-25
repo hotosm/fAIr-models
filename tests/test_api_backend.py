@@ -208,6 +208,7 @@ def test_init_bootstraps_collections_via_post_and_put() -> None:
     methods = {(method, path.split("/")[-1]) for method, path in seen}
     assert ("PUT", "datasets") in methods
     assert ("POST", "collections") in methods
+    assert ("GET", "predictions") in methods
 
 
 def test_init_attaches_bearer_token_via_constructor(monkeypatch: pytest.MonkeyPatch) -> None:

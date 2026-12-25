@@ -17,9 +17,14 @@ LABELS_LAYER = "labels"
 LABELS_PARQUET = "labels.parquet"
 TILES_PARQUET = "tiles.parquet"
 IMAGERY_PMTILES = "imagery.pmtiles"
+IMAGERY_COG = "imagery.tif"
 LABELS_PMTILES = "labels.pmtiles"
 IMAGERY_QUALITIES: dict[str, int | None] = {"lossless": None, "high": 90, "medium": 80}
 DEFAULT_IMAGERY_QUALITY = "high"
+IMAGERY_FORMATS = ("pmtiles", "cog")
+DEFAULT_IMAGERY_FORMAT = "pmtiles"
+# GDAL still goes through every empty block of a sparse COG, so far-apart chips take very long.
+MAX_COG_GRID_TILES = 1_000_000
 
 Chips = dict[str, Path | UPath]
 Bounds = tuple[float, float, float, float]
@@ -51,16 +56,26 @@ def _local_chip(chip: Path | UPath) -> Iterator[Path]:
         yield Path(tmp) / chip.name
 
 
+def first_chip_width(chips_href: str) -> int:
+    import rasterio
+
+    chips = collect_chips([UPath(chips_href)])
+    with _local_chip(chips[min(chips)]) as path, rasterio.open(path) as src:
+        return src.width
+
+
 def chip_bounds(chips: Chips) -> dict[str, Bounds]:
     import rasterio
     from rasterio.warp import transform_bounds
 
     bounds = {}
-    for chip_id, chip in chips.items():
-        with _local_chip(chip) as path, rasterio.open(path) as src:
-            if src.crs is None:
-                raise ValueError(f"Chip {chip.name} is not georeferenced")
-            bounds[chip_id] = transform_bounds(src.crs, "EPSG:4326", *src.bounds)
+    # With AWS keys in the environment, each rasterio.open outside an Env creates its own boto3 session.
+    with rasterio.Env.from_defaults():
+        for chip_id, chip in chips.items():
+            with _local_chip(chip) as path, rasterio.open(path) as src:
+                if src.crs is None:
+                    raise ValueError(f"Chip {chip.name} is not georeferenced")
+                bounds[chip_id] = transform_bounds(src.crs, "EPSG:4326", *src.bounds)
     return bounds
 
 
@@ -183,6 +198,67 @@ def write_imagery_pmtiles(
         )
 
 
+def write_imagery_cog(tiles: dict[Any, Path | UPath], target: Path, quality: str = DEFAULT_IMAGERY_QUALITY) -> None:
+    """Mosaic the chips into one Cloud Optimized GeoTIFF in EPSG:3857, masked where the chips have no imagery."""
+    if quality not in IMAGERY_QUALITIES:
+        raise ValueError(f"imagery quality must be one of {sorted(IMAGERY_QUALITIES)}, got {quality!r}")
+    import mercantile
+    import rasterio
+    import rasterio.shutil
+    from rasterio.enums import ColorInterp
+    from rasterio.transform import from_origin
+
+    def pixel_bands(src: Any) -> list[int]:
+        return [band for band, use in enumerate(src.colorinterp, 1) if use != ColorInterp.alpha]
+
+    columns, rows = [tile.x for tile in tiles], [tile.y for tile in tiles]
+    west, north = min(columns), min(rows)
+    width, height = max(columns) - west + 1, max(rows) - north + 1
+    if width * height > MAX_COG_GRID_TILES:
+        raise ValueError(
+            f"The chips span a grid of {width} x {height} tiles, too sparse for one COG; use PMTiles imagery instead"
+        )
+    first_tile, first_chip = next(iter(tiles.items()))
+    with _local_chip(first_chip) as path, rasterio.open(path) as src:
+        size, count, dtype = src.width, len(pixel_bands(src)), src.dtypes[0]
+    bounds = mercantile.xy_bounds(mercantile.Tile(west, north, first_tile.z))
+    pixel = (bounds.right - bounds.left) / size
+    lossy = IMAGERY_QUALITIES[quality] is not None and count == 3 and dtype == "uint8"
+    compression = {"compress": "JPEG", "quality": IMAGERY_QUALITIES[quality]} if lossy else {"compress": "DEFLATE"}
+    with tempfile.TemporaryDirectory(prefix="fair-cog-", dir=target.parent) as tmp:
+        mosaic = Path(tmp) / "mosaic.tif"
+        with rasterio.open(
+            mosaic,
+            "w",
+            driver="GTiff",
+            width=width * size,
+            height=height * size,
+            count=count,
+            dtype=dtype,
+            crs="EPSG:3857",
+            transform=from_origin(bounds.left, bounds.top, pixel, pixel),
+            tiled=True,
+            blockxsize=256,
+            blockysize=256,
+            compress="DEFLATE",
+            sparse_ok=True,
+            bigtiff="IF_SAFER",
+            alpha="UNSPECIFIED",
+        ) as dst:
+            for tile, chip in tiles.items():
+                with _local_chip(chip) as path, rasterio.open(path) as src:
+                    bands = pixel_bands(src)
+                    if (src.width, src.height, len(bands), src.dtypes[0]) != (size, size, count, dtype):
+                        raise ValueError(
+                            f"Chip {chip.name} differs in size, bands or type; a COG needs chips of one kind"
+                        )
+                    top, left = (tile.y - north) * size, (tile.x - west) * size
+                    window = ((top, top + size), (left, left + size))
+                    dst.write(src.read(bands), window=window)
+                    dst.write_mask(src.dataset_mask(), window=window)
+        rasterio.shutil.copy(mosaic, target, driver="COG", sparse_ok=True, bigtiff="IF_SAFER", **compression)
+
+
 def write_labels_parquet(features: list[dict[str, Any]], properties: list[str], target: Path) -> None:
     """Write the labels as GeoParquet 1.1 (bbox column, zstd, Hilbert-sorted), keeping `properties` as strings."""
     import geopandas as gpd
@@ -294,8 +370,13 @@ def write_bundle(
     out_dir: Path,
     imagery_quality: str = DEFAULT_IMAGERY_QUALITY,
     min_zoom: int | None = None,
+    imagery_format: str = DEFAULT_IMAGERY_FORMAT,
 ) -> dict[str, Path]:
-    """Write `labels.parquet`, `tiles.parquet`, `labels.pmtiles`, and imagery PMTiles for each tile-grid input."""
+    """Write the labels, tile index and imagery PMTiles of each tile-grid input; format `cog` adds a COG of each."""
+    import rasterio
+
+    if imagery_format not in IMAGERY_FORMATS:
+        raise ValueError(f"imagery format must be one of {IMAGERY_FORMATS}, got {imagery_format!r}")
     paths = {
         "labels_parquet": out_dir / LABELS_PARQUET,
         "tiles_parquet": out_dir / TILES_PARQUET,
@@ -303,22 +384,35 @@ def write_bundle(
     }
     write_labels_parquet(features, properties, paths["labels_parquet"])
     zoom = None
-    for index, (name, chips) in enumerate(chips_by_input.items()):
-        bounds = chip_bounds(chips)
-        tiles = grid_tiles(bounds)
-        if index == 0:
-            write_tiles_parquet(chips, bounds, paths["labels_parquet"], properties, paths["tiles_parquet"])
-            zoom = next(iter(tiles)).z if tiles else None
-        if tiles is None or not all(_rgb8(chip) for chip in chips.values()):
-            logger.warning(
-                "Input %s: chips are not distinct 8-bit RGB web-mercator tiles at one zoom; skipping imagery", name
+    with rasterio.Env.from_defaults():
+        for index, (name, chips) in enumerate(chips_by_input.items()):
+            bounds = chip_bounds(chips)
+            tiles = grid_tiles(bounds)
+            if index == 0:
+                write_tiles_parquet(chips, bounds, paths["labels_parquet"], properties, paths["tiles_parquet"])
+                zoom = next(iter(tiles)).z if tiles else None
+            single = len(chips_by_input) == 1
+            if imagery_format == "cog":
+                if tiles is None:
+                    raise ValueError(
+                        f"Input {name}: a COG needs chips that are distinct web-mercator tiles at one zoom"
+                    )
+                key = "imagery" if single else f"imagery_{name}"
+                paths[key] = out_dir / (IMAGERY_COG if single else f"imagery-{name}.tif")
+                write_imagery_cog(
+                    {tile: chips[chip_id] for tile, chip_id in tiles.items()}, paths[key], imagery_quality
+                )
+            if tiles is None or not all(_rgb8(chip) for chip in chips.values()):
+                logger.warning(
+                    "Input %s: chips are not distinct 8-bit RGB web-mercator tiles at one zoom; "
+                    "skipping imagery PMTiles",
+                    name,
+                )
+                continue
+            key = "imagery_pmtiles" if single else f"imagery_pmtiles_{name}"
+            paths[key] = out_dir / (IMAGERY_PMTILES if single else f"imagery-{name}.pmtiles")
+            write_imagery_pmtiles(
+                {tile: chips[chip_id] for tile, chip_id in tiles.items()}, paths[key], imagery_quality, min_zoom
             )
-            continue
-        single = len(chips_by_input) == 1
-        key = "imagery_pmtiles" if single else f"imagery_pmtiles_{name}"
-        paths[key] = out_dir / (IMAGERY_PMTILES if single else f"imagery-{name}.pmtiles")
-        write_imagery_pmtiles(
-            {tile: chips[chip_id] for tile, chip_id in tiles.items()}, paths[key], imagery_quality, min_zoom
-        )
     write_labels_pmtiles([paths["labels_parquet"]], zoom, paths["labels_pmtiles"], min_zoom)
     return paths

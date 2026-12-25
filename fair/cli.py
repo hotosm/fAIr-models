@@ -22,6 +22,7 @@ from fair.stac.constants import (
     BASE_MODELS_COLLECTION,
     DATASETS_COLLECTION,
     LOCAL_MODELS_COLLECTION,
+    PREDICTIONS_COLLECTION,
 )
 from fair.stac.inputs import IMAGE_INPUT
 
@@ -44,7 +45,7 @@ app.add_typer(knative_app, name="knative")
 
 _NAMESPACE_HELP = "KNative namespace (default: $FAIR_KNATIVE_NAMESPACE, else 'predict')"
 
-_COLLECTIONS = {BASE_MODELS_COLLECTION, DATASETS_COLLECTION, LOCAL_MODELS_COLLECTION}
+_COLLECTIONS = {BASE_MODELS_COLLECTION, DATASETS_COLLECTION, LOCAL_MODELS_COLLECTION, PREDICTIONS_COLLECTION}
 
 
 def _client() -> "FairClient":

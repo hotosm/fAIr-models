@@ -11,6 +11,7 @@ from fair.stac.collections import (
     create_base_models_collection,
     create_datasets_collection,
     create_local_models_collection,
+    create_predictions_collection,
 )
 from fair.stac.versioning import normalize_version_link_hrefs, prepare_api_links
 
@@ -60,6 +61,7 @@ class StacApiBackend:
             create_base_models_collection(),
             create_local_models_collection(),
             create_datasets_collection(),
+            create_predictions_collection(),
         ):
             self._upsert_collection(collection)
 

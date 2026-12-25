@@ -12,6 +12,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - add ZenML integration for model promotion and STAC catalog synchronization
 - implement STAC catalog management and builders for datasets and models
 
+## v0.9.0 (2026-12-25)
+
+### Feat
+
+- write dataset COGs from the existing WebP tiles
+- add COG imagery, label counts and citation to dataset items
+
 ## v0.8.3 (2026-12-25)
 
 ### Fix

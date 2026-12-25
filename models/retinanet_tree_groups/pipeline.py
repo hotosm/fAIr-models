@@ -2,6 +2,7 @@
 MIT-licensed `fair_trees` library; this module only adapts fAIr's step contract to it. Library and torch imports
 stay inside the functions, so that importing this module needs neither."""
 
+import json
 import os
 import tempfile
 from pathlib import Path
@@ -140,12 +141,21 @@ def train_model(
     model_name: str | None = None,
     base_model_id: str | None = None,
     dataset_id: str | None = None,
-) -> tuple[Annotated[bytes, "trained_model_artifact"], Annotated[dict[str, Any], "serving_metadata"]]:
+) -> tuple[
+    Annotated[bytes, "trained_model_artifact"],
+    Annotated[dict[str, Any], "serving_metadata"],
+    Annotated[dict[str, Any], "point_crowns"],
+]:
     """Fine-tune on the train chips with `fair_trees.train.fine_tune`, validating on the val chips, and log the
     train and val loss (classification + box regression) of each epoch.
 
-    Returns the best epoch's state dict (`best.pt` bytes) and the thresholds and windows `export_onnx` writes
-    into the model: steps run in separate pods, so they travel as an artifact, not as files.
+    When fewer than half of the tree points have a usable diameter, the library first sizes the bare points
+    by the start model's own detections (per-tree crowns) and trains on those labels, with ignore zones.
+
+    Returns the best epoch's state dict (`best.pt` bytes), the thresholds and windows `export_onnx` writes
+    into the model, and the sized labels, ignore zones and sizing stats (`labels`, `ignore`, `stats`; empty
+    when no point was sized) that `evaluate_model` scores against: steps run in separate pods, so they travel
+    as artifacts, not as files.
     """
     import mlflow
     from fair_trees.params import CLASSES
@@ -173,6 +183,7 @@ def train_model(
                 num_workers=0,  # the pods' /dev/shm is 64 MB, too small for DataLoader workers
                 device=_device(),
                 tmp_dir=work / "staging",
+                point_crowns=True,  # the library sizes points only when fewer than half have a diameter
             )
         log_loss_history(
             [row["train/loss_cls"] + row["train/loss_reg"] for row in result.history],
@@ -184,7 +195,13 @@ def train_model(
             "thresholds": {name: default for name in CLASSES[:num_classes]},
             "windows": dict(WINDOWS_M),
         }
-        return result.best_checkpoint.read_bytes(), serving_metadata
+        point_crowns: dict[str, Any] = {}
+        if result.point_crowns is not None:
+            point_crowns = {
+                key: json.loads((result.point_crowns / name).read_text())
+                for key, name in (("labels", "labels.geojson"), ("ignore", "ignore.geojson"), ("stats", "stats.json"))
+            }
+        return result.best_checkpoint.read_bytes(), serving_metadata, point_crowns
 
 
 @step
@@ -196,9 +213,13 @@ def evaluate_model(
     split_info: dict[str, Any],
     base_model_weights: str,
     class_names: list[str] | None = None,
+    point_crowns: dict[str, Any] | None = None,
 ) -> Annotated[dict[str, Any], "metrics"]:
     """Per-class precision, recall and F1 on the val chips, at the settings fAIr serves the model with, for the
     fine-tuned model and, as its baseline, the base model.
+
+    Both are scored against the labels training used: `train_model`'s sized labels and ignore zones when it
+    sized the tree points, else the dataset's labels file.
 
     The torch models run here, not the exported ONNX: `fair_trees.evaluate` slides the serving windows over each
     val mosaic and decodes with the serving parameters (threshold, overlap, edge band, group merge) and decode
@@ -210,14 +231,23 @@ def evaluate_model(
     from fair_trees.train import build_model, torch_run_fn
 
     chips_dir = _chips_dir(dataset_chips)
-    regions = load_fair_dataset(
-        [chips_dir / name for name in split_info["val_chip_names"]], _labels_file(dataset_labels), split="val"
-    )
     device = torch.device(_device())
-    metrics = _scores(torch_run_fn(build_model(trained_model, trainable_layers=0).eval(), device), regions)
     with tempfile.TemporaryDirectory() as tmp:
+        # The regions read their label and ignore files while they are scored, so both stay until then.
+        labels_path, ignore_path = _labels_file(dataset_labels), None
+        if point_crowns:
+            labels_path, ignore_path = Path(tmp) / "labels.geojson", Path(tmp) / "ignore.geojson"
+            labels_path.write_text(json.dumps(point_crowns["labels"]))
+            ignore_path.write_text(json.dumps(point_crowns["ignore"]))
+        regions = load_fair_dataset(
+            [chips_dir / name for name in split_info["val_chip_names"]],
+            labels_path,
+            split="val",
+            ignore_path=ignore_path,
+        )
+        metrics = _scores(torch_run_fn(build_model(trained_model, trainable_layers=0).eval(), device), regions)
         base = build_model(_start_weights(base_model_weights, Path(tmp) / "base"), trainable_layers=0).eval()
-    log_baseline_metrics(_scores(torch_run_fn(base, device), regions))
+        log_baseline_metrics(_scores(torch_run_fn(base, device), regions))
     log_evaluation_results(metrics)
     return metrics
 
@@ -264,7 +294,7 @@ def training_pipeline(
         dataset_labels=dataset_labels,
         hyperparameters=hyperparameters,
     )
-    trained_model, serving_metadata = train_model(
+    trained_model, serving_metadata, point_crowns = train_model(
         dataset_chips=dataset_chips,
         dataset_labels=dataset_labels,
         base_model_weights=base_model_weights,
@@ -279,6 +309,7 @@ def training_pipeline(
         hyperparameters=hyperparameters,
         split_info=split_info,
         base_model_weights=base_model_weights,
+        point_crowns=point_crowns,
     )
     export_onnx(trained_model=trained_model, hyperparameters=hyperparameters, serving_metadata=serving_metadata)
 

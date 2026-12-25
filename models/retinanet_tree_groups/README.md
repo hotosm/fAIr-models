@@ -97,9 +97,10 @@ boxes.
 - Tree groups are much weaker than trees (test F1 0.330 against 0.685 at the fAIr defaults). Most OSM tree data maps
   single trees only, so a mapper's fine-tune seldom has group labels to learn from.
 - Boxes are approximate. The model draws axis-aligned boxes, not crown outlines. In a fAIr dataset an OSM tree is a
-  point, so its label box is a square of its `diameter_crown` tag or, without one, of a 4 m default (see Usage). The
-  base model learned redrawn crown boxes, which are often larger than these squares and off the point, so a fine-tune's
-  validation scores, measured against the tag squares, can come out lower than the scores above.
+  point, so its label box is a square of its `diameter_crown` tag or, without one, a box sized from the start model's
+  detections (see Usage). The base model learned redrawn crown boxes, which are often larger than the tag squares and
+  off the point, so a fine-tune's validation scores, measured against these label boxes, can come out lower than the
+  scores above.
 - One training run with one seed stands behind the scores, and the redrawn boxes were not checked against crowns
   measured in the field beyond the 46 used for the edge correction.
 - Outside labelled tree-group polygons, every chip of a fAIr dataset counts as fully mapped: a tree there that the
@@ -134,15 +135,15 @@ training. Labels are read as follows. A feature's OSM `natural` tag decides its 
 `tree_group`; otherwise the `label` number does (1 tree, 2 tree_group, missing means tree). A tree point becomes a
 square crown with the side given by its `diameter_crown` tag in metres (values such as "3", "3m" or "3,5 m"; above 30 m
 counts as missing). Tree points without a usable diameter are handled per labels file: when at least half of the
-file's tree points have one, the others are masked (left out of training and scoring); otherwise they become 4 m
-squares. A tree polygon becomes one box per polygon part, and a tree_group polygon one box around all of its parts.
-Tree_group points and lines are skipped.
+file's tree points have one, the others are masked (left out of training and scoring); otherwise they get per-tree
+crowns (see below). A tree polygon becomes one box per polygon part, and a tree_group polygon one box around all of
+its parts. Tree_group points and lines are skipped.
 
 The item accepts point and polygon labels (`fair:label_geometry_types`); a dataset of lines is refused before
 training. A fAIr dataset has one geometry type, so tree points and tree-group polygons never come in one dataset: a
 point dataset trains trees (tree_group points are skipped), and a polygon dataset trains tree groups and any trees
-mapped as areas. In a point dataset, the tree points without a usable `diameter_crown` are masked or become 4 m
-squares, as described above.
+mapped as areas. In a point dataset, the tree points without a usable `diameter_crown` are masked or get per-tree
+crowns, as described above.
 
 The sample dataset that CI trains and predicts on, in `sample/`, is one COG, `image.tif`, of 64 zoom-20 chips of
 Freetown (about 300 m square), and `labels.parquet` with the 191 OSM `natural=tree` points on them, all with a
@@ -171,6 +172,16 @@ scoring leaves out both the tree labels and the tree predictions there. A datase
 example single trees without groups) trains that class, and the model keeps the base model's detection of the other.
 Data whose labels fall on no train chip is refused before training, with a message to check that the labels cover the
 chips' area.
+
+Per-tree crowns turn on only when fewer than half of the tree points have a usable diameter. Training then first sizes
+the points without one by the start model's own detections over the train and validation chips. A start-model
+detection scoring at least 0.2 that covers exactly one point gives that point its own box, if the box is 3 to 9 m.
+Other points get a square of the median matched crown size; this needs at least 30 matches on the train chips,
+otherwise the square is 4 m. Detections scoring at least 0.1 that overlap no label become ignore zones, so trees the
+labels miss are not learned as background. In Nungwi, a fine-tune on OSM tree points sized this way was level on point
+score with a fine-tune on crown boxes drawn by an agentic annotation tool. The validation scores of such a run, for the
+fine-tune and the base model alike, are measured against these sized labels and ignore zones. The boxes come from the
+base model's own detections, so they slightly favour the base model.
 
 The training settings, with their defaults and allowed ranges, are:
 

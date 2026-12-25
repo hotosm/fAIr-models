@@ -39,7 +39,7 @@ The model code, preprocessing, sliding-window prediction, fine-tuning and scorin
   true on a tree whose box centre lies inside a tree-group box predicted on the same chips, false on other trees, and
   null on tree groups. In live predictions it is set before the result is cut to the requested area, so a tree can say
   `true` while its group's centre lies outside the area and the group is not returned.
-- Both container images take `fair_trees` from its GitHub repository at the library's `v0.2.0` release tag, the
+- Both container images take `fair_trees` from its GitHub repository at the library's `v0.2.1` release tag, the
   `FAIR_TREES_REF` argument of the Dockerfile. A library change reaches fAIr only after that argument moves to a newer
   release.
 

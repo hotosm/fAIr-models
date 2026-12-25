@@ -270,7 +270,7 @@ def test_train_model(
     assert serving_metadata["thresholds"] == {"tree": PICKED_THRESHOLD, "tree_group": PICKED_THRESHOLD}
 
 
-def test_train_model_validates_at_the_serving_settings(
+def test_train_model_passes_every_hyperparameter(
     toy_chips: Path,
     toy_labels: Path,
     base_weights: str,
@@ -302,9 +302,8 @@ def test_train_model_validates_at_the_serving_settings(
     # Without it the library validates, picks thresholds and stops early at its own defaults (overlap 0.5).
     [(args, kwargs)] = calls
     assert kwargs["val_params"] == pipeline._serving_params()
-    # The split keys are split_dataset's; fine_tune gets the training keys and the class count.
-    training_keys = ("trainable_layers", "epochs", "batch_size", "learning_rate", "patience")
-    assert args[3] == {**{key: base_hyperparameters[key] for key in training_keys}, "num_classes": 2}
+    # Every key fAIr sends, and the class count: the library reads the training keys it knows and skips the rest.
+    assert args[3] == {**base_hyperparameters, "num_classes": 2}
 
 
 def test_train_model_on_tree_only_data_keeps_tree_group(
@@ -447,9 +446,19 @@ def test_evaluate_model_logs_baseline(
 
     from models.retinanet_tree_groups import pipeline
 
-    # The fine-tuned model is the stand-in that finds every label; the base model is the random one.
-    stub_model = object()
-    monkeypatch.setattr(pipeline, "_restore", lambda checkpoint: stub_model)
+    # The fine-tuned model (built from the checkpoint's bytes) is the stand-in that finds every label; the base
+    # model (built from its file) is the random one.
+    class StubModel:
+        def eval(self) -> "StubModel":
+            return self
+
+    stub_model = StubModel()
+    real_build_model = fair_trees.train.build_model
+
+    def build_model(weights: Any, **kwargs: Any) -> Any:
+        return stub_model if isinstance(weights, bytes) else real_build_model(weights, **kwargs)
+
+    monkeypatch.setattr("fair_trees.train.build_model", build_model)
     real_run_fn = fair_trees.train.torch_run_fn
 
     def torch_run_fn(model: Any, device: Any) -> Any:

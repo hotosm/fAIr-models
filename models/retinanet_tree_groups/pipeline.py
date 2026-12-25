@@ -28,7 +28,6 @@ SPLIT_DESCRIPTION = (
     "borders, so they stay on one side. "
     "Chips must be named OAM-x-y-z.tif; chips with other names are not read."
 )
-TRAINING_KEYS = ("trainable_layers", "epochs", "batch_size", "learning_rate", "patience")  # passed to fine_tune
 
 
 def _device() -> str:
@@ -76,29 +75,17 @@ def _start_weights(base_model_weights: str, directory: Path) -> Path:
     return weights
 
 
-def _restore(checkpoint: bytes) -> Any:
-    from fair_trees.train import build_model
-
-    with tempfile.TemporaryDirectory() as tmp:
-        path = Path(tmp) / "model.pt"
-        path.write_bytes(checkpoint)
-        return build_model(path, trainable_layers=0).eval()
-
-
 def _scores(run_fn: Any, regions: list[Any]) -> dict[str, Any]:
     """Per-class precision, recall, F1 and label count of `run_fn` on `regions`, at the serving settings."""
-    from fair_trees.evaluate import evaluate_units, region_units
-    from fair_trees.params import CLASSES
+    from fair_trees.evaluate import class_scores
 
-    params = _serving_params()
     scores: dict[str, Any] = {}
-    for index, name in enumerate(CLASSES):
-        report = evaluate_units(run_fn, region_units(regions, label=index + 1), params, class_index=index)
+    for name, score in class_scores(run_fn, regions, _serving_params()).items():
         scores |= {
-            f"precision_{name}": round(float(report.precision), 4),
-            f"recall_{name}": round(float(report.recall), 4),
-            f"f1_{name}": round(float(report.f1), 4),
-            f"val_{name}s": int(sum(unit["tp"] + unit["fn"] for unit in report.units)),
+            f"precision_{name}": round(float(score.precision), 4),
+            f"recall_{name}": round(float(score.recall), 4),
+            f"f1_{name}": round(float(score.f1), 4),
+            f"val_{name}s": int(score.labels),
         }
     return scores
 
@@ -113,7 +100,7 @@ def split_dataset(
     from fair_trees.dataset import spatial_split
     from fair_trees.params import parse_split_params
 
-    cfg = parse_split_params({key: hyperparameters[key] for key in ("val_ratio", "block_size")})
+    cfg = parse_split_params(hyperparameters)
     chip_names = _chip_names(_chips_dir(dataset_chips))
     if not chip_names:
         raise FileNotFoundError(f"no OAM-x-y-z.tif chips found at {dataset_chips[IMAGE_INPUT]}")
@@ -179,7 +166,7 @@ def train_model(
                 [chips_dir / name for name in split_info["train_chip_names"]],
                 [chips_dir / name for name in split_info["val_chip_names"]],
                 _labels_file(dataset_labels),
-                {**{key: hyperparameters[key] for key in TRAINING_KEYS}, "num_classes": num_classes},
+                {**hyperparameters, "num_classes": num_classes},
                 weights=weights,
                 out_dir=work / "run",
                 on_epoch_end=log_epoch,
@@ -230,7 +217,7 @@ def evaluate_model(
         [chips_dir / name for name in split_info["val_chip_names"]], _labels_file(dataset_labels), split="val"
     )
     device = torch.device(_device())
-    metrics = _scores(torch_run_fn(_restore(trained_model), device), regions)
+    metrics = _scores(torch_run_fn(build_model(trained_model, trainable_layers=0).eval(), device), regions)
     with tempfile.TemporaryDirectory() as tmp:
         base = build_model(_start_weights(base_model_weights, Path(tmp) / "base"), trainable_layers=0).eval()
     log_baseline_metrics(_scores(torch_run_fn(base, device), regions))
@@ -247,9 +234,12 @@ def export_onnx(
     """The raw network (`images` -> `cls_logits`, `bbox_regression`) via `fair_trees.export.export_onnx_bytes`,
     which checks it with `onnx.checker`; the thresholds and windows go into the model's metadata."""
     from fair_trees.export import export_onnx_bytes
+    from fair_trees.train import build_model
 
     return export_onnx_bytes(
-        _restore(trained_model), thresholds=serving_metadata["thresholds"], windows=serving_metadata["windows"]
+        build_model(trained_model, trainable_layers=0).eval(),
+        thresholds=serving_metadata["thresholds"],
+        windows=serving_metadata["windows"],
     )
 
 

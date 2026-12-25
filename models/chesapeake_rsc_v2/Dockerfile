@@ -1,4 +1,4 @@
-ARG FAIR_PY_OPS_VERSION=0.8.2
+ARG FAIR_PY_OPS_VERSION=0.8.3
 
 # Training and batch inference dependencies.
 FROM ghcr.io/astral-sh/uv:0.11.8-python3.13-trixie-slim AS builder

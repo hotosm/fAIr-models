@@ -66,6 +66,8 @@ on 46 crowns that a person had measured by hand. 91,901 trees got a box; 2,663 t
 continuous canopy are masked, and 1,038 points with no tree under them were dropped. The tree-group polygons were not
 changed. Release `v0.1.0` of the weights was trained on the tag squares.
 
+## Accuracy
+
 The scores below are F1 on HOT's Freetown trees and tree groups, with trees scored against the redrawn crown boxes, at
 zoom 20 only: zoom 19 and 21 imagery was used in training but not scored. Predicted and labelled boxes are matched
 one-to-one (Hungarian matching) and a pair counts when its IoU is above 0.4. Some other packs, such as
@@ -78,6 +80,8 @@ from training and from picking thresholds; the validation part covers about 5.9 
 | fAIr defaults: confidence 0.175 for both classes, overlap 0.125, merge `overlap`  | 0.723     | 0.483           | 0.685      | 0.330            |
 | Model card: confidence 0.2 trees and 0.175 groups, overlap 0.5, merge `drop_edge` | 0.750     | 0.484           | 0.732      | 0.312            |
 
+<!-- test scores pending -->
+
 fAIr serves this pack at the first setting, with the pack's edge band of 2%, so the first row is the one that describes
 predictions on fAIr. The model card quotes the second row: the per-class thresholds picked on validation, with the
 library's own defaults for window overlap, edge band (5%) and group merge (`drop_edge` drops tree-group boxes cut by a
@@ -88,6 +92,21 @@ about a third more window passes.
 
 The train, validation and test boxes were drawn the same way, so these scores say how well the model reproduces such
 boxes.
+
+`splits.geojson` maps these Freetown train, validation and test areas, one feature per split with its count of zoom-20
+tiles (38,705, 4,158 and 5,627), the counts the item gives in `fair:split`. It was made by merging the tile footprints
+of each split in the STAC tiles table of `hotosm/fAIr-guru-td-trees` (v0.1.0 and v0.1.1 assign every tile to the same
+split), with coordinates rounded to 6 decimals. The base weights' other training data, NeonTreeEvaluation and OAM-TCD,
+is not mapped in the file.
+
+The fine-tune example, `finetune-example.json`, is a rectangle of 10 x 10 zoom-20 tiles, about 380 m square, in Nungwi,
+Zanzibar, on OpenAerialMap drone imagery by the Commission for Lands, Revolutionary Government of Zanzibar
+(CC-BY-4.0). Its labels, `finetune-labels.geojson`, are the 410 OpenStreetMap `natural=tree` points inside the
+rectangle ((c) OpenStreetMap contributors, ODbL-1.0), taken from an OSM download of Nungwi's trees. None of them has a
+`diameter_crown`, so a fine-tune sizes them with per-tree crowns. The base model did not train there: the area lies
+outside the Freetown data, no OAM-TCD image intersects it (checked against the image bounds in the `restor/tcd` and
+`restor/tcd-nc` metadata; the nearest is about 4 km away), and the NEON sites of NeonTreeEvaluation are in the United
+States.
 
 ## Limitations
 

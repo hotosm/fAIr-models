@@ -1,0 +1,65 @@
+{
+  "type": "Feature",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://stac-extensions.github.io/label/v1.0.1/schema.json",
+    "https://stac-extensions.github.io/web-map-links/v1.3.0/schema.json"
+  ],
+  "id": "retinanet-tree-groups-finetune-example",
+  "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+      [
+        [39.294662, -5.731119],
+        [39.298096, -5.731119],
+        [39.298096, -5.727703],
+        [39.294662, -5.727703],
+        [39.294662, -5.731119]
+      ]
+    ]
+  },
+  "bbox": [39.294662, -5.731119, 39.298096, -5.727703],
+  "properties": {
+    "title": "Nungwi, Zanzibar: OpenStreetMap trees",
+    "description": "Every OpenStreetMap natural=tree point (© OpenStreetMap contributors, ODbL-1.0) in a 10 x 10 tile zoom-20 rectangle of Nungwi, Zanzibar, about 380 m square, on OpenAerialMap drone imagery by the Commission for Lands, Revolutionary Government of Zanzibar (CC-BY-4.0). The base model didn't train on this area. The points carry no crown size (no diameter_crown tag), so fine-tuning sizes them with per-tree crowns.",
+    "datetime": "2026-12-25T00:00:00Z",
+    "dataset:zoom": 20,
+    "dataset:labels": 410,
+    "label:description": "OpenStreetMap natural=tree points, without a crown size.",
+    "label:type": "vector",
+    "label:properties": ["class"],
+    "label:classes": [
+      {
+        "name": "class",
+        "classes": ["tree"]
+      }
+    ],
+    "label:tasks": ["detection"],
+    "label:methods": ["manual"],
+    "label:overviews": [
+      {
+        "property_key": "class",
+        "counts": [
+          {
+            "name": "tree",
+            "count": 410
+          }
+        ]
+      }
+    ]
+  },
+  "links": [
+    {
+      "rel": "xyz",
+      "href": "https://api.imagery.hotosm.org/raster/collections/openaerialmap/tiles/WebMercatorQuad/{z}/{x}/{y}?assets=visual&ids=5b1023762b6a08001185f393",
+      "title": "image"
+    }
+  ],
+  "assets": {
+    "labels": {
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/retinanet_tree_groups/finetune-labels.geojson",
+      "type": "application/geo+json",
+      "roles": ["labels", "labels-vector"]
+    }
+  }
+}

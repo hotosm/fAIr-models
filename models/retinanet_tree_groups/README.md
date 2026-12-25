@@ -97,10 +97,10 @@ boxes.
 - Tree groups are much weaker than trees (test F1 0.330 against 0.685 at the fAIr defaults). Most OSM tree data maps
   single trees only, so a mapper's fine-tune seldom has group labels to learn from.
 - Boxes are approximate. The model draws axis-aligned boxes, not crown outlines. In a fAIr dataset an OSM tree is a
-  point, so its label box is a square of its `diameter_crown` tag or, without one, a box sized from the start model's
-  detections (see Usage). The base model learned redrawn crown boxes, which are often larger than the tag squares and
-  off the point, so a fine-tune's validation scores, measured against these label boxes, can come out lower than the
-  scores above.
+  point, so its label box is a square of its `diameter_crown` tag; without one, the point is masked or given a
+  per-tree crown (see Usage). The base model learned redrawn crown boxes, which are often larger than the tag squares
+  and off the point, so a fine-tune's validation scores, measured against these label boxes, can come out lower than
+  the scores above.
 - One training run with one seed stands behind the scores, and the redrawn boxes were not checked against crowns
   measured in the field beyond the 46 used for the edge correction.
 - Outside labelled tree-group polygons, every chip of a fAIr dataset counts as fully mapped: a tree there that the
@@ -176,12 +176,12 @@ chips' area.
 Per-tree crowns turn on only when fewer than half of the tree points have a usable diameter. Training then first sizes
 the points without one by the start model's own detections over the train and validation chips. A start-model
 detection scoring at least 0.2 that covers exactly one point gives that point its own box, if the box is 3 to 9 m.
-Other points get a square of the median matched crown size; this needs at least 30 matches on the train chips,
-otherwise the square is 4 m. Detections scoring at least 0.1 that overlap no label become ignore zones, so trees the
-labels miss are not learned as background. In Nungwi, a fine-tune on OSM tree points sized this way was level on point
-score with a fine-tune on crown boxes drawn by an agentic annotation tool. The validation scores of such a run, for the
-fine-tune and the base model alike, are measured against these sized labels and ignore zones. The boxes come from the
-base model's own detections, so they slightly favour the base model.
+Other points get a square of the median matched crown size, clamped to 3 to 9 m; this needs at least 30 matches on
+the train chips, otherwise the square is 4 m. Detections scoring at least 0.1 that overlap no label become ignore
+zones, so trees the labels miss are not learned as background. In Nungwi, a fine-tune on OSM tree points sized this
+way was level on point score with a fine-tune on crown boxes drawn by an agentic annotation tool. The validation
+scores of such a run, for the fine-tune and the base model alike, are measured against these sized labels and ignore
+zones. The boxes come from the base model's own detections, so they slightly favour the base model.
 
 The training settings, with their defaults and allowed ranges, are:
 

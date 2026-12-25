@@ -324,7 +324,9 @@ folder of that input's chips. Three paths call it:
 | Tests                                     | `predict` with a stubbed ONNX session                                                                                                                                         | `test`                 |
 
 `inference_pipeline` has one step, `run_inference`, that loads the session with
-`fair.serve.base.load_session(model_uri)` and returns `predict(session, input_images, inference_params)`.
+`fair.serve.base.load_session(model_uri)` and returns
+`fair.inference.predict_in_blocks(predict, session, input_images, inference_params)`, which calls `predict`
+on overlapping blocks of `OAM-x-y-z.tif` tiles and merges the features so each comes back once.
 
 Live serving also passes `bbox`, the requested area, when `predict` takes a `bbox` keyword. The
 `inference.` keys in `mlm:hyperparameters` declare the `params` it accepts. Admins deploy the

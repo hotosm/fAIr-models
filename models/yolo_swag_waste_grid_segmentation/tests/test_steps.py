@@ -225,3 +225,9 @@ def test_loss_history_without_epochs_fails(tmp_path: Path) -> None:
 
     with pytest.raises(ValueError, match="has no epochs"):
         _log_yolo_loss_history(SimpleNamespace(trainer=SimpleNamespace(save_dir=tmp_path)))
+
+
+def test_run_inference_predicts_a_large_area_block_by_block(block_tile_counts) -> None:
+    from models.yolo_swag_waste_grid_segmentation import pipeline
+
+    assert block_tile_counts(pipeline, "image") == [256, 96, 96, 36]

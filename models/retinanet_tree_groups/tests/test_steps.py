@@ -20,7 +20,7 @@ import numpy as np
 import pystac
 import pytest
 import torch
-from fair_trees.evaluate import MIN_PICK_GT, PRIOR_THRESHOLD
+from fair_trees.evaluate import PRIOR_THRESHOLD
 from fair_trees.georef import parse_oam_name, tile_bounds_4326
 from fair_trees.params import MAX_WINDOW_OVERLAP, THRESHOLDS_KEY, WINDOWS_KEY, parse_inference_params
 from fair_trees.train import build_model, checkpoint_num_classes
@@ -34,7 +34,7 @@ SPLIT_INFO_KEYS = {"strategy", "val_ratio", "seed", "train_count", "val_count", 
 BASE_WINDOWS = {"window_m": 60.0, "group_window_m": 120.0}
 DEFAULT_THRESHOLD = ITEM["properties"]["mlm:hyperparameters"]["inference.confidence_threshold"]
 TREES_PER_CHIP, GROUPS_PER_CHIP = 3, 1  # see conftest.py
-# Under MIN_PICK_GT val boxes the library picks its prior for a two-class model; the toy val set is that small.
+# Under the library's minimum of val boxes it picks its prior for a two-class model; the toy val set is that small.
 PICKED_THRESHOLD = PRIOR_THRESHOLD[2]
 # The random model scores every box near 0.02: below the item's default threshold, above 0.
 EVERY_BOX = {"confidence_threshold": 0.0}
@@ -264,10 +264,9 @@ def test_train_model(
         trained["head.classification_head.cls_logits.weight"], base["head.classification_head.cls_logits.weight"]
     )
     assert serving_metadata["windows"] == BASE_WINDOWS
-    # Both classes are scored on val, so both carry the library's pick, not the pack's default.
-    assert TREES_PER_CHIP * split_info["val_count"] < MIN_PICK_GT
+    # Validation picks another threshold for both classes; the model carries the item's default, the one fAIr serves.
     assert PICKED_THRESHOLD != DEFAULT_THRESHOLD
-    assert serving_metadata["thresholds"] == {"tree": PICKED_THRESHOLD, "tree_group": PICKED_THRESHOLD}
+    assert serving_metadata["thresholds"] == {"tree": DEFAULT_THRESHOLD, "tree_group": DEFAULT_THRESHOLD}
 
 
 def test_train_model_passes_every_hyperparameter(
@@ -327,8 +326,7 @@ def test_train_model_on_tree_only_data_keeps_tree_group(
     )
 
     assert checkpoint_num_classes(_state(checkpoint)) == 2
-    # Validation cannot pick a tree_group threshold without its labels: the model carries the default.
-    assert serving_metadata["thresholds"] == {"tree": PICKED_THRESHOLD, "tree_group": DEFAULT_THRESHOLD}
+    assert serving_metadata["thresholds"] == {"tree": DEFAULT_THRESHOLD, "tree_group": DEFAULT_THRESHOLD}
     assert serving_metadata["windows"] == BASE_WINDOWS
 
 

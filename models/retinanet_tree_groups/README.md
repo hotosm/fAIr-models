@@ -196,8 +196,8 @@ than the default and 0.5 about 2.7 times as many. `edge_band` (default 0.02, 0 t
 at a seam where tree boxes are dropped and group boxes merged. fAIr checks these ranges when it builds a request. The
 library itself refuses, with an error that names the parameter, a threshold outside 0 to 1 and an overlap outside 0 to
 0.5, but accepts any band from 0 to just under 0.5. Other parameters are dropped, so predictions use the settings the
-metrics were scored with. The per-class thresholds a fine-tune picks on validation are stored in its model file, but
-this pack always hands the library one threshold, the caller's or 0.175, so the stored ones are not used on fAIr. Live
+metrics were scored with. This pack always hands the library one threshold, the caller's or 0.175, so a fine-tune's
+model file stores the item's default, 0.175, for both classes, the threshold fAIr serves it at. Live
 predictions keep only the boxes whose centre lies in the requested area; batch predictions keep every box on the given
 chips. Chips of several zoom levels are predicted separately.
 

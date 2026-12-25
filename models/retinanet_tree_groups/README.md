@@ -205,9 +205,10 @@ detection scoring at least 0.2 that covers exactly one point gives that point it
 Other points get a square of the median matched crown size, clamped to 3 to 9 m; this needs at least 30 matches on
 the train chips, otherwise the square is 4 m. Detections scoring at least 0.1 that overlap no label become ignore
 zones, so trees the labels miss are not learned as background. In Nungwi, a fine-tune on OSM tree points sized this
-way was level on point score with a fine-tune on crown boxes drawn by an agentic annotation tool. The validation
-scores of such a run, for the fine-tune and the base model alike, are measured against these sized labels and ignore
-zones. The boxes come from the base model's own detections, so they slightly favour the base model.
+way was level on point F1 with a fine-tune on crown boxes drawn by an agentic annotation tool, but 0.061 behind on box
+F1 (0.596 against 0.657, from 0.389 for the base model). The validation scores of such a run, for the fine-tune and the
+base model alike, are measured against these sized labels and ignore zones. The boxes come from the base model's own
+detections, so they slightly favour the base model.
 
 The training settings, with their defaults and allowed ranges, are:
 

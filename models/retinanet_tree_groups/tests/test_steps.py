@@ -245,7 +245,7 @@ def test_train_model(
     from models.retinanet_tree_groups.pipeline import train_model
 
     split_info = _split(toy_chips, toy_labels, base_hyperparameters)
-    checkpoint, serving_metadata = train_model.entrypoint(
+    checkpoint, serving_metadata, point_crowns = train_model.entrypoint(
         dataset_chips={"image": str(toy_chips)},
         dataset_labels=str(toy_labels),
         base_model_weights=base_weights,
@@ -267,6 +267,19 @@ def test_train_model(
     # Validation picks another threshold for both classes; the model carries the item's default, the one fAIr serves.
     assert PICKED_THRESHOLD != DEFAULT_THRESHOLD
     assert serving_metadata["thresholds"] == {"tree": DEFAULT_THRESHOLD, "tree_group": DEFAULT_THRESHOLD}
+    # Every toy tree point has a diameter, so the library sizes none.
+    assert point_crowns == {}
+
+
+def _stub_fine_tune(best: Path, point_crowns: Path | None = None) -> tuple[list[Any], Any]:
+    """A `fine_tune` stand-in returning `best` as the best checkpoint, and the calls it got."""
+    calls: list[tuple[tuple[Any, ...], dict[str, Any]]] = []
+
+    def fine_tune(*args: Any, **kwargs: Any) -> Any:
+        calls.append((args, kwargs))
+        return type("Result", (), {"best_checkpoint": best, "history": [], "point_crowns": point_crowns})()
+
+    return calls, fine_tune
 
 
 def test_train_model_passes_every_hyperparameter(
@@ -280,14 +293,9 @@ def test_train_model_passes_every_hyperparameter(
 ) -> None:
     from models.retinanet_tree_groups import pipeline
 
-    calls: list[tuple[tuple[Any, ...], dict[str, Any]]] = []
     best = tmp_path / "best.pt"
     best.write_bytes(random_checkpoint)
-
-    def fine_tune(*args: Any, **kwargs: Any) -> Any:
-        calls.append((args, kwargs))
-        return type("Result", (), {"best_checkpoint": best, "history": []})()
-
+    calls, fine_tune = _stub_fine_tune(best)
     monkeypatch.setattr("fair_trees.train.fine_tune", fine_tune)
     pipeline.train_model.entrypoint(
         dataset_chips={"image": str(toy_chips)},
@@ -303,6 +311,44 @@ def test_train_model_passes_every_hyperparameter(
     assert kwargs["val_params"] == pipeline._serving_params()
     # Every key fAIr sends, and the class count: the library reads the training keys it knows and skips the rest.
     assert args[3] == {**base_hyperparameters, "num_classes": 2}
+    # The library sizes bare tree points only when fewer than half of them have a diameter.
+    assert kwargs["point_crowns"] is True
+
+
+def test_train_model_returns_sized_labels(
+    toy_chips: Path,
+    toy_labels: Path,
+    base_weights: str,
+    random_checkpoint: bytes,
+    base_hyperparameters: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    from models.retinanet_tree_groups import pipeline
+
+    best = tmp_path / "best.pt"
+    best.write_bytes(random_checkpoint)
+    folder = tmp_path / "point_crowns"
+    folder.mkdir()
+    sized = json.loads((toy_labels / "labels.geojson").read_text())
+    ignore = {"type": "FeatureCollection", "features": sized["features"][-1:]}
+    stats = {"points": 18, "matched": 12}
+    for name, content in (("labels", sized), ("ignore", ignore), ("stats", stats)):
+        (folder / f"{name}.{'json' if name == 'stats' else 'geojson'}").write_text(json.dumps(content))
+    _, fine_tune = _stub_fine_tune(best, folder)
+    monkeypatch.setattr("fair_trees.train.fine_tune", fine_tune)
+
+    _, _, point_crowns = pipeline.train_model.entrypoint(
+        dataset_chips={"image": str(toy_chips)},
+        dataset_labels=str(toy_labels),
+        base_model_weights=base_weights,
+        hyperparameters=base_hyperparameters,
+        split_info=_split(toy_chips, toy_labels, base_hyperparameters),
+        num_classes=2,
+    )
+
+    # The contents, not paths: the steps may run in separate containers.
+    assert point_crowns == {"labels": sized, "ignore": ignore, "stats": stats}
 
 
 def test_train_model_on_tree_only_data_keeps_tree_group(
@@ -316,7 +362,7 @@ def test_train_model_on_tree_only_data_keeps_tree_group(
     labels.write_text(json.dumps(collection))
     hyperparameters = {**base_hyperparameters, "batch_size": 2}
 
-    checkpoint, serving_metadata = train_model.entrypoint(
+    checkpoint, serving_metadata, _ = train_model.entrypoint(
         dataset_chips={"image": str(toy_chips)},
         dataset_labels=str(labels),
         base_model_weights=base_weights,
@@ -431,6 +477,56 @@ def test_evaluate_model_scores_each_class_against_its_own_labels(
     assert metrics["val_tree_groups"] == GROUPS_PER_CHIP * split_info["val_count"]
 
 
+def test_evaluate_model_scores_on_sized_labels(
+    toy_chips: Path,
+    toy_labels: Path,
+    random_checkpoint: bytes,
+    base_weights: str,
+    base_hyperparameters: dict[str, Any],
+    stub_run_fn: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import fair_trees.dataset
+
+    from models.retinanet_tree_groups import pipeline
+
+    collection = json.loads((toy_labels / "labels.geojson").read_text())
+    # The sized labels keep one tree per chip; the ignore zones are the groups.
+    trees = [f for f in collection["features"] if f["properties"]["tags"]["natural"] == "tree"]
+    groups = [f for f in collection["features"] if f["properties"]["tags"]["natural"] == "tree_group"]
+    point_crowns = {
+        "labels": {"type": "FeatureCollection", "features": trees[::TREES_PER_CHIP] + groups},
+        "ignore": {"type": "FeatureCollection", "features": groups},
+        "stats": {},
+    }
+    real_load = fair_trees.dataset.load_fair_dataset
+    loaded: list[tuple[Any, Any]] = []
+
+    def load_fair_dataset(chips: Any, labels_path: Path, **kwargs: Any) -> Any:
+        ignore_path = kwargs.get("ignore_path")
+        loaded.append((json.loads(labels_path.read_text()), ignore_path and json.loads(Path(ignore_path).read_text())))
+        return real_load(chips, labels_path, **kwargs)
+
+    monkeypatch.setattr("fair_trees.dataset.load_fair_dataset", load_fair_dataset)
+    monkeypatch.setattr("fair_trees.train.torch_run_fn", lambda model, device: stub_run_fn)
+    baseline: list[dict[str, Any]] = []
+    monkeypatch.setattr(pipeline, "log_baseline_metrics", baseline.append)
+    split_info = _split(toy_chips, toy_labels, base_hyperparameters)
+    metrics = pipeline.evaluate_model.entrypoint(
+        trained_model=random_checkpoint,
+        dataset_chips={"image": str(toy_chips)},
+        dataset_labels=str(toy_labels),
+        hyperparameters=base_hyperparameters,
+        split_info=split_info,
+        base_model_weights=base_weights,
+        point_crowns=point_crowns,
+    )
+
+    assert loaded == [(point_crowns["labels"], point_crowns["ignore"])]
+    # One labelled tree per val chip, for the fine-tuned model and the base alike.
+    assert metrics["val_trees"] == baseline[0]["val_trees"] == split_info["val_count"]
+
+
 def test_evaluate_model_logs_baseline(
     toy_chips: Path,
     toy_labels: Path,
@@ -499,7 +595,7 @@ def test_training_pipeline_scores_the_base_weights(monkeypatch: pytest.MonkeyPat
         return step
 
     monkeypatch.setattr(pipeline, "split_dataset", record("split_dataset", "split"))
-    monkeypatch.setattr(pipeline, "train_model", record("train_model", ("model", "serving")))
+    monkeypatch.setattr(pipeline, "train_model", record("train_model", ("model", "serving", "crowns")))
     monkeypatch.setattr(pipeline, "evaluate_model", record("evaluate_model", "metrics"))
     monkeypatch.setattr(pipeline, "export_onnx", record("export_onnx", "onnx"))
     pipeline.training_pipeline.entrypoint(
@@ -513,6 +609,7 @@ def test_training_pipeline_scores_the_base_weights(monkeypatch: pytest.MonkeyPat
     assert calls["evaluate_model"]["base_model_weights"] == "base.pt"
     assert calls["evaluate_model"]["trained_model"] == "model"
     assert calls["evaluate_model"]["split_info"] == "split"
+    assert calls["evaluate_model"]["point_crowns"] == "crowns"
 
 
 def test_export_onnx(random_checkpoint: bytes, base_hyperparameters: dict[str, Any]) -> None:

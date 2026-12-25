@@ -83,9 +83,7 @@ RUN --mount=type=cache,target=/python/.cache/uv \
     pyproj==3.8.0 \
     rasterio==1.5.2 \
     "fair-trees @ git+https://github.com/OmdenaAI/HOTOSM-fAIr-Trees@${FAIR_TREES_REF}"
-COPY models/__init__.py /app/models/__init__.py
-COPY models/retinanet_tree_groups /app/models/retinanet_tree_groups
-RUN rm -rf /app/models/retinanet_tree_groups/tests
+COPY models/retinanet_tree_groups/predict.py /app/models/retinanet_tree_groups/predict.py
 
 # Inference stage: distroless live-serving runtime.
 FROM gcr.io/distroless/python3-debian12:nonroot AS inference

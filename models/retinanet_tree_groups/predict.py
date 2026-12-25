@@ -24,8 +24,12 @@ WINDOWS_M = {"window_m": 60.0, "group_window_m": 120.0}
 def predict(
     session: Any, input_images: dict[str, str], params: dict[str, Any], bbox: list[float] | None = None
 ) -> dict[str, Any]:
-    """`fair_trees.serve.predict_session` over the chip mosaic at `inference_params(params)`, its features renamed
-    by `postprocess`.
+    """`fair_trees.serve.predict_session` over the chip mosaic, its features renamed by `postprocess`.
+
+    A caller sets only the `USER_INFERENCE_KEYS`, over `INFERENCE_DEFAULTS`; None and "" count as unset, 0 does not.
+    Other keys are dropped, so live serving decodes and merges as evaluate_model scored (the CI smoke test sends
+    `iou_threshold`, which the library would otherwise apply when merging boxes across windows). The library's
+    `parse_inference_params` refuses a value out of its range.
 
     The windows come from the model's metadata, and the caller's threshold (or the item's) serves both classes in
     place of the thresholds the model carries. `bbox` ([west, south, east, north] in EPSG:4326, what live serving
@@ -33,8 +37,13 @@ def predict(
     """
     from fair_trees.serve import predict_session
 
+    given = params or {}
+    merged = {
+        **INFERENCE_DEFAULTS,
+        **{key: given[key] for key in USER_INFERENCE_KEYS if given.get(key) not in (None, "")},
+    }
     chips = resolve_directory(input_images[IMAGE_INPUT])
-    return postprocess(predict_session(session, chips, inference_params(params), bbox=bbox))
+    return postprocess(predict_session(session, chips, merged, bbox=bbox))
 
 
 def preprocess(image_path: Any) -> Any:
@@ -72,15 +81,3 @@ def postprocess(raw_output: Any) -> Any:
 
     features = [{**feature, "properties": variables(feature["properties"])} for feature in raw_output["features"]]
     return {**raw_output, "features": features}
-
-
-def inference_params(params: dict[str, Any] | None) -> dict[str, Any]:
-    """`INFERENCE_DEFAULTS` with the caller's value of each `USER_INFERENCE_KEYS` key; None and "" count as unset,
-    0 does not. Other keys are dropped, so live serving decodes and merges as evaluate_model scored (the CI smoke
-    test sends `iou_threshold`, which the library would otherwise apply when merging boxes across windows). The
-    library's `parse_inference_params` refuses a value out of its range."""
-    given = params or {}
-    return {
-        **INFERENCE_DEFAULTS,
-        **{key: given[key] for key in USER_INFERENCE_KEYS if given.get(key) not in (None, "")},
-    }

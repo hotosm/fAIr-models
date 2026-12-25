@@ -669,12 +669,12 @@ def test_window_overlap_max_is_the_librarys() -> None:
     assert spec["window_overlap"]["max"] == MAX_WINDOW_OVERLAP
 
 
-def test_inference_params_ignores_undeclared_keys() -> None:
-    from models.retinanet_tree_groups.predict import INFERENCE_DEFAULTS, inference_params
+def test_predict_ignores_undeclared_keys(library_calls: list[tuple[Path, dict[str, Any]]], toy_chips: Path) -> None:
+    from models.retinanet_tree_groups.predict import INFERENCE_DEFAULTS, predict
 
-    given = {"group_merge": "join", "iou_threshold": 0.9, "edge_band": 0.03}
+    predict(None, {"image": str(toy_chips)}, {"group_merge": "join", "iou_threshold": 0.9, "edge_band": 0.03})
 
-    assert inference_params(given) == {**INFERENCE_DEFAULTS, "edge_band": 0.03}
+    assert library_calls == [(toy_chips, {**INFERENCE_DEFAULTS, "edge_band": 0.03})]
 
 
 def test_split_description_matches_item() -> None:

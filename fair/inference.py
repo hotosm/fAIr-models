@@ -29,15 +29,15 @@ def predict_in_blocks(
     block_size: int = 16,
     stride: int = 14,
 ) -> dict[str, Any]:
-    """Run `predict` per overlapping block of tiles and merge so each feature comes back once; objects wider than
-    the overlap (`block_size - stride` tiles) can be cut at a block edge."""
+    """Run `predict` per overlapping block of OAM-x-y-z tiles and merge the features, or once when no input has such
+    tiles; objects wider than the overlap (`block_size - stride` tiles) can be cut at a block edge."""
     if not 1 <= stride <= block_size:
         raise ValueError(f"stride must be between 1 and block_size ({block_size}), got {stride}")
     tiles = {name: _tiles(resolve_directory(href)) for name, href in input_images.items()}
     key_sets = {name: set(by_key) for name, by_key in tiles.items()}
-    keys = next(iter(key_sets.values()), set())
-    if not keys:
-        raise ValueError(f"No OAM-x-y-z.tif tiles found for inputs {sorted(input_images)}")
+    if not any(key_sets.values()):
+        return predict(session, input_images, params)
+    keys = next(iter(key_sets.values()))
     if any(other != keys for other in key_sets.values()):
         raise ValueError(f"Inputs {sorted(input_images)} must cover the same tiles")
     zooms = {z for _, _, z in keys}

@@ -326,7 +326,9 @@ folder of that input's chips. Three paths call it:
 `inference_pipeline` has one step, `run_inference`, that loads the session with
 `fair.serve.base.load_session(model_uri)` and returns
 `fair.inference.predict_in_blocks(predict, session, input_images, inference_params)`, which calls `predict`
-on overlapping blocks of `OAM-x-y-z.tif` tiles and merges the features so each comes back once.
+on overlapping blocks of `OAM-x-y-z.tif` tiles and merges the features so each comes back once. When
+none of the inputs holds such tiles, for example a folder with one GeoTIFF, `predict` gets one call with the
+original inputs.
 
 Live serving also passes `bbox`, the requested area, when `predict` takes a `bbox` keyword. The
 `inference.` keys in `mlm:hyperparameters` declare the `params` it accepts. Admins deploy the

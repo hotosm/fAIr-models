@@ -17,6 +17,7 @@ Or one model at a time:
 ```bash
 just example dinov3_convnext_buildings
 just example yolo_swag_waste_grid_segmentation
+just example yolo_rooftop_tank_detection
 ```
 
 ## Overriding hyperparameters

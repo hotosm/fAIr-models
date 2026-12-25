@@ -15,8 +15,9 @@ import rasterio
 from PIL import Image
 from pmtiles.reader import Reader
 from pmtiles.tile import zxy_to_tileid
-from rasterio.enums import ColorInterp, Compression
+from rasterio.enums import Compression
 from rasterio.transform import from_bounds, from_origin
+from rio_cogeo.cogeo import cog_validate
 from shapely.geometry import Point, box, mapping
 from upath import UPath
 
@@ -45,7 +46,7 @@ X, Y = 233651, 245320
 
 
 def _geotiff(path: Path, crs: str, transform: rasterio.Affine, size: int = 64) -> np.ndarray:
-    rng = np.random.default_rng(len(path.name))
+    rng = np.random.default_rng(list(path.name.encode()))
     pixels = rng.integers(0, 255, size=(3, size, size), dtype=np.uint8)
     with rasterio.open(
         path, "w", driver="GTiff", width=size, height=size, count=3, dtype="uint8", crs=crs, transform=transform
@@ -402,95 +403,101 @@ def _cog_tiles(folder: Path, *positions: tuple[int, int]) -> tuple[dict, list[np
     return tiles, pixels
 
 
-def test_imagery_cog_places_each_chip_and_masks_the_gaps(tmp_path: Path) -> None:
-    tiles, (first, last) = _cog_tiles(tmp_path / "chips", (X, Y), (X + 1, Y + 1))
-    chips = collect_chips([UPath(tmp_path / "chips")])
+def _write_cog(folder: Path, target: Path, quality: str = "lossless") -> None:
+    chips = collect_chips([UPath(folder)])
+    tiles = grid_tiles(chip_bounds(chips))
+    assert tiles is not None
+    write_imagery_cog({tile: chips[chip_id] for tile, chip_id in tiles.items()}, target, quality)
+
+
+def _cog_window(cog: rasterio.DatasetReader, x: int, y: int) -> np.ndarray:
+    window = cog.window(*mercantile.xy_bounds(x, y, Z)).round_offsets().round_lengths()
+    assert (window.width, window.height) == (64, 64)
+    return np.moveaxis(cog.read(window=window), 0, -1)
+
+
+def test_imagery_cog_places_each_chip_and_leaves_the_gaps_transparent(tmp_path: Path) -> None:
+    _, (first, last) = _cog_tiles(tmp_path / "chips", (X, Y), (X + 1, Y + 1))
     target = tmp_path / "imagery.tif"
 
-    write_imagery_cog({tile: chips[chip_id] for tile, chip_id in tiles.items()}, target, "lossless")
+    _write_cog(tmp_path / "chips", target)
 
+    assert cog_validate(target, strict=True) == (True, [], [])
     with rasterio.open(target) as cog:
-        assert cog.tags(ns="IMAGE_STRUCTURE")["LAYOUT"] == "COG"
-        assert cog.crs.to_epsg() == 3857
-        assert (cog.width, cog.height, cog.count) == (128, 128, 3)
-        assert cog.bounds == pytest.approx(
-            (*mercantile.xy_bounds(X, Y + 1, Z)[:2], *mercantile.xy_bounds(X + 1, Y, Z)[2:])
-        )
-        image = np.moveaxis(cog.read(), 0, -1)
-        mask = cog.dataset_mask()
-    assert np.array_equal(image[:64, :64], first)
-    assert np.array_equal(image[64:, 64:], last)
-    assert mask[:64, :64].all() and mask[64:, 64:].all()
-    assert not mask[:64, 64:].any() and not mask[64:, :64].any()
+        assert (cog.crs.to_epsg(), cog.count, cog.compression) == (3857, 4, Compression.webp)
+        assert np.array_equal(_cog_window(cog, X, Y)[..., :3], first)
+        assert np.array_equal(_cog_window(cog, X + 1, Y + 1)[..., :3], last)
+        assert cog.dataset_mask().sum() == 255 * 2 * 64 * 64
 
 
-@pytest.mark.parametrize(("edge_x", "quality"), [(X, "lossless"), (X + 1, "lossless"), (X, "high"), (X, "medium")])
-def test_a_cog_mixes_plain_chips_with_transparent_edge_chips(tmp_path: Path, edge_x: int, quality: str) -> None:
-    tiles, _ = _cog_tiles(tmp_path / "chips", (X, Y), (X + 1, Y))
-    chips = collect_chips([UPath(tmp_path / "chips")])
-    edge = Path(str(chips[tiles[mercantile.Tile(edge_x, Y, Z)]]))
+def test_far_apart_chips_give_a_small_valid_cog_with_overviews(tmp_path: Path) -> None:
+    _, (first, last) = _cog_tiles(tmp_path / "chips", (X, Y), (X + 300, Y + 200))
+    target = tmp_path / "imagery.tif"
+
+    _write_cog(tmp_path / "chips", target)
+
+    assert cog_validate(target, strict=True) == (True, [], [])
+    assert target.stat().st_size < 5_000_000
+    with rasterio.open(target) as cog:
+        assert np.array_equal(_cog_window(cog, X + 300, Y + 200)[..., :3], last)
+        assert cog.overviews(1) == [2, 4, 8, 16, 32, 64]
+    with rasterio.open(target, overview_level=0) as half:
+        window = half.window(*mercantile.xy_bounds(X, Y, Z)).round_offsets().round_lengths()
+        shrunk = np.asarray(Image.fromarray(first).reduce(2)).astype(int)
+        assert np.abs(np.moveaxis(half.read([1, 2, 3], window=window), 0, -1) - shrunk).max() <= 1
+
+
+@pytest.mark.parametrize("quality", ["lossless", "high"])
+def test_transparent_chip_edges_stay_transparent_in_cog_and_pmtiles(tmp_path: Path, quality: str) -> None:
+    folder = tmp_path / "chips"
+    _cog_tiles(folder, (X, Y), (X + 1, Y))
+    edge = folder / f"OAM-{X}-{Y}-{Z}.tif"
     with rasterio.open(edge) as src:
         rgb, profile = src.read(), src.profile
     alpha = np.zeros((1, 64, 64), dtype="uint8")
     alpha[:, :, :32] = 255
     with rasterio.open(edge, "w", **(profile | {"count": 4, "photometric": "RGB", "alpha": "YES"})) as dst:
         dst.write(np.concatenate([rgb, alpha]))
-    target = tmp_path / "imagery.tif"
 
-    write_imagery_cog({tile: chips[chip_id] for tile, chip_id in tiles.items()}, target, quality)
-
-    left = (edge_x - X) * 64
-    with rasterio.open(target) as cog:
-        image, mask, compression = cog.read(), cog.dataset_mask(), cog.compression
-        jpeg_quality = cog.tags(ns="IMAGE_STRUCTURE").get("JPEG_QUALITY")
-    assert compression == (Compression.deflate if quality == "lossless" else Compression.jpeg)
-    assert jpeg_quality == {"lossless": None, "high": "90", "medium": "80"}[quality]
-    if quality == "lossless":
-        assert np.array_equal(image[:, :, left : left + 32], rgb[:, :, :32])
-    assert not mask[:, left + 32 : left + 64].any()
-    assert mask.sum() == 255 * 64 * 96
-
-
-def _retyped(folder: Path, chip_x: int, **profile) -> dict[mercantile.Tile, Path | UPath]:
-    tiles, _ = _cog_tiles(folder, (X, Y), (X + 1, Y))
-    found = collect_chips([UPath(folder)])
-    chips: dict[mercantile.Tile, Path | UPath] = {tile: found[chip_id] for tile, chip_id in tiles.items()}
-    path = str(chips[mercantile.Tile(chip_x, Y, Z)])
-    with rasterio.open(path) as src:
-        profile = src.profile | profile
-    with rasterio.open(path, "w", **profile) as dst:
-        dst.write(np.ones((profile["count"], profile["height"], profile["width"]), dtype=profile["dtype"]))
-    return chips
-
-
-def test_a_cog_of_16_bit_chips_is_lossless_at_any_quality(tmp_path: Path) -> None:
-    chips = _retyped(tmp_path / "chips", X, dtype="uint16")
-    del chips[mercantile.Tile(X + 1, Y, Z)]
-
-    write_imagery_cog(chips, tmp_path / "imagery.tif", "high")
+    _write_cog(folder, tmp_path / "imagery.tif", quality)
+    write_imagery_pmtiles({mercantile.Tile(X, Y, Z): edge}, tmp_path / "imagery.pmtiles", quality)
 
     with rasterio.open(tmp_path / "imagery.tif") as cog:
-        assert (cog.compression, cog.dtypes[0]) == (Compression.deflate, "uint16")
-
-
-def test_a_cog_keeps_a_fourth_band_that_is_not_transparency(tmp_path: Path) -> None:
-    chips = _retyped(tmp_path / "chips", X, count=4, photometric="RGB", alpha="UNSPECIFIED")
-    del chips[mercantile.Tile(X + 1, Y, Z)]
-
-    write_imagery_cog(chips, tmp_path / "imagery.tif", "high")
-
-    with rasterio.open(tmp_path / "imagery.tif") as cog:
-        assert (cog.count, cog.colorinterp[3]) == (4, ColorInterp.undefined)
+        in_cog, neighbour = _cog_window(cog, X, Y), _cog_window(cog, X + 1, Y)
+    data = (tmp_path / "imagery.pmtiles").read_bytes()
+    tile = Reader(lambda offset, length: data[offset : offset + length]).get(Z, X, Y)
+    for image in (in_cog, np.asarray(Image.open(io.BytesIO(tile)))):
+        assert (image[:, :32, 3] == 255).all() and (image[:, 32:, 3] == 0).all()
+        if quality == "lossless":
+            assert np.array_equal(image[:, :32, :3], np.moveaxis(rgb, 0, -1)[:, :32])
+    assert (neighbour[..., 3] == 255).all()
 
 
 @pytest.mark.parametrize(
-    "change", [{"dtype": "uint16"}, {"width": 32, "height": 32}, {"count": 1}], ids=["type", "size", "bands"]
+    "change", [{"dtype": "uint16"}, {"count": 1}, {"count": 4, "photometric": "RGB", "alpha": "UNSPECIFIED"}]
 )
-def test_a_cog_of_mixed_chips_is_refused(tmp_path: Path, change: dict) -> None:
-    chips = _retyped(tmp_path / "chips", X + 1, **change)
+def test_a_cog_of_chips_that_are_not_8_bit_rgb_is_refused(tmp_path: Path, change: dict) -> None:
+    _retype(tmp_path / "chips", **change)
+    chips = {"image": collect_chips([UPath(tmp_path / "chips")])}
 
-    with pytest.raises(ValueError, match="chips of one kind"):
-        write_imagery_cog(chips, tmp_path / "imagery.tif")
+    with pytest.raises(ValueError, match="a COG needs 8-bit RGB chips"):
+        write_bundle(chips, [_inside(X, Y, "building")], ["class"], tmp_path, imagery_format="cog")
+
+
+def test_a_cog_of_chips_of_two_sizes_is_refused(tmp_path: Path) -> None:
+    _retype(tmp_path / "chips", width=32, height=32)
+
+    with pytest.raises(ValueError, match="differ"):
+        _write_cog(tmp_path / "chips", tmp_path / "imagery.tif")
+
+
+def _retype(folder: Path, **change) -> None:
+    _cog_tiles(folder, (X, Y), (X + 1, Y))
+    path = folder / f"OAM-{X + 1}-{Y}-{Z}.tif"
+    with rasterio.open(path) as src:
+        profile = src.profile | change | {"transform": _transform(src.bounds, change.get("width", src.width))}
+    with rasterio.open(path, "w", **profile) as dst:
+        dst.write(np.ones((profile["count"], profile["height"], profile["width"]), dtype=profile["dtype"]))
 
 
 def test_the_chip_width_is_read_from_the_first_chip(tmp_path: Path) -> None:
@@ -499,12 +506,32 @@ def test_the_chip_width_is_read_from_the_first_chip(tmp_path: Path) -> None:
     assert first_chip_width(str(tmp_path / "chips")) == 64
 
 
-def test_a_cog_of_chips_too_far_apart_is_refused(tmp_path: Path) -> None:
-    tiles, _ = _cog_tiles(tmp_path / "chips", (X, Y), (X + 1000, Y + 1000))
-    chips = collect_chips([UPath(tmp_path / "chips")])
+@pytest.mark.parametrize("last", [(X + 2000, Y + 2000), (X + 5000, Y)], ids=["square", "strip"])
+def test_a_cog_of_chips_too_far_apart_is_refused(tmp_path: Path, last: tuple[int, int]) -> None:
+    _cog_tiles(tmp_path / "chips", (X, Y), last)
 
-    with pytest.raises(ValueError, match="too sparse for one COG"):
-        write_imagery_cog({tile: chips[chip_id] for tile, chip_id in tiles.items()}, tmp_path / "imagery.tif")
+    with pytest.raises(ValueError, match="too sparse for one file"):
+        _write_cog(tmp_path / "chips", tmp_path / "imagery.tif")
+
+
+@pytest.mark.parametrize("last", [(X, Y), (X, Y + 2)], ids=["one chip", "one column"])
+def test_a_small_cog_is_valid(tmp_path: Path, last: tuple[int, int]) -> None:
+    pixels = _cog_tiles(tmp_path / "chips", *dict.fromkeys([(X, Y), last]))[1]
+    target = tmp_path / "imagery.tif"
+
+    _write_cog(tmp_path / "chips", target)
+
+    assert cog_validate(target, strict=True) == (True, [], [])
+    with rasterio.open(target) as cog:
+        assert np.array_equal(_cog_window(cog, X, Y)[..., :3], pixels[0])
+
+
+def test_a_cog_of_chips_with_a_width_not_divisible_by_16_is_refused(tmp_path: Path) -> None:
+    path = tmp_path / f"OAM-{X}-{Y}-{Z}.tif"
+    _geotiff(path, "EPSG:3857", _transform(mercantile.xy_bounds(X, Y, Z), 50), size=50)
+
+    with pytest.raises(ValueError, match="divisible by 16, got 50"):
+        write_imagery_cog({mercantile.Tile(X, Y, Z): path}, tmp_path / "imagery.tif")
 
 
 @pytest.mark.skipif(shutil.which("tippecanoe") is None and "CI" not in os.environ, reason="tippecanoe is not installed")
@@ -524,9 +551,8 @@ def test_write_bundle_adds_a_cog_per_input_when_asked(tmp_path: Path) -> None:
     assert {"imagery", "imagery_pmtiles"} <= set(single)
     assert single["imagery"].name == "imagery.tif"
     with rasterio.open(double["imagery_pre"]) as high:
-        assert high.compression == Compression.jpeg
-    with rasterio.open(lossless) as cog:
-        assert cog.compression == Compression.deflate
+        assert high.compression == Compression.webp
+    assert lossless.stat().st_size > double["imagery_pre"].stat().st_size
     assert {double["imagery_pre"].name, double["imagery_post"].name} == {"imagery-pre.tif", "imagery-post.tif"}
     with pytest.raises(ValueError, match="imagery format must be one of"):
         write_bundle({"image": chips}, features, ["class"], out, imagery_format="jpeg")

@@ -83,8 +83,14 @@ Assets: `chips-<input>` (image directory per input), `labels` (GeoJSON).
 | `imagery_pmtiles` (`imagery_pmtiles_<input>` with several inputs) | Imagery, for 8-bit RGB chips that are web-mercator tiles at one zoom |
 | `imagery` (`imagery_<input>` with several inputs)                 | One Cloud Optimized GeoTIFF per input, with `imagery_format="cog"`   |
 
-`imagery_format="cog"` raises `ValueError` when the chips are not web-mercator tiles of one size,
-band count (an alpha band aside) and data type at one zoom, or their grid spans more than 1,000,000 tiles.
+The COG holds WebP tiles, one per chip, with overviews. Tiles without a chip are transparent and are not stored.
+`imagery_format="cog"` raises `ValueError` unless the chips are:
+
+- 8-bit RGB, with or without an alpha band
+- distinct web-mercator tiles at one zoom
+- square, of one size and with a width divisible by 16
+- within a grid of 4,000,000 tiles (about 2,000 by 2,000), empty tiles included
+
 `min_zoom` extends the PMTiles from `min_zoom` up to the chips' zoom, so maps show the dataset when zoomed out. Each
 PMTiles asset is also a `rel: pmtiles` [Web Map Link](https://github.com/stac-extensions/web-map-links).
 

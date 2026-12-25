@@ -1,4 +1,5 @@
 import io
+import itertools
 import json
 import logging
 import subprocess
@@ -23,8 +24,10 @@ IMAGERY_QUALITIES: dict[str, int | None] = {"lossless": None, "high": 90, "mediu
 DEFAULT_IMAGERY_QUALITY = "high"
 IMAGERY_FORMATS = ("pmtiles", "cog")
 DEFAULT_IMAGERY_FORMAT = "pmtiles"
-# GDAL still goes through every empty block of a sparse COG, so far-apart chips take very long.
-MAX_COG_GRID_TILES = 1_000_000
+# A TIFF header lists every tile of its grid, empty ones too, so far-apart chips make it very large.
+MAX_COG_GRID_TILES = 4_000_000
+TIFF_WEBP = 50001
+WEB_MERCATOR_GEO_KEYS = (1, 1, 0, 3, 1024, 0, 1, 1, 1025, 0, 1, 1, 3072, 0, 1, 3857)
 
 Chips = dict[str, Path | UPath]
 Bounds = tuple[float, float, float, float]
@@ -97,11 +100,13 @@ def grid_tiles(bounds: dict[Any, Bounds]) -> dict[Any, Any] | None:
     return tiles
 
 
-def _rgb8(chip: Path | UPath) -> bool:
+def _rgb8(chip: Path | UPath, extra_bands: bool = True) -> bool:
     import rasterio
+    from rasterio.enums import ColorInterp
 
     with _local_chip(chip) as path, rasterio.open(path) as src:
-        return src.count >= 3 and src.dtypes[0] == "uint8"
+        colours = sum(use != ColorInterp.alpha for use in src.colorinterp)
+        return src.dtypes[0] == "uint8" and src.count >= 3 and (extra_bands or colours == 3)
 
 
 def pmtiles_tile_id(tile: Any) -> int:
@@ -116,8 +121,8 @@ def _chip_image(chip: Path | UPath) -> Any:
     from PIL import Image
 
     with rasterio.MemoryFile(chip.read_bytes()) as memfile, memfile.open() as src:
-        rgb = np.moveaxis(src.read([1, 2, 3]), 0, -1)
-    return Image.fromarray(rgb)
+        rgb, mask = np.moveaxis(src.read([1, 2, 3]), 0, -1), src.dataset_mask()
+    return Image.fromarray(rgb if mask.all() else np.dstack([rgb, mask]))
 
 
 def _encode_webp(image: Any, quality: int | None) -> bytes:
@@ -199,64 +204,77 @@ def write_imagery_pmtiles(
 
 
 def write_imagery_cog(tiles: dict[Any, Path | UPath], target: Path, quality: str = DEFAULT_IMAGERY_QUALITY) -> None:
-    """Mosaic the chips into one Cloud Optimized GeoTIFF in EPSG:3857, masked where the chips have no imagery."""
+    """Write the 8-bit RGB chips as one Cloud Optimized GeoTIFF of WebP tiles, transparent where there is no imagery."""
     if quality not in IMAGERY_QUALITIES:
         raise ValueError(f"imagery quality must be one of {sorted(IMAGERY_QUALITIES)}, got {quality!r}")
     import mercantile
-    import rasterio
-    import rasterio.shutil
-    from rasterio.enums import ColorInterp
-    from rasterio.transform import from_origin
+    from tifffile import TiffFile, TiffWriter
 
-    def pixel_bands(src: Any) -> list[int]:
-        return [band for band, use in enumerate(src.colorinterp, 1) if use != ColorInterp.alpha]
-
-    columns, rows = [tile.x for tile in tiles], [tile.y for tile in tiles]
-    west, north = min(columns), min(rows)
-    width, height = max(columns) - west + 1, max(rows) - north + 1
-    if width * height > MAX_COG_GRID_TILES:
+    span = max(max(axis) - min(axis) + 1 for axis in ([t.x for t in tiles], [t.y for t in tiles]))
+    levels = max(span.bit_length() - 3, 1)
+    zoom = next(iter(tiles)).z
+    # Overviews must line up with the TIFF's tiles, so the grid is padded to whole tiles of the smallest one.
+    top = {mercantile.parent(tile, zoom=zoom - levels) for tile in tiles}
+    west, north = min(tile.x for tile in top), min(tile.y for tile in top)
+    columns, rows = max(tile.x for tile in top) - west + 1, max(tile.y for tile in top) - north + 1
+    if rows * columns << 2 * levels > MAX_COG_GRID_TILES:
         raise ValueError(
-            f"The chips span a grid of {width} x {height} tiles, too sparse for one COG; use PMTiles imagery instead"
+            f"The COG would need a grid of {columns << levels} x {rows << levels} tiles, too sparse for one file; "
+            "use PMTiles imagery instead"
         )
-    first_tile, first_chip = next(iter(tiles.items()))
-    with _local_chip(first_chip) as path, rasterio.open(path) as src:
-        size, count, dtype = src.width, len(pixel_bands(src)), src.dtypes[0]
-    bounds = mercantile.xy_bounds(mercantile.Tile(west, north, first_tile.z))
-    pixel = (bounds.right - bounds.left) / size
-    lossy = IMAGERY_QUALITIES[quality] is not None and count == 3 and dtype == "uint8"
-    compression = {"compress": "JPEG", "quality": IMAGERY_QUALITIES[quality]} if lossy else {"compress": "DEFLATE"}
-    with tempfile.TemporaryDirectory(prefix="fair-cog-", dir=target.parent) as tmp:
-        mosaic = Path(tmp) / "mosaic.tif"
-        with rasterio.open(
-            mosaic,
-            "w",
-            driver="GTiff",
-            width=width * size,
-            height=height * size,
-            count=count,
-            dtype=dtype,
-            crs="EPSG:3857",
-            transform=from_origin(bounds.left, bounds.top, pixel, pixel),
-            tiled=True,
-            blockxsize=256,
-            blockysize=256,
-            compress="DEFLATE",
-            sparse_ok=True,
-            bigtiff="IF_SAFER",
-            alpha="UNSPECIFIED",
-        ) as dst:
-            for tile, chip in tiles.items():
-                with _local_chip(chip) as path, rasterio.open(path) as src:
-                    bands = pixel_bands(src)
-                    if (src.width, src.height, len(bands), src.dtypes[0]) != (size, size, count, dtype):
-                        raise ValueError(
-                            f"Chip {chip.name} differs in size, bands or type; a COG needs chips of one kind"
-                        )
-                    top, left = (tile.y - north) * size, (tile.x - west) * size
-                    window = ((top, top + size), (left, left + size))
-                    dst.write(src.read(bands), window=window)
-                    dst.write_mask(src.dataset_mask(), window=window)
-        rasterio.shutil.copy(mosaic, target, driver="COG", sparse_ok=True, bigtiff="IF_SAFER", **compression)
+    size = _chip_image(next(iter(tiles.values()))).width
+    if size % 16:
+        raise ValueError(f"A COG needs chips with a width divisible by 16, got {size} pixels")
+    with tempfile.TemporaryFile() as spool, target.open("w+b") as cog:
+        encoded = _overviews(tiles, zoom - levels, IMAGERY_QUALITIES[quality], spool)
+        for tile, chip in tiles.items():
+            image = _chip_image(chip)
+            if image.size != (size, size):
+                raise ValueError(f"Chip {chip.name} differs in size; a COG needs square chips of one size")
+            data = _encode_webp(image, IMAGERY_QUALITIES[quality])
+            encoded[tile] = (spool.tell(), len(data))
+            spool.write(data)
+        bounds = mercantile.xy_bounds(mercantile.Tile(west, north, zoom - levels))
+        pixel = (bounds.right - bounds.left) / (size << levels)
+        georeference = [
+            (33550, "d", 3, (pixel, pixel, 0), True),
+            (33922, "d", 6, (0, 0, 0, bounds.left, bounds.top, 0), True),
+            (34735, "H", len(WEB_MERCATOR_GEO_KEYS), WEB_MERCATOR_GEO_KEYS, True),
+        ]
+        with TiffWriter(cog, bigtiff=True) as tiff:
+            for level in range(levels, -1, -1):
+                tiff.write(
+                    itertools.repeat(b""),
+                    shape=((rows << level) * size, (columns << level) * size, 4),
+                    dtype="uint8",
+                    tile=(size, size),
+                    photometric="rgb",
+                    extrasamples=["unassalpha"],
+                    compression="deflate",
+                    subfiletype=int(level < levels),
+                    extratags=georeference if level == levels else (),
+                    metadata=None,
+                )
+        end = cog.seek(0, io.SEEK_END)
+        ordered = sorted(encoded, key=lambda tile: (tile.z, tile.y, tile.x))
+        cog.seek(0)
+        with TiffFile(cog, mode="r+") as tiff:
+            for level, page in enumerate(reversed([page.aspage() for page in tiff.pages])):
+                offsets, lengths = ([0] * (rows * columns << 2 * level) for _ in range(2))
+                for tile in ordered:
+                    if tile.z == zoom - levels + level:
+                        at = (tile.y - (north << level)) * (columns << level) + tile.x - (west << level)
+                        offsets[at], lengths[at] = end, encoded[tile][1]
+                        end += lengths[at]
+                # The tiles are WebP from Pillow; tifffile itself needs the imagecodecs package to write that tag.
+                page.tags["Compression"].overwrite(TIFF_WEBP)
+                page.tags["TileOffsets"].overwrite(offsets)
+                page.tags["TileByteCounts"].overwrite(lengths)
+        cog.seek(0, io.SEEK_END)
+        for tile in ordered:
+            offset, length = encoded[tile]
+            spool.seek(offset)
+            cog.write(spool.read(length))
 
 
 def write_labels_parquet(features: list[dict[str, Any]], properties: list[str], target: Path) -> None:
@@ -393,9 +411,9 @@ def write_bundle(
                 zoom = next(iter(tiles)).z if tiles else None
             single = len(chips_by_input) == 1
             if imagery_format == "cog":
-                if tiles is None:
+                if tiles is None or not all(_rgb8(chip, extra_bands=False) for chip in chips.values()):
                     raise ValueError(
-                        f"Input {name}: a COG needs chips that are distinct web-mercator tiles at one zoom"
+                        f"Input {name}: a COG needs 8-bit RGB chips that are distinct web-mercator tiles at one zoom"
                     )
                 key = "imagery" if single else f"imagery_{name}"
                 paths[key] = out_dir / (IMAGERY_COG if single else f"imagery-{name}.tif")

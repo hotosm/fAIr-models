@@ -72,6 +72,8 @@ class StacApiBackend:
             resp = self._http.put(f"{self._stac_api_url}/collections/{collection.id}", json=body)
         elif existing.status_code == 404:
             resp = self._http.post(f"{self._stac_api_url}/collections", json=body)
+            if resp.status_code == 409:  # Another client created it after the GET.
+                resp = self._http.put(f"{self._stac_api_url}/collections/{collection.id}", json=body)
         else:
             existing.raise_for_status()
             return

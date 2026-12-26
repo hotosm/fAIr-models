@@ -249,6 +249,20 @@ def test_upsert_collection_propagates_unexpected_get_status() -> None:
         backend._upsert_collection(collection)
 
 
+def test_a_collection_that_another_client_just_created_is_updated() -> None:
+    updated: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "PUT":
+            updated.append(request.url.path.rsplit("/", 1)[-1])
+            return httpx.Response(200, json={})
+        return httpx.Response(404 if request.method == "GET" else 409)
+
+    _make_backend(handler)._bootstrap_collections()
+
+    assert updated == ["base-models", "local-models", "datasets", "predictions"]
+
+
 def test_item_exists_raises_on_unexpected_status() -> None:
     def handler(_: httpx.Request) -> httpx.Response:
         return httpx.Response(500)

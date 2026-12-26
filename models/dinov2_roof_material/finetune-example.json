@@ -54,7 +54,7 @@
     "datetime": "2026-12-26T00:00:00Z",
     "dataset:zoom": 19,
     "dataset:labels": 332,
-    "label:description": "OpenStreetMap building footprints, each with a class from its roof:material tag, from HOT's roof type dataset (https://huggingface.co/datasets/hotosm/fAIr-guru-td-roof-type); OpenStreetMap contributors, ODbL. Only part of the buildings is labelled.",
+    "label:description": "OpenStreetMap building footprints, each with a class from its roof:material tag, from HOT's roof type dataset (https://huggingface.co/datasets/hotosm/fAIr-guru-td-roof-type/tree/edc705844e79f0f0da56116870dcdede80328edf); OpenStreetMap contributors, ODbL. Only part of the buildings is labelled.",
     "label:type": "vector",
     "label:properties": ["class"],
     "label:classes": [

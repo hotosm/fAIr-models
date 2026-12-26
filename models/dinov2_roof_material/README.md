@@ -31,7 +31,7 @@ The backbone is Meta's DINOv2, pretrained on LVD-142M web images. The whole mode
 
 These scores lean on a label check: a sample of roofs was judged on the photo, and a filter extended the verdicts to the rest.
 
-- **Dar es Salaam.** The labels there are noisy, so only roofs that passed the check are in the test: 548 roofs. They are 285 of the 310 concrete and 263 of the 273 tiles roofs, so those two F1 scores rest almost only on checked roofs. Accuracy is 98.4% on these 548 roofs and 91.9% on the other 2,653.
+- **Dar es Salaam.** The labels there are noisy, so only the 548 roofs that passed the check are in the test. They are 285 of the 310 concrete and 263 of the 273 tiles roofs, so those two F1 scores rest almost only on checked roofs. Accuracy is 98.4% on these 548 roofs and 91.9% on the other 2,653. Who judged the sample is not recorded.
 - **Kakuma.** Some labels name what is under a plastic cover. The check rejected 119 test labels (112 thatch, 7 sheeting), but the scores above still count them. Without them, on 3,082 roofs, accuracy is 0.957 and macro F1 is 0.940. Here an AI model judged the sample and no person confirmed it, so fAIr shows the lower score.
 
 In Nacala alone, 94.1% of 1,375 test roofs are right at zoom 19 and 94.8% at zoom 20.
@@ -44,7 +44,7 @@ In Nacala alone, 94.1% of 1,375 test roofs are right at zoom 19 and 94.8% at zoo
 | Accra (Ghana)                                   | 3,470 | 86%         | 0.857    | 0.271    |
 | Other parts of Dar es Salaam, checked labels    | 3,618 | 82%         | 0.714    | 0.407    |
 
-Always answering "metal" would score the share of metal roofs, and in Accra and Dar es Salaam the base model does worse than that. Macro F1 is over the materials with at least 20 roofs. The [model card](https://huggingface.co/OmarHelmy/fair-rooftop) has the same rows, but its row for the training places counts only 2,646 roofs with checked labels.
+Always answering "metal" would reach an accuracy equal to the share of metal roofs. In Accra and the rest of Dar es Salaam, the base model's accuracy is lower. Macro F1 is over the materials with at least 20 roofs.
 
 **After fine-tuning.** The fine-tune example is part of Dandora in Nairobi, with 332 labelled roofs. The base and the fine-tuned model answer the same roofs at zoom 19, with the default settings.
 
@@ -68,7 +68,7 @@ We fine-tuned on six areas in Nairobi and Stellenbosch, at zoom 19 only. All six
 - **Thatch read as sheeting in Kakuma.** 81 of 124 test roofs labelled thatch, many of which do look like plastic from above.
 - **Touching roofs.** When a roof of another material is less than 0.5 m away, errors are more common, above all in new towns.
 - **Forgetting.** A fine-tune learns only the materials in its labels. After a large one on 3,209 roofs without thatch, the F1 of thatch in the training places fell from 0.978 to 0.011 (checked labels only, unlike the 0.928 above). Fine-tunes on about 250 roofs, at zooms 19 and 20 together, kept it at 0.94 or more.
-- **Zoom.** Use zoom 19 or 20. Zoom 18 works, but we did not measure how well; in Banepa (Nepal), many roofs that look like concrete came back as metal. Fine-tuning takes only zoom 19 and 20.
+- **Zoom.** Use zoom 19 or 20. At zoom 18 the model answers less reliably, as it was not trained there; we did not measure how well. In Banepa (Nepal), many roofs that look like concrete came back as metal. Fine-tuning takes only zoom 19 and 20.
 - **Missing buildings.** A building is left out when the model is less sure than `confidence_threshold`, or when less than 90% of its roof is on the imagery. A large area is predicted in blocks, and a very wide building (about 200 m at zoom 19, 100 m at zoom 20) can be missing at the edge of a block.
 
 ## Usage
@@ -131,4 +131,4 @@ The [weights](https://huggingface.co/OmarHelmy/fair-rooftop) are CC BY-SA 4.0, b
 | Open Cities, Kampala and Monrovia | GFDRR Labs                         | CC BY 4.0    | ODbL 1.0                |
 | Open Cities, Dar es Salaam        | GFDRR Labs                         | ODbL 1.0     | ODbL 1.0                |
 
-The labels in the sample and in the fine-tune example are © OpenStreetMap contributors, ODbL 1.0. The sample's photo is CC BY-SA 4.0 and the example's is CC BY 4.0. The fair-rooftop library is MIT, and the code in this folder is AGPL-3.0-only, like the rest of this repository.
+The labels in the sample and in the fine-tune example are © OpenStreetMap contributors, ODbL 1.0. The sample's photo is by #MapeandoMeuBairro, IHE Delft, LVIA and CMCN, CC BY-SA 4.0; the example's is CC BY 4.0. The fair-rooftop library is MIT, and the code in this folder is AGPL-3.0-only, like the rest of this repository.

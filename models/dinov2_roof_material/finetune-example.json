@@ -1,0 +1,106 @@
+{
+  "type": "Feature",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://stac-extensions.github.io/label/v1.0.1/schema.json",
+    "https://stac-extensions.github.io/web-map-links/v1.3.0/schema.json"
+  ],
+  "id": "dinov2-roof-material-finetune-example",
+  "geometry": {
+    "type": "MultiPolygon",
+    "coordinates": [
+      [
+        [
+          [36.8920898, -1.2441039],
+          [36.8920898, -1.2427309],
+          [36.8907166, -1.2427309],
+          [36.8907166, -1.2413579],
+          [36.8920898, -1.2413579],
+          [36.8920898, -1.239985],
+          [36.8934631, -1.239985],
+          [36.8934631, -1.238612],
+          [36.8948364, -1.238612],
+          [36.8948364, -1.239985],
+          [36.8948364, -1.2413579],
+          [36.8948364, -1.2427309],
+          [36.8948364, -1.2441039],
+          [36.8948364, -1.2454769],
+          [36.8948364, -1.2468498],
+          [36.8934631, -1.2468498],
+          [36.8934631, -1.2454769],
+          [36.8920898, -1.2454769],
+          [36.8920898, -1.2441039]
+        ]
+      ],
+      [
+        [
+          [36.897583, -1.2468498],
+          [36.897583, -1.2454769],
+          [36.897583, -1.2441039],
+          [36.8989563, -1.2441039],
+          [36.9003296, -1.2441039],
+          [36.9003296, -1.2454769],
+          [36.8989563, -1.2454769],
+          [36.8989563, -1.2468498],
+          [36.897583, -1.2468498]
+        ]
+      ]
+    ]
+  },
+  "bbox": [36.8907166, -1.2468498, 36.9003296, -1.238612],
+  "properties": {
+    "title": "Dandora roof material fine-tune example",
+    "description": "332 OpenStreetMap building footprints with a roof material in Dandora, Nairobi, Kenya, over OpenAerialMap drone imagery of March and April 2026 (Dandora Mar-Apr 2026, HOT, CC BY 4.0). The base model didn't train on this town.",
+    "datetime": "2026-12-26T00:00:00Z",
+    "dataset:zoom": 19,
+    "dataset:labels": 332,
+    "label:description": "OpenStreetMap building footprints, each with a class from its roof:material tag, from HOT's roof type dataset (https://huggingface.co/datasets/hotosm/fAIr-guru-td-roof-type); OpenStreetMap contributors, ODbL. Only part of the buildings is labelled.",
+    "label:type": "vector",
+    "label:properties": ["class"],
+    "label:classes": [
+      {
+        "name": "class",
+        "classes": ["concrete", "metal", "sheeting", "tiles"]
+      }
+    ],
+    "label:tasks": ["classification"],
+    "label:methods": ["manual"],
+    "label:overviews": [
+      {
+        "property_key": "class",
+        "counts": [
+          {
+            "name": "concrete",
+            "count": 172
+          },
+          {
+            "name": "metal",
+            "count": 102
+          },
+          {
+            "name": "tiles",
+            "count": 50
+          },
+          {
+            "name": "sheeting",
+            "count": 8
+          }
+        ]
+      }
+    ]
+  },
+  "links": [
+    {
+      "rel": "xyz",
+      "href": "https://tiles.openaerialmap.org/69ed845c45781de300a01b24/0/69ed845c45781de300a01b25/{z}/{x}/{y}",
+      "title": "image"
+    }
+  ],
+  "assets": {
+    "labels": {
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/dinov2_roof_material/finetune-example.geojson",
+      "type": "application/geo+json",
+      "roles": ["labels", "labels-vector"]
+    }
+  }
+}

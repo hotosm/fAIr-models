@@ -31,8 +31,11 @@ def fetch_buildings(chips_dir: Path, buildings_uri: str | None, work_dir: Path) 
     buildings_path = work_dir / "buildings.geojson"
     if buildings_uri is not None:
         # A fixed file name: the URL comes from the request, so its path must not choose where the file goes.
-        with urllib.request.urlopen(buildings_uri, timeout=300) as response, buildings_path.open("wb") as target:
-            shutil.copyfileobj(response, target)
+        try:
+            with urllib.request.urlopen(buildings_uri, timeout=300) as response, buildings_path.open("wb") as target:
+                shutil.copyfileobj(response, target)
+        except OSError as error:
+            raise RuntimeError(f"could not download buildings_geojson_uri {buildings_uri}: {error}") from error
         return buildings_path
     area = osm.chips_area(chip_bounds(index_chips(chips_dir.iterdir())).values())
     return osm.fetch_osm("raw-data", OSM_BUILDINGS, "polygon", area, buildings_path)

@@ -1,6 +1,8 @@
 """predict on toy chips with a stubbed ONNX session: real crops, roof weights and pooling."""
 
 import json
+import urllib.error
+from email.message import Message
 from pathlib import Path
 from typing import Any
 
@@ -110,6 +112,30 @@ def test_footprint_url_without_a_path(input_images: dict[str, str], requested_ur
 
     assert requested_urls == [url]
     assert [feature["properties"]["osm_id"] for feature in result["features"]] == [1000, 1001]
+
+
+@pytest.mark.usefixtures("no_osm")
+@pytest.mark.parametrize(
+    "failure",
+    [
+        urllib.error.HTTPError("https://example.com/gone.geojson", 404, "Not Found", Message(), None),
+        urllib.error.URLError(TimeoutError("timed out")),
+        TimeoutError("The read operation timed out"),
+    ],
+)
+def test_failed_footprint_download_names_the_setting_and_the_url(
+    input_images: dict[str, str], monkeypatch: pytest.MonkeyPatch, failure: OSError
+) -> None:
+    def urlopen(_url: str, timeout: float) -> Any:
+        raise failure
+
+    monkeypatch.setattr("urllib.request.urlopen", urlopen)
+    url = "https://example.com/gone.geojson"
+
+    with pytest.raises(RuntimeError) as caught:
+        predict(_BrightnessSession(), input_images, {**PARAMS, "buildings_geojson_uri": url})
+
+    assert all(part in str(caught.value) for part in ("buildings_geojson_uri", url, str(failure)))
 
 
 def test_predict_falls_back_to_osm(

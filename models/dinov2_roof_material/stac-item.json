@@ -1,0 +1,27 @@
+{
+  "type": "Feature",
+  "stac_version": "1.1.0",
+  "id": "dinov2-roof-material",
+  "properties": {
+    "mlm:output": [
+      {
+        "name": "roofs",
+        "variables": ["roof_material", "confidence", "osm_id"]
+      }
+    ],
+    "mlm:hyperparameters": {
+      "training.epochs": 10,
+      "training.batch_size": 64,
+      "training.learning_rate": 0.0003,
+      "training.val_ratio": 0.2,
+      "inference.confidence_threshold": 0.5,
+      "inference.buildings_geojson_uri": ""
+    }
+  },
+  "assets": {
+    "checkpoint": {
+      "href": "https://huggingface.co/OmarHelmy/fair-rooftop/resolve/16875ceb75efa602268a36ce002ed353285511f7/best.pt",
+      "mlm:artifact_type": "torch.save"
+    }
+  }
+}

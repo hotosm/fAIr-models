@@ -1,14 +1,504 @@
 {
   "type": "Feature",
   "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://stac-extensions.github.io/mlm/v1.5.1/schema.json",
+    "https://stac-extensions.github.io/version/v1.2.0/schema.json",
+    "https://stac-extensions.github.io/classification/v2.0.0/schema.json",
+    "https://stac-extensions.github.io/file/v2.1.0/schema.json",
+    "https://stac-extensions.github.io/raster/v1.1.0/schema.json",
+    "https://stac-extensions.github.io/datacube/v2.3.0/schema.json",
+    "https://hotosm.github.io/fAIr-models/schemas/v1.0.0/base-model/schema.json"
+  ],
   "id": "dinov2-roof-material",
+  "geometry": {
+    "type": "MultiPolygon",
+    "coordinates": [
+      [
+        [
+          [39.2297, -6.7739],
+          [39.2297, -6.7466],
+          [39.2337, -6.7466],
+          [39.2337, -6.7397],
+          [39.242, -6.7397],
+          [39.242, -6.7466],
+          [39.254, -6.7466],
+          [39.254, -6.7739],
+          [39.2545, -6.7739],
+          [39.2545, -6.775],
+          [39.2756, -6.775],
+          [39.2756, -6.7886],
+          [39.2515, -6.7886],
+          [39.2515, -6.7839],
+          [39.2273, -6.7839],
+          [39.2273, -6.7739],
+          [39.2297, -6.7739]
+        ]
+      ],
+      [
+        [
+          [32.6375, 0.2517],
+          [32.6295, 0.2517],
+          [32.6295, 0.2608],
+          [32.6375, 0.2608],
+          [32.6375, 0.2517]
+        ]
+      ],
+      [
+        [
+          [34.8847, 3.7109],
+          [34.6181, 3.7109],
+          [34.6181, 3.7737],
+          [34.8847, 3.7737],
+          [34.8847, 3.7109]
+        ]
+      ],
+      [
+        [
+          [-10.7945, 6.3316],
+          [-10.791, 6.3316],
+          [-10.791, 6.3343],
+          [-10.7892, 6.3343],
+          [-10.7863, 6.3343],
+          [-10.7832, 6.3343],
+          [-10.7832, 6.3291],
+          [-10.7885, 6.3291],
+          [-10.7885, 6.3265],
+          [-10.7937, 6.3265],
+          [-10.7937, 6.3263],
+          [-10.7995, 6.3263],
+          [-10.7995, 6.3299],
+          [-10.7945, 6.3299],
+          [-10.7945, 6.3316]
+        ]
+      ],
+      [
+        [
+          [40.7042, -14.5816],
+          [40.688, -14.5816],
+          [40.688, -14.5731],
+          [40.7042, -14.5731],
+          [40.7042, -14.5816]
+        ]
+      ],
+      [
+        [
+          [40.7103, -14.5731],
+          [40.7045, -14.5731],
+          [40.7045, -14.5651],
+          [40.7103, -14.5651],
+          [40.7103, -14.5731]
+        ]
+      ],
+      [
+        [
+          [40.6797, -14.5176],
+          [40.6978, -14.5176],
+          [40.6978, -14.5269],
+          [40.6933, -14.5269],
+          [40.6933, -14.5415],
+          [40.6726, -14.5415],
+          [40.6726, -14.5268],
+          [40.6797, -14.5268],
+          [40.6797, -14.5176]
+        ]
+      ],
+      [
+        [
+          [39.29, -6.8213],
+          [39.2767, -6.8213],
+          [39.2767, -6.8039],
+          [39.29, -6.8039],
+          [39.29, -6.8213]
+        ]
+      ]
+    ]
+  },
+  "bbox": [-10.7995, -14.5816, 40.7103, 6.3343],
   "properties": {
-    "mlm:output": [
+    "datetime": "2026-12-26T00:00:00Z",
+    "created": "2026-12-26T00:00:00Z",
+    "updated": "2026-12-26T00:00:00Z",
+    "title": "DINO Roof Material",
+    "description": "Gives each building footprint one roof material: metal, concrete, tiles, thatch, sheeting (plastic or canvas) or other. It doesn't find buildings: the footprints come from OpenStreetMap or from a GeoJSON passed at prediction time. Buildings the model is unsure about, and buildings with less than 90% of the roof on the imagery, are left out of the result. A DINOv2 ViT-S/14 was trained on 16,818 labelled roofs in Kakuma (Kenya), Kampala (Uganda), Monrovia (Liberia), Nacala (Mozambique) and Dar es Salaam (Tanzania), on drone and aerial imagery at zoom 19 and 20. The scores come from 3,201 roofs in held-out blocks of the same places, so expect lower scores in a new town until the model is fine-tuned on labels from there.",
+    "mlm:name": "dinov2-roof-material",
+    "mlm:architecture": "ViT-S/14 with registers + mask-pooled linear head",
+    "mlm:total_parameters": 21634566,
+    "fair:flops": 201023885568,
+    "mlm:tasks": ["classification"],
+    "mlm:framework": "PyTorch",
+    "mlm:framework_version": "2.11.0",
+    "mlm:pretrained": true,
+    "mlm:pretrained_source": "DINOv2 LVD-142M (backbone), then 16,818 labelled roofs from KakumaAerial, Nacala-Roof-Material and the Open Cities AI Challenge (Kampala, Monrovia, Dar es Salaam)",
+    "mlm:accelerator": "amd64",
+    "mlm:accelerator_count": 1,
+    "fair:pinned": false,
+    "fair:min_scale": 0,
+    "fair:cpu_request": "1",
+    "fair:cpu_limit": "2",
+    "fair:memory_request": "2Gi",
+    "fair:memory_limit": "3Gi",
+    "gsd": 0.3,
+    "fair:preview": {
+      "center": [40.69439, -14.52011],
+      "zoom": {
+        "recommended": 19,
+        "min": 19,
+        "max": 20
+      },
+      "imagery": {
+        "url": "https://tiles.openaerialmap.org/61b0cd230348c500089be90c/0/61b0cd230348c500089be90d/{z}/{x}/{y}",
+        "type": "tms",
+        "name": "Ribáuè, Nacala-Porto, 27 October 2021 (OpenAerialMap)",
+        "attribution": "#MapeandoMeuBairro, IHE Delft, LVIA, CMCN, CC BY-SA 4.0"
+      },
+      "place": {
+        "name": "Nacala",
+        "country": "Mozambique",
+        "country_code": "MZ"
+      }
+    },
+    "keywords": ["building", "roof", "classification", "polygon"],
+    "license": "CC-BY-SA-4.0",
+    "version": "1",
+    "deprecated": false,
+    "providers": [
       {
-        "name": "roofs",
-        "variables": ["roof_material", "confidence", "osm_id"]
+        "name": "Omdena",
+        "roles": ["producer", "processor"],
+        "url": "https://github.com/OmdenaAI/HOTOSM-fAIr-RoofTop",
+        "description": "Prepared the training data, trained the model and wrote the fair-rooftop library."
+      },
+      {
+        "name": "Meta AI",
+        "roles": ["licensor"],
+        "url": "https://arxiv.org/abs/2304.07193",
+        "description": "DINOv2 ViT-S/14 with registers (LVD-142M), the pretrained backbone, Apache-2.0."
+      },
+      {
+        "name": "HOTOSM",
+        "roles": ["host"],
+        "url": "https://www.hotosm.org",
+        "description": "Humanitarian OpenStreetMap Team"
       }
     ],
+    "fair:metrics_spec": [
+      {
+        "key": "accuracy",
+        "name": "Accuracy",
+        "description": "Share of the held-out labelled roofs that get the right material. Every roof is answered: the confidence threshold isn't used."
+      },
+      {
+        "key": "macro_f1",
+        "name": "Macro F1",
+        "description": "Mean of the F1 scores of the materials that the held-out labelled roofs have, each material counting the same however few roofs it has. The confidence threshold isn't used."
+      }
+    ],
+    "mlm:input": [
+      {
+        "name": "image",
+        "description": "Drone or aerial imagery",
+        "bands": [
+          {
+            "name": "red"
+          },
+          {
+            "name": "green"
+          },
+          {
+            "name": "blue"
+          }
+        ],
+        "input": {
+          "shape": [-1, 3, 224, 224],
+          "dim_order": ["batch", "bands", "height", "width"],
+          "data_type": "float32"
+        },
+        "resize_type": "interpolation-cubic",
+        "value_scaling": [
+          {
+            "type": "z-score",
+            "mean": 123.675,
+            "stddev": 58.395
+          },
+          {
+            "type": "z-score",
+            "mean": 116.28,
+            "stddev": 57.12
+          },
+          {
+            "type": "z-score",
+            "mean": 103.53,
+            "stddev": 57.375
+          }
+        ],
+        "pre_processing_function": {
+          "format": "python",
+          "expression": "models.dinov2_roof_material.pipeline:preprocess"
+        }
+      }
+    ],
+    "mlm:output": [
+      {
+        "name": "cls_logits",
+        "description": "One score per material for the whole crop around a roof.",
+        "tasks": ["classification"],
+        "result": {
+          "shape": [-1, 6],
+          "dim_order": ["batch", "class"],
+          "data_type": "float32"
+        },
+        "classification:classes": [
+          {
+            "name": "metal",
+            "title": "Metal",
+            "value": 0,
+            "color_hint": "1E88E5",
+            "description": "Metal sheets, such as corrugated iron, shiny, painted or rusty.",
+            "fair:osm_tags": {
+              "roof:material": [
+                "metal",
+                "metal_sheet",
+                "metal sheet",
+                "metal_sheets",
+                "metal_panel",
+                "corrugated",
+                "corrugated_iron",
+                "corrugated iron",
+                "courrugated iron",
+                "corrugated_iron_sheets",
+                "iron sheet",
+                "iron sheets",
+                "industrial_troughed_sheet",
+                "cgi",
+                "aluminium",
+                "copper"
+              ]
+            }
+          },
+          {
+            "name": "concrete",
+            "title": "Concrete",
+            "value": 1,
+            "color_hint": "BDBDBD",
+            "description": "Concrete or cement, most often a flat roof.",
+            "fair:osm_tags": {
+              "roof:material": ["concrete", "cement"]
+            }
+          },
+          {
+            "name": "tiles",
+            "title": "Tiles",
+            "value": 2,
+            "color_hint": "E53935",
+            "description": "Roof tiles, and steel tiles that look like clay tiles.",
+            "fair:osm_tags": {
+              "roof:material": [
+                "roof_tiles",
+                "tile",
+                "tiles",
+                "clay_tiles",
+                "composite_tiles",
+                "ceramic"
+              ]
+            }
+          },
+          {
+            "name": "thatch",
+            "title": "Thatch",
+            "value": 3,
+            "color_hint": "FDD835",
+            "description": "Thatch or grass.",
+            "fair:osm_tags": {
+              "roof:material": ["thatch", "grass"]
+            }
+          },
+          {
+            "name": "sheeting",
+            "title": "Sheeting (plastic or canvas)",
+            "value": 4,
+            "color_hint": "8E24AA",
+            "description": "Plastic, canvas or other fabric, also when it is laid over another material.",
+            "fair:osm_tags": {
+              "roof:material": ["plastic", "canvas", "fabric", "nylon_paper", "polythene"]
+            }
+          },
+          {
+            "name": "other",
+            "title": "Other or no roof",
+            "value": 5,
+            "color_hint": "00897B",
+            "description": "Any other material, such as wood, asbestos, slate, glass or asphalt, and buildings without a roof or under construction.",
+            "fair:osm_tags": {
+              "roof:material": [
+                "wood",
+                "asbestos",
+                "eternit",
+                "slate",
+                "glass",
+                "asphalt",
+                "asphalt_shingles",
+                "tar_paper",
+                "solar_panels",
+                "no_roof",
+                "no roof"
+              ]
+            }
+          }
+        ],
+        "post_processing_function": {
+          "format": "python",
+          "expression": "models.dinov2_roof_material.pipeline:postprocess"
+        }
+      },
+      {
+        "name": "token_logits",
+        "description": "One score per material for each of the 16 x 16 patches of the crop. Their mean over the patches under the roof is added to cls_logits.",
+        "tasks": ["classification"],
+        "result": {
+          "shape": [-1, 6, 16, 16],
+          "dim_order": ["batch", "class", "height", "width"],
+          "data_type": "float32"
+        },
+        "classification:classes": [
+          {
+            "name": "metal",
+            "title": "Metal",
+            "value": 0,
+            "color_hint": "1E88E5",
+            "description": "Metal sheets, such as corrugated iron, shiny, painted or rusty."
+          },
+          {
+            "name": "concrete",
+            "title": "Concrete",
+            "value": 1,
+            "color_hint": "BDBDBD",
+            "description": "Concrete or cement, most often a flat roof."
+          },
+          {
+            "name": "tiles",
+            "title": "Tiles",
+            "value": 2,
+            "color_hint": "E53935",
+            "description": "Roof tiles, and steel tiles that look like clay tiles."
+          },
+          {
+            "name": "thatch",
+            "title": "Thatch",
+            "value": 3,
+            "color_hint": "FDD835",
+            "description": "Thatch or grass."
+          },
+          {
+            "name": "sheeting",
+            "title": "Sheeting (plastic or canvas)",
+            "value": 4,
+            "color_hint": "8E24AA",
+            "description": "Plastic, canvas or other fabric, also when it is laid over another material."
+          },
+          {
+            "name": "other",
+            "title": "Other or no roof",
+            "value": 5,
+            "color_hint": "00897B",
+            "description": "Any other material, such as wood, asbestos, slate, glass or asphalt, and buildings without a roof or under construction."
+          }
+        ],
+        "post_processing_function": {
+          "format": "python",
+          "expression": "models.dinov2_roof_material.pipeline:postprocess"
+        }
+      },
+      {
+        "name": "roofs",
+        "description": "Building footprints with their predicted roof material, one row per feature.",
+        "tasks": ["classification"],
+        "result": {
+          "shape": [-1, 3],
+          "dim_order": ["batch", "variables"],
+          "data_type": "other"
+        },
+        "variables": ["roof_material", "confidence", "osm_id"],
+        "classification:classes": [
+          {
+            "name": "metal",
+            "title": "Metal",
+            "value": 0,
+            "color_hint": "1E88E5",
+            "description": "Metal sheets, such as corrugated iron, shiny, painted or rusty."
+          },
+          {
+            "name": "concrete",
+            "title": "Concrete",
+            "value": 1,
+            "color_hint": "BDBDBD",
+            "description": "Concrete or cement, most often a flat roof."
+          },
+          {
+            "name": "tiles",
+            "title": "Tiles",
+            "value": 2,
+            "color_hint": "E53935",
+            "description": "Roof tiles, and steel tiles that look like clay tiles."
+          },
+          {
+            "name": "thatch",
+            "title": "Thatch",
+            "value": 3,
+            "color_hint": "FDD835",
+            "description": "Thatch or grass."
+          },
+          {
+            "name": "sheeting",
+            "title": "Sheeting (plastic or canvas)",
+            "value": 4,
+            "color_hint": "8E24AA",
+            "description": "Plastic, canvas or other fabric, also when it is laid over another material."
+          },
+          {
+            "name": "other",
+            "title": "Other or no roof",
+            "value": 5,
+            "color_hint": "00897B",
+            "description": "Any other material, such as wood, asbestos, slate, glass or asphalt, and buildings without a roof or under construction."
+          }
+        ],
+        "post_processing_function": {
+          "format": "python",
+          "expression": "models.dinov2_roof_material.pipeline:postprocess"
+        }
+      }
+    ],
+    "cube:dimensions": {
+      "features": {
+        "type": "geometry",
+        "bbox": [-180, -90, 180, 90],
+        "geometry_types": ["Polygon", "MultiPolygon"],
+        "reference_system": 4326
+      }
+    },
+    "cube:variables": {
+      "roof_material": {
+        "dimensions": ["features"],
+        "type": "data",
+        "description": "Predicted roof material class value.",
+        "values": [0, 1, 2, 3, 4, 5],
+        "data_type": "uint8"
+      },
+      "confidence": {
+        "dimensions": ["features"],
+        "type": "data",
+        "description": "The model's probability for the predicted material.",
+        "extent": [0, 1],
+        "data_type": "float32"
+      },
+      "osm_id": {
+        "dimensions": ["features"],
+        "type": "auxiliary",
+        "description": "OpenStreetMap id of the building, copied from the osm_id property of its footprint; null when the footprint has none.",
+        "data_type": "int64"
+      }
+    },
     "mlm:hyperparameters": {
       "training.epochs": 10,
       "training.batch_size": 64,
@@ -16,12 +506,193 @@
       "training.val_ratio": 0.2,
       "inference.confidence_threshold": 0.5,
       "inference.buildings_geojson_uri": ""
-    }
+    },
+    "fair:metrics": {
+      "accuracy": 0.93,
+      "macro_f1": 0.8897
+    },
+    "fair:split": {
+      "train_count": 16818,
+      "val_count": 1639,
+      "test_count": 3201
+    },
+    "fair:split_spec": {
+      "strategy": "spatial",
+      "default_ratio": 0.2,
+      "seed": 42,
+      "description": "Labelled roofs are grouped by the zoom 18 tile, about 150 m wide, that holds their center. Whole tiles go to val or train, so at least two tiles need labelled roofs. Of 200 random draws, the one whose val is closest to val_ratio of the roofs of each material is used. A training roof is left out when the imagery around it that training can read reaches a val chip."
+    },
+    "fair:hyperparameters_spec": [
+      {
+        "key": "epochs",
+        "type": "int",
+        "default": 10,
+        "min": 1,
+        "max": 50,
+        "description": "Most training rounds to run. Each round shows the model 1,000 roofs drawn from the training roofs, rare materials more often. Training stops early after 3 rounds without a better validation macro F1."
+      },
+      {
+        "key": "batch_size",
+        "type": "int",
+        "default": 64,
+        "min": 1,
+        "max": 128,
+        "description": "Roofs the model looks at before each update. The default needs a graphics card with more than 4 GB of memory; lower it when the memory runs out."
+      },
+      {
+        "key": "learning_rate",
+        "type": "float",
+        "default": 0.0003,
+        "min": 1e-5,
+        "max": 0.001,
+        "description": "How much each update changes the model. This rate is for the output layers; the pretrained layers get at most a thirtieth of it."
+      },
+      {
+        "key": "val_ratio",
+        "type": "float",
+        "default": 0.2,
+        "min": 0.1,
+        "max": 0.5,
+        "description": "Share of the labelled roofs kept out of training to score the model. Whole zoom 18 tiles, about 150 m wide, are kept out, so the real share can differ a little."
+      },
+      {
+        "key": "confidence_threshold",
+        "type": "float",
+        "default": 0.5,
+        "min": 0.0,
+        "max": 1.0,
+        "description": "Buildings whose material is less certain than this are left out of the result. At 0 every building is answered, except those with less than 90% of the roof on the imagery, which are always left out."
+      },
+      {
+        "key": "buildings_geojson_uri",
+        "type": "str",
+        "default": "",
+        "description": "https:// URL of the building footprints to classify: a GeoJSON FeatureCollection of polygons in EPSG:4326, longitude first. Empty uses the OpenStreetMap building=* footprints in the area.",
+        "fair:osm_tags": {
+          "building": ["*"]
+        }
+      }
+    ]
   },
   "assets": {
+    "splits": {
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/dinov2_roof_material/splits.geojson",
+      "type": "application/geo+json",
+      "title": "Zoom 17 tiles of the base model's train, validation and test roofs, one feature per split and place",
+      "roles": ["metadata"]
+    },
     "checkpoint": {
       "href": "https://huggingface.co/OmarHelmy/fair-rooftop/resolve/16875ceb75efa602268a36ce002ed353285511f7/best.pt",
-      "mlm:artifact_type": "torch.save"
+      "title": "Base model weights",
+      "type": "application/octet-stream; framework=pytorch",
+      "roles": ["mlm:model", "mlm:weights"],
+      "mlm:artifact_type": "torch.save",
+      "raster:bands": [
+        {
+          "name": "red"
+        },
+        {
+          "name": "green"
+        },
+        {
+          "name": "blue"
+        }
+      ]
+    },
+    "model": {
+      "href": "https://huggingface.co/OmarHelmy/fair-rooftop/resolve/16875ceb75efa602268a36ce002ed353285511f7/best.onnx",
+      "title": "Portable ONNX inference model",
+      "type": "application/octet-stream; framework=onnx",
+      "roles": ["mlm:model", "mlm:compiled"],
+      "mlm:artifact_type": "onnx",
+      "raster:bands": [
+        {
+          "name": "red"
+        },
+        {
+          "name": "green"
+        },
+        {
+          "name": "blue"
+        }
+      ]
+    },
+    "source-code": {
+      "href": "https://github.com/hotosm/fAIr-models/tree/develop/models/dinov2_roof_material",
+      "type": "text/html",
+      "roles": ["code"],
+      "mlm:entrypoint": "models.dinov2_roof_material.pipeline:run_inference"
+    },
+    "mlm:training": {
+      "href": "ghcr.io/hotosm/fair-models/dinov2_roof_material:latest",
+      "type": "application/vnd.oci.image.index.v1+json",
+      "title": "Training Docker Image",
+      "roles": ["mlm:training-runtime"],
+      "mlm:accelerator": "cuda",
+      "mlm:accelerator_count": 1
+    },
+    "mlm:inference": {
+      "href": "ghcr.io/hotosm/fair-models/dinov2_roof_material:latest-inference",
+      "type": "application/vnd.oci.image.index.v1+json",
+      "title": "Inference Docker Image",
+      "roles": ["mlm:inference-runtime"],
+      "mlm:accelerator": "amd64"
+    },
+    "readme": {
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/dinov2_roof_material/README.md",
+      "type": "text/markdown",
+      "roles": ["metadata"],
+      "title": "Model README"
     }
-  }
+  },
+  "links": [
+    {
+      "rel": "fair:finetune-example",
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/dinov2_roof_material/finetune-example.json",
+      "type": "application/geo+json",
+      "title": "Dandora roof material fine-tune example"
+    },
+    {
+      "rel": "license",
+      "href": "https://creativecommons.org/licenses/by-sa/4.0/legalcode",
+      "type": "text/html",
+      "title": "Creative Commons Attribution-ShareAlike 4.0 International (weights; Nacala training data)"
+    },
+    {
+      "rel": "license",
+      "href": "https://www.apache.org/licenses/LICENSE-2.0",
+      "type": "text/html",
+      "title": "Apache License 2.0 (DINOv2 backbone)"
+    },
+    {
+      "rel": "license",
+      "href": "https://creativecommons.org/licenses/by/4.0/legalcode",
+      "type": "text/html",
+      "title": "Creative Commons Attribution 4.0 International (Kakuma, Kampala and Monrovia training data)"
+    },
+    {
+      "rel": "license",
+      "href": "https://opendatacommons.org/licenses/odbl/1-0/",
+      "type": "text/html",
+      "title": "Open Database License 1.0 (Dar es Salaam training data)"
+    },
+    {
+      "rel": "cite-as",
+      "href": "https://arxiv.org/abs/2304.07193",
+      "type": "text/html",
+      "title": "DINOv2 backbone"
+    },
+    {
+      "rel": "cite-as",
+      "href": "https://arxiv.org/abs/2406.04949",
+      "type": "text/html",
+      "title": "Nacala-Roof-Material training data"
+    },
+    {
+      "rel": "cite-as",
+      "href": "https://doi.org/10.5281/zenodo.14607339",
+      "type": "text/html",
+      "title": "KakumaAerial training data"
+    }
+  ]
 }

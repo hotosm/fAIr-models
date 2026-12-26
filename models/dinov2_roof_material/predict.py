@@ -33,19 +33,18 @@ def buildings_geojson_uri(params: dict[str, Any]) -> str | None:
     return uri
 
 
-def _without_secrets(url: str) -> str:
-    """Scheme, host and path of a URL; its user info, query and fragment can hold a password or a signature."""
-    parsed = urlparse(url)
-    return f"{parsed.scheme}://{parsed.netloc.rpartition('@')[2]}{parsed.path}"
-
-
-def _download_failure(error: Exception) -> str:
-    """Why a download failed, without the error texts that repeat parts of a URL."""
+def _download_failure(uri: str, error: Exception) -> str:
+    """What a failed download says: no password, signature or query of the URL, which error texts can repeat."""
+    parsed = urlparse(uri)
+    # With an @ anywhere, any part can belong to a password: urlparse ends the host at the first / ? or #.
+    shown = "" if "@" in uri else f" {parsed.scheme}://{parsed.netloc}{parsed.path}"
+    reason = str(error)
     if isinstance(error, urllib.error.HTTPError):
-        return f"HTTP Error {error.code}: {http.client.responses.get(error.code, 'unknown')}"
-    if isinstance(error, (http.client.InvalidURL, UnicodeError)):
-        return "not a valid URL; percent-encode spaces and accents, and leave out a user name and password"
-    return str(error)
+        reason = f"HTTP Error {error.code}"
+    elif isinstance(error, (http.client.InvalidURL, ValueError)):
+        shown = ""
+        reason = "not a valid URL; percent-encode spaces and accents, and leave out a user name and password"
+    return f"could not download buildings_geojson_uri{shown}: {reason}"
 
 
 def fetch_buildings(chips_dir: Path, buildings_uri: str | None, work_dir: Path) -> Path:
@@ -56,9 +55,8 @@ def fetch_buildings(chips_dir: Path, buildings_uri: str | None, work_dir: Path) 
         try:
             with urllib.request.urlopen(buildings_uri, timeout=300) as response, buildings_path.open("wb") as target:
                 shutil.copyfileobj(response, target)
-        except (OSError, http.client.HTTPException, UnicodeError) as error:
-            url, reason = _without_secrets(buildings_uri), _download_failure(error)
-            raise RuntimeError(f"could not download buildings_geojson_uri {url}: {reason}") from None
+        except (OSError, http.client.HTTPException, ValueError) as error:
+            raise RuntimeError(_download_failure(buildings_uri, error)) from None
         return buildings_path
     area = osm.chips_area(chip_bounds(index_chips(chips_dir.iterdir())).values())
     return osm.fetch_osm("raw-data", OSM_BUILDINGS, "polygon", area, buildings_path)

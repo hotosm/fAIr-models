@@ -5,6 +5,7 @@ import io
 import json
 import traceback
 import urllib.error
+import urllib.request
 from email.message import Message
 from pathlib import Path
 from typing import Any
@@ -126,14 +127,14 @@ def _logged(error: BaseException) -> str:
 @pytest.mark.parametrize(
     ("failure", "reason"),
     [
-        (urllib.error.HTTPError("", 403, "Forbidden", Message(), None), "HTTP Error 403: Forbidden"),
+        (urllib.error.HTTPError("", 403, "Forbidden", Message(), None), "HTTP Error 403"),
         (
             urllib.error.HTTPError("", 302, "Redirection to url 'ftp://a/?key=SECRET' is not allowed", Message(), None),
-            "HTTP Error 302: Found",
+            "HTTP Error 302",
         ),
-        (urllib.error.URLError(TimeoutError("timed out")), "timed out"),
+        (urllib.error.URLError(TimeoutError("timed out")), "<urlopen error timed out>"),
         (TimeoutError("The read operation timed out"), "The read operation timed out"),
-        (http.client.IncompleteRead(b"{", 9), "9 more expected"),
+        (http.client.IncompleteRead(b"{", 9), "IncompleteRead(1 bytes read, 9 more expected)"),
     ],
 )
 def test_failed_footprint_download_names_the_setting_and_the_url_without_its_secrets(
@@ -143,30 +144,82 @@ def test_failed_footprint_download_names_the_setting_and_the_url_without_its_sec
         raise failure
 
     monkeypatch.setattr("urllib.request.urlopen", urlopen)
-    url = "https://SECRET:SECRET@example.com/roofs.geojson?X-Signature=SECRET#SECRET"
+    url = "https://example.com/roofs.geojson?X-Signature=SECRET#SECRET"
 
     with pytest.raises(RuntimeError) as caught:
         predict(_BrightnessSession(), input_images, {**PARAMS, "buildings_geojson_uri": url})
 
-    assert "buildings_geojson_uri https://example.com/roofs.geojson: " in str(caught.value)
-    assert reason in str(caught.value)
+    shown = "https://example.com/roofs.geojson"
+    assert str(caught.value) == f"could not download buildings_geojson_uri {shown}: {reason}"
     assert "SECRET" not in _logged(caught.value)
 
 
 @pytest.mark.usefixtures("no_osm")
 @pytest.mark.parametrize(
-    ("url", "shown"),
+    "url",
     [
-        ("https://nohost.invalid/my roofs.geojson?key=SECRET", "https://nohost.invalid/my roofs.geojson"),
-        ("https://nohost.invalid/caf\u00e9.geojson?key=SECRET", "https://nohost.invalid/caf\u00e9.geojson"),
-        ("https://user:SECRET@nohost.invalid/roofs.geojson", "https://nohost.invalid/roofs.geojson"),
+        "https://user:12/SECRET@example.com/roofs.geojson",
+        "https://user:12?SECRET@example.com/roofs.geojson",
+        "https://user:12#SECRET@example.com/roofs.geojson",
+        "https://SECRET@example.com/roofs.geojson",
     ],
 )
-def test_footprint_url_that_urllib_refuses(input_images: dict[str, str], url: str, shown: str) -> None:
+def test_failed_download_from_a_url_with_a_user_name_leaves_the_url_out(
+    input_images: dict[str, str], monkeypatch: pytest.MonkeyPatch, url: str
+) -> None:
+    def urlopen(_url: str, timeout: float) -> Any:
+        raise urllib.error.URLError("unknown host")
+
+    monkeypatch.setattr("urllib.request.urlopen", urlopen)
+
     with pytest.raises(RuntimeError) as caught:
         predict(_BrightnessSession(), input_images, {**PARAMS, "buildings_geojson_uri": url})
 
-    assert f"buildings_geojson_uri {shown}: not a valid URL" in str(caught.value)
+    assert str(caught.value) == "could not download buildings_geojson_uri: <urlopen error unknown host>"
+    assert "SECRET" not in _logged(caught.value)
+
+
+@pytest.mark.usefixtures("no_osm")
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://nohost.invalid/my roofs.geojson?key=SECRET",
+        "https://nohost.invalid/caf\u00e9.geojson?key=SECRET",
+        "https://user:SECRET@nohost.invalid/roofs.geojson",
+        "https://user:SECRET/x@nohost.invalid/roofs.geojson",
+        "https://user:SECRET?x@nohost.invalid/roofs.geojson",
+        "https://user:SECRET#x@nohost.invalid/roofs.geojson",
+    ],
+)
+def test_footprint_url_that_urllib_refuses(input_images: dict[str, str], url: str) -> None:
+    with pytest.raises(RuntimeError) as caught:
+        predict(_BrightnessSession(), input_images, {**PARAMS, "buildings_geojson_uri": url})
+
+    assert str(caught.value).startswith("could not download buildings_geojson_uri: not a valid URL; ")
+    assert "SECRET" not in _logged(caught.value)
+
+
+class _RedirectToABadHost(urllib.request.BaseHandler):
+    """Answers every https request with a redirect that urllib cannot parse."""
+
+    handler_order = 100  # before urllib's own https handler
+
+    def https_open(self, request: urllib.request.Request) -> Any:
+        headers = Message()
+        headers["Location"] = "https://[SECRET/roofs.geojson"
+        return self.parent.error("http", request, io.BytesIO(), 302, "Found", headers)
+
+
+@pytest.mark.usefixtures("no_osm")
+def test_footprint_url_that_redirects_to_a_bad_host(
+    input_images: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("urllib.request._opener", urllib.request.build_opener(_RedirectToABadHost))
+    params = {**PARAMS, "buildings_geojson_uri": "https://example.com/roofs.geojson?key=SECRET"}
+
+    with pytest.raises(RuntimeError, match="could not download buildings_geojson_uri: not a valid URL; ") as caught:
+        predict(_BrightnessSession(), input_images, params)
+
     assert "SECRET" not in _logged(caught.value)
 
 

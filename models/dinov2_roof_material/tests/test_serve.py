@@ -1,0 +1,168 @@
+"""predict on toy chips with a stubbed ONNX session: real crops, roof weights and pooling."""
+
+import json
+from pathlib import Path
+from typing import Any
+
+import mercantile
+import numpy as np
+import pytest
+import rasterio
+from shapely.geometry import shape
+
+from models.dinov2_roof_material import predict as predict_module
+from models.dinov2_roof_material.predict import postprocess, predict, preprocess
+
+METAL, THATCH = 0, 3
+PARAMS = {"confidence_threshold": 0.5, "buildings_geojson_uri": ""}
+
+
+class _BrightnessSession:
+    """Logits that favour metal on a bright crop and thatch on a dark one."""
+
+    def run(self, _outputs: list[str], feeds: dict[str, np.ndarray]) -> list[np.ndarray]:
+        images = feeds["image"]
+        cls_logits = np.zeros((len(images), 6), dtype=np.float32)
+        for logits, image in zip(cls_logits, images, strict=True):
+            logits[METAL if image.mean() > 0 else THATCH] = 5.0
+        return [cls_logits, np.zeros((len(images), 6, 16, 16), dtype=np.float32)]
+
+
+@pytest.fixture
+def input_images(toy_chips: Path) -> dict[str, str]:
+    return {"image": str(toy_chips)}
+
+
+@pytest.fixture
+def footprints(toy_labels: Path) -> Path:
+    return toy_labels / "labels.geojson"
+
+
+@pytest.fixture
+def no_osm(monkeypatch: pytest.MonkeyPatch) -> None:
+    def fail(*_args: Any, **_kwargs: Any) -> None:
+        raise AssertionError("OpenStreetMap was queried although footprints were given")
+
+    monkeypatch.setattr("fair.osm.fetch_osm", fail)
+
+
+@pytest.mark.usefixtures("no_osm")
+def test_predict_uses_given_footprints(input_images: dict[str, str], footprints: Path) -> None:
+    params = {**PARAMS, "buildings_geojson_uri": "https://example.com/not-read.geojson"}
+
+    result = predict(_BrightnessSession(), input_images, params, buildings_path=footprints)
+
+    assert result["type"] == "FeatureCollection"
+    assert [feature["properties"]["roof_material"] for feature in result["features"]] == [METAL, THATCH]
+    assert [feature["properties"]["osm_id"] for feature in result["features"]] == [1000, 1001]
+    given = json.loads(footprints.read_text())["features"]
+    for feature, building in zip(result["features"], given, strict=True):
+        assert set(feature["properties"]) == {"roof_material", "confidence", "osm_id"}
+        assert feature["properties"]["confidence"] > 0.9
+        assert feature["geometry"] == building["geometry"]
+
+
+@pytest.mark.usefixtures("no_osm")
+def test_predict_reads_footprints_from_the_url(
+    input_images: dict[str, str], footprints: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    urls = []
+
+    def download(url: str, local_dir: Path) -> Path:
+        urls.append(url)
+        target = local_dir / "footprints.geojson"
+        target.write_bytes(footprints.read_bytes())
+        return target
+
+    monkeypatch.setattr(predict_module, "resolve_path", download)
+    url = "https://example.com/footprints.geojson"
+
+    result = predict(_BrightnessSession(), input_images, {**PARAMS, "buildings_geojson_uri": url})
+
+    assert urls == [url]
+    assert [feature["properties"]["osm_id"] for feature in result["features"]] == [1000, 1001]
+
+
+def test_predict_falls_back_to_osm(
+    input_images: dict[str, str], toy_chips: Path, footprints: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    queries = []
+
+    def fetch_osm(engine: str, tags: dict[str, list[str]], geometry_type: str, area: dict[str, Any], target: Path):
+        queries.append((engine, tags, geometry_type, area))
+        target.write_bytes(footprints.read_bytes())
+        return target
+
+    monkeypatch.setattr("fair.osm.fetch_osm", fetch_osm)
+
+    result = predict(_BrightnessSession(), input_images, PARAMS)
+
+    assert [feature["properties"]["osm_id"] for feature in result["features"]] == [1000, 1001]
+    [(engine, tags, geometry_type, area)] = queries
+    assert (engine, tags, geometry_type) == ("raw-data", {"building": ["*"]}, "polygon")
+    tiles = [mercantile.Tile(*map(int, chip.stem.split("-")[1:])) for chip in toy_chips.glob("OAM-*.tif")]
+    bounds = np.array([mercantile.bounds(tile) for tile in tiles])
+    np.testing.assert_allclose(shape(area).bounds, [*bounds[:, :2].min(axis=0), *bounds[:, 2:].max(axis=0)])
+
+
+def test_no_buildings_returns_empty_collection(input_images: dict[str, str], tmp_path: Path) -> None:
+    empty = tmp_path / "empty.geojson"
+    empty.write_text(json.dumps({"type": "FeatureCollection", "features": []}))
+
+    result = predict(_BrightnessSession(), input_images, PARAMS, buildings_path=empty)
+
+    assert result == {"type": "FeatureCollection", "features": []}
+
+
+def test_footprint_without_osm_id(input_images: dict[str, str], footprints: Path, tmp_path: Path) -> None:
+    collection = json.loads(footprints.read_text())
+    for feature in collection["features"]:
+        feature["properties"] = {}
+    own = tmp_path / "own.geojson"
+    own.write_text(json.dumps(collection))
+
+    result = predict(_BrightnessSession(), input_images, PARAMS, buildings_path=own)
+
+    assert [feature["properties"]["osm_id"] for feature in result["features"]] == [None, None]
+
+
+def test_predict_drops_buildings_below_the_confidence_threshold(input_images: dict[str, str], footprints: Path) -> None:
+    params = {**PARAMS, "confidence_threshold": 0.999}
+
+    assert predict(_BrightnessSession(), input_images, params, buildings_path=footprints)["features"] == []
+
+
+@pytest.mark.usefixtures("no_osm")
+@pytest.mark.parametrize(
+    "uri",
+    [
+        "file://{footprints}",
+        "s3://bucket/footprints.geojson",
+        "http://example.com/footprints.geojson",
+        "{footprints}",
+        "https:///footprints.geojson",
+    ],
+)
+def test_only_https_footprints(input_images: dict[str, str], footprints: Path, uri: str) -> None:
+    params = {**PARAMS, "buildings_geojson_uri": uri.format(footprints=footprints)}
+
+    with pytest.raises(ValueError, match="buildings_geojson_uri must be an https:// URL"):
+        predict(_BrightnessSession(), input_images, params)
+
+
+def test_preprocess_and_postprocess_classify_one_chip(toy_chips: Path) -> None:
+    from fair_rooftop.params import IMAGENET_MEAN, IMAGENET_STD
+
+    chip = min(toy_chips.glob("OAM-*.tif"))
+    with rasterio.open(chip) as src:
+        colour = src.read()[:, 0, 0]
+
+    image = preprocess(chip)
+
+    assert image.shape == (1, 3, 224, 224)
+    assert image.dtype == np.float32
+    for channel, (value, mean, std) in enumerate(zip(colour, IMAGENET_MEAN, IMAGENET_STD, strict=True)):
+        np.testing.assert_allclose(image[0, channel], (value / 255 - mean) / std, atol=1e-5)
+    [(material, confidence)] = postprocess(_BrightnessSession().run([], {"image": image}))
+    assert material == METAL
+    assert confidence > 0.9

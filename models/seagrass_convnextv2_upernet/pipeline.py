@@ -1,7 +1,7 @@
 """fAIr ZenML pipelines for the seagrass UPerNet on a ConvNeXt V2-Tiny encoder (zoom-23 drone imagery).
 
-Prediction lives in `predict.py`, which serving imports. Training, evaluation and export import torch and timm inside
-the steps, so the serving image needs neither.
+Prediction lives in `predict.py`, which serving imports. The model logic is in the pinned `ss-hot` package, imported
+inside the steps: the fAIr client imports this module without it, and the serving image needs neither torch nor timm.
 """
 
 import io
@@ -17,7 +17,6 @@ from fair.zenml.instrumentation import log_evaluation_results, mlflow_training_c
 from fair.zenml.materializers import CheckpointBytesMaterializer, ONNXMaterializer
 from fair.zenml.metrics import log_baseline_metrics, log_loss_history
 
-from .params import PostprocessParams
 from .predict import chips_dir as _chips_dir
 from .predict import postprocess as postprocess
 from .predict import predict as predict
@@ -51,7 +50,7 @@ def _device() -> str:
 def split_dataset(
     dataset_chips: dict[str, str], dataset_labels: str, hyperparameters: dict[str, Any]
 ) -> Annotated[dict[str, Any], "split_info"]:
-    from .dataset import list_chip_paths, spatial_split
+    from ss_hot.dataset import list_chip_paths, spatial_split
 
     val_ratio = float(hyperparameters.get("val_ratio", 0.2))
     seed = int(hyperparameters.get("split_seed", 42))
@@ -92,9 +91,8 @@ def train_model(
 ) -> Annotated[bytes, "trained_model_artifact"]:
     import mlflow
     import torch
-
-    from .params import parse_train_params
-    from .train import train
+    from ss_hot.params import parse_train_params
+    from ss_hot.train import train
 
     if num_classes != 2:
         raise ValueError(f"Expected two classes (background and seagrass), got {num_classes}")
@@ -135,9 +133,10 @@ def evaluate_model(
     num_classes: int = 2,
     class_names: list[str] | None = None,
 ) -> Annotated[dict[str, Any], "metrics"]:
-    from .dataset import load_label_source
-    from .evaluate import score_model
-    from .export import build_model
+    from ss_hot.dataset import load_label_source
+    from ss_hot.evaluate import score_model
+    from ss_hot.export import build_model
+    from ss_hot.params import PostprocessParams
 
     threshold = float(hyperparameters.get("confidence_threshold", PostprocessParams.threshold))
     chips = _chips_dir(dataset_chips["image"])
@@ -158,7 +157,7 @@ def evaluate_model(
 
 @step(output_materializers={"onnx_model": ONNXMaterializer})
 def export_onnx(trained_model: bytes) -> Annotated[bytes, "onnx_model"]:
-    from .export import build_model, export_onnx_bytes
+    from ss_hot.export import build_model, export_onnx_bytes
 
     return export_onnx_bytes(build_model(weights=io.BytesIO(trained_model)))
 

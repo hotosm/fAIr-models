@@ -10,12 +10,12 @@ import numpy as np
 import onnxruntime
 import pytest
 import torch
+from ss_hot.dataset import spatial_split
+from ss_hot.export import INPUT_NAME, OUTPUT_NAME, build_model
+from ss_hot.params import MODEL_GSD_M, PostprocessParams
+from ss_hot.tiles import chip_scale
 
 from models.seagrass_convnextv2_upernet import pipeline
-from models.seagrass_convnextv2_upernet.dataset import spatial_split
-from models.seagrass_convnextv2_upernet.export import INPUT_NAME, OUTPUT_NAME, build_model
-from models.seagrass_convnextv2_upernet.params import MODEL_GSD_M
-from models.seagrass_convnextv2_upernet.tiles import chip_scale
 
 STAC_ITEM = Path(pipeline.__file__).with_name("stac-item.json")
 TRAIN_PARAMS = {"epochs": 1, "batch_size": 2, "warmup_steps": 0}
@@ -64,7 +64,7 @@ def test_example_dataset_is_compatible(generate_toy_dataset):
 
 def test_stac_defaults_match_code():
     properties = json.loads(STAC_ITEM.read_text())["properties"]
-    assert properties["mlm:hyperparameters"]["inference.confidence_threshold"] == pipeline.PostprocessParams.threshold
+    assert properties["mlm:hyperparameters"]["inference.confidence_threshold"] == PostprocessParams.threshold
     assert properties["gsd"] == pytest.approx(MODEL_GSD_M, abs=1e-4)
 
 

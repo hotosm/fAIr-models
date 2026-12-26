@@ -6,6 +6,8 @@ This model maps seagrass meadows in shallow, clear water from RGB drone imagery.
 
 The model has a UPerNet decoder on a ConvNeXt V2-Tiny encoder (timm `convnextv2_tiny.fcmae_ft_in22k_in1k`), with 37.1 M parameters. The pyramid pooling scales are 1, 2, 4 and 8, so the graph exports to ONNX for a fixed 256 × 256 window. The ONNX graph takes RGB windows in [0, 1] and returns one seagrass probability per pixel. ImageNet normalisation and the sigmoid are inside the graph.
 
+The model code (preprocessing, the network, training, evaluation, ONNX export and the postprocess) is in the `ss-hot` package of the Omdena seagrass team, [OmdenaAI/HOTOSM-fAIr-Seagrass](https://github.com/OmdenaAI/HOTOSM-fAIr-Seagrass/tree/929642a4b0138e1ce8f76ab5914350a3c718dc17), which the Dockerfile installs pinned to that commit. This folder holds the fAIr pipeline, `predict` and the STAC item.
+
 The model works at one ground resolution, 1.84 cm per pixel, which is a zoom-23 tile at the latitude of Timor-Leste. A zoom-23 chip is used as it is. A zoom-22 or zoom-21 chip is upscaled to 1.84 cm and cut into 256 px windows, and the window probabilities are stitched back together. Seagrass texture is lost at zoom 20 and coarser: training refuses those chips, and a prediction there returns no polygons. Live prediction (try-now) uses the finest zoom the fAIr service allows: zoom-23 tiles are used as they are, and zoom-22 tiles are upscaled by two.
 
 The postprocess thresholds the probability (0.1 by default, see below). It removes specks and fills small gaps with an opening and a closing, traces the pixel edges, drops polygons under 0.25 m², fills holes under 0.25 m² and simplifies the outlines. Each polygon carries its class (1), a confidence (the mean seagrass probability over the polygon) and its geodesic area in square metres. Polygons are traced per chip, so a meadow that crosses a chip border comes back as two polygons.
@@ -36,7 +38,7 @@ Follow the [fAIr contribution guide](https://hotosm.github.io/fAIr-models/contri
 
 ## Licensing
 
-The weights are released under CC-BY-NC-4.0, because the ConvNeXt V2 ImageNet weights they start from are CC-BY-NC-4.0. The code in this folder is part of fAIr-models and uses AGPL-3.0-only. The training data, MASSIMAL, is CC BY 4.0. The evaluation and sample imagery is CC BY 4.0 (OpenAerialMap) and its labels are ODbL-1.0.
+The weights are released under CC-BY-NC-4.0, because the ConvNeXt V2 ImageNet weights they start from are CC-BY-NC-4.0. The code in this folder is part of fAIr-models and uses AGPL-3.0-only; the `ss-hot` package it installs uses MIT. The training data, MASSIMAL, is CC BY 4.0. The evaluation and sample imagery is CC BY 4.0 (OpenAerialMap) and its labels are ODbL-1.0.
 
 Inference uses ONNX Runtime (MIT), NumPy, Pillow, pyproj and Rasterio (BSD-style licences). Training adds PyTorch (BSD-3-Clause), timm (Apache-2.0) and ONNX (Apache-2.0).
 

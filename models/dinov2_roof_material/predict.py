@@ -1,7 +1,9 @@
 """Prediction for dinov2-roof-material. Serving imports this module, so it imports nothing from ZenML."""
 
 import json
+import shutil
 import tempfile
+import urllib.request
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -9,7 +11,7 @@ from urllib.parse import urlparse
 from fair import osm
 from fair.bundle import chip_bounds, index_chips
 from fair.stac.inputs import IMAGE_INPUT
-from fair.utils.data import resolve_directory, resolve_path
+from fair.utils.data import resolve_directory
 
 OSM_BUILDINGS = {"building": ["*"]}
 
@@ -26,10 +28,14 @@ def buildings_geojson_uri(params: dict[str, Any]) -> str | None:
 
 def fetch_buildings(chips_dir: Path, buildings_uri: str | None, work_dir: Path) -> Path:
     """A GeoJSON file in `work_dir` with the footprints at `buildings_uri`, else OpenStreetMap's on the chips."""
+    buildings_path = work_dir / "buildings.geojson"
     if buildings_uri is not None:
-        return resolve_path(buildings_uri, local_dir=work_dir)
+        # A fixed file name: the URL comes from the request, so its path must not choose where the file goes.
+        with urllib.request.urlopen(buildings_uri, timeout=300) as response, buildings_path.open("wb") as target:
+            shutil.copyfileobj(response, target)
+        return buildings_path
     area = osm.chips_area(chip_bounds(index_chips(chips_dir.iterdir())).values())
-    return osm.fetch_osm("raw-data", OSM_BUILDINGS, "polygon", area, work_dir / "buildings.geojson")
+    return osm.fetch_osm("raw-data", OSM_BUILDINGS, "polygon", area, buildings_path)
 
 
 def predict(

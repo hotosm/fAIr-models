@@ -10,7 +10,6 @@ import pytest
 import rasterio
 from shapely.geometry import shape
 
-from models.dinov2_roof_material import predict as predict_module
 from models.dinov2_roof_material.predict import postprocess, predict, preprocess
 
 METAL, THATCH = 0, 3
@@ -62,24 +61,54 @@ def test_predict_uses_given_footprints(input_images: dict[str, str], footprints:
         assert feature["geometry"] == building["geometry"]
 
 
-@pytest.mark.usefixtures("no_osm")
-def test_predict_reads_footprints_from_the_url(
-    input_images: dict[str, str], footprints: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+@pytest.fixture
+def requested_urls(footprints: Path, monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """The URLs that `predict` downloads; each answers with the toy footprints."""
     urls = []
 
-    def download(url: str, local_dir: Path) -> Path:
+    def urlopen(url: str, timeout: float) -> Any:
         urls.append(url)
-        target = local_dir / "footprints.geojson"
-        target.write_bytes(footprints.read_bytes())
-        return target
+        return footprints.open("rb")
 
-    monkeypatch.setattr(predict_module, "resolve_path", download)
+    monkeypatch.setattr("urllib.request.urlopen", urlopen)
+    return urls
+
+
+@pytest.mark.usefixtures("no_osm")
+def test_predict_reads_footprints_from_the_url(input_images: dict[str, str], requested_urls: list[str]) -> None:
     url = "https://example.com/footprints.geojson"
 
     result = predict(_BrightnessSession(), input_images, {**PARAMS, "buildings_geojson_uri": url})
 
-    assert urls == [url]
+    assert requested_urls == [url]
+    assert [feature["properties"]["osm_id"] for feature in result["features"]] == [1000, 1001]
+
+
+@pytest.mark.usefixtures("no_osm")
+def test_footprint_url_with_parent_folders_reaches_no_local_file(
+    input_images: dict[str, str], requested_urls: list[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("tempfile.tempdir", str(tmp_path))
+    local = tmp_path / "local.geojson"
+    local.write_text(json.dumps({"type": "FeatureCollection", "features": []}))
+    before = local.read_bytes()
+    url = "https://example.com/../local.geojson"
+
+    result = predict(_BrightnessSession(), input_images, {**PARAMS, "buildings_geojson_uri": url})
+
+    assert [feature["properties"]["osm_id"] for feature in result["features"]] == [1000, 1001]
+    assert requested_urls == [url]
+    assert list(tmp_path.iterdir()) == [local]
+    assert local.read_bytes() == before
+
+
+@pytest.mark.usefixtures("no_osm")
+def test_footprint_url_without_a_path(input_images: dict[str, str], requested_urls: list[str]) -> None:
+    url = "https://example.com/?request=GetFeature"
+
+    result = predict(_BrightnessSession(), input_images, {**PARAMS, "buildings_geojson_uri": url})
+
+    assert requested_urls == [url]
     assert [feature["properties"]["osm_id"] for feature in result["features"]] == [1000, 1001]
 
 
@@ -103,6 +132,19 @@ def test_predict_falls_back_to_osm(
     tiles = [mercantile.Tile(*map(int, chip.stem.split("-")[1:])) for chip in toy_chips.glob("OAM-*.tif")]
     bounds = np.array([mercantile.bounds(tile) for tile in tiles])
     np.testing.assert_allclose(shape(area).bounds, [*bounds[:, :2].min(axis=0), *bounds[:, 2:].max(axis=0)])
+
+
+def test_osm_without_buildings_returns_empty_collection(
+    input_images: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def download_osm_data(**_kwargs: Any) -> dict[str, Any]:
+        return {"type": "FeatureCollection", "features": []}
+
+    monkeypatch.setattr("geomltoolkits.downloader.osm.download_osm_data", download_osm_data)
+
+    result = predict(_BrightnessSession(), input_images, PARAMS)
+
+    assert result == {"type": "FeatureCollection", "features": []}
 
 
 def test_no_buildings_returns_empty_collection(input_images: dict[str, str], tmp_path: Path) -> None:

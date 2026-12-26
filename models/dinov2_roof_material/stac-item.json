@@ -285,7 +285,7 @@
             "name": "concrete",
             "title": "Concrete",
             "value": 1,
-            "color_hint": "BDBDBD",
+            "color_hint": "616161",
             "description": "Concrete or cement, most often a flat roof.",
             "fair:osm_tags": {
               "roof:material": ["concrete", "cement", "rcc"]
@@ -378,7 +378,7 @@
             "name": "concrete",
             "title": "Concrete",
             "value": 1,
-            "color_hint": "BDBDBD",
+            "color_hint": "616161",
             "description": "Concrete or cement, most often a flat roof."
           },
           {
@@ -437,7 +437,7 @@
             "name": "concrete",
             "title": "Concrete",
             "value": 1,
-            "color_hint": "BDBDBD",
+            "color_hint": "616161",
             "description": "Concrete or cement, most often a flat roof."
           },
           {

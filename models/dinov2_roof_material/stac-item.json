@@ -120,7 +120,7 @@
     "created": "2026-12-26T00:00:00Z",
     "updated": "2026-12-26T00:00:00Z",
     "title": "DINO Roof Material",
-    "description": "Gives each building footprint one roof material: metal, concrete, tiles, thatch, sheeting (plastic or canvas) or other. It doesn't find buildings: the footprints come from OpenStreetMap or from a GeoJSON passed at prediction time. Buildings the model is unsure about, and buildings with less than 90% of the roof on the imagery, are left out of the result. A DINOv2 ViT-S/14 was trained on 16,818 labelled roofs in Kakuma (Kenya), Kampala (Uganda), Monrovia (Liberia), Nacala (Mozambique) and Dar es Salaam (Tanzania), on drone and aerial imagery at zoom 19 and 20. The scores come from 3,201 roofs in held-out blocks of the same places, so expect lower scores in a new town until the model is fine-tuned on labels from there.",
+    "description": "Gives each building footprint one roof material: metal, concrete, tiles, thatch, sheeting (plastic or canvas) or other. It doesn't find buildings: the footprints come from OpenStreetMap or from a GeoJSON passed at prediction time. Buildings the model is unsure about, and buildings with less than 90% of the roof on the imagery, are left out of the result. A DINOv2 ViT-S/14 was trained on 16,818 labelled roofs in Kakuma (Kenya), Kampala (Uganda), Monrovia (Liberia), Nacala (Mozambique) and Dar es Salaam (Tanzania), on drone and aerial imagery at zoom 19 and 20. The scores come from 3,201 roofs in held-out blocks of the same places, so expect much lower scores in a new town, and in other parts of Dar es Salaam, until the model is fine-tuned on labels from there.",
     "mlm:name": "dinov2-roof-material",
     "mlm:architecture": "ViT-S/14 with registers + mask-pooled linear head",
     "mlm:total_parameters": 21634566,
@@ -149,7 +149,7 @@
       "imagery": {
         "url": "https://tiles.openaerialmap.org/61b0cd230348c500089be90c/0/61b0cd230348c500089be90d/{z}/{x}/{y}",
         "type": "tms",
-        "name": "Ribáuè, Nacala-Porto, 27 October 2021 (OpenAerialMap)",
+        "name": "Ribáuè, Nacala-Porto, 27 to 30 October 2021 (OpenAerialMap)",
         "attribution": "#MapeandoMeuBairro, IHE Delft, LVIA, CMCN, CC BY-SA 4.0"
       },
       "place": {
@@ -272,7 +272,12 @@
                 "industrial_troughed_sheet",
                 "cgi",
                 "aluminium",
-                "copper"
+                "copper",
+                "tin",
+                "zinc",
+                "zink",
+                "steel",
+                "iron_sheet"
               ]
             }
           },
@@ -283,7 +288,7 @@
             "color_hint": "BDBDBD",
             "description": "Concrete or cement, most often a flat roof.",
             "fair:osm_tags": {
-              "roof:material": ["concrete", "cement"]
+              "roof:material": ["concrete", "cement", "rcc"]
             }
           },
           {
@@ -341,7 +346,8 @@
                 "tar_paper",
                 "solar_panels",
                 "no_roof",
-                "no roof"
+                "no roof",
+                "asphalt_shingle"
               ]
             }
           }
@@ -656,7 +662,7 @@
       "rel": "license",
       "href": "https://creativecommons.org/licenses/by-sa/4.0/legalcode",
       "type": "text/html",
-      "title": "Creative Commons Attribution-ShareAlike 4.0 International (weights; Nacala training data)"
+      "title": "Creative Commons Attribution-ShareAlike 4.0 International (weights; Nacala imagery)"
     },
     {
       "rel": "license",
@@ -668,13 +674,13 @@
       "rel": "license",
       "href": "https://creativecommons.org/licenses/by/4.0/legalcode",
       "type": "text/html",
-      "title": "Creative Commons Attribution 4.0 International (Kakuma, Kampala and Monrovia training data)"
+      "title": "Creative Commons Attribution 4.0 International (KakumaAerial dataset; Kampala and Monrovia imagery)"
     },
     {
       "rel": "license",
       "href": "https://opendatacommons.org/licenses/odbl/1-0/",
       "type": "text/html",
-      "title": "Open Database License 1.0 (Dar es Salaam training data)"
+      "title": "Open Database License 1.0 (roof labels of all five training places; Dar es Salaam imagery)"
     },
     {
       "rel": "cite-as",
@@ -693,6 +699,12 @@
       "href": "https://doi.org/10.5281/zenodo.14607339",
       "type": "text/html",
       "title": "KakumaAerial training data"
+    },
+    {
+      "rel": "cite-as",
+      "href": "https://doi.org/10.34911/rdnt.f94cxb",
+      "type": "text/html",
+      "title": "Open Cities AI Challenge training data (Kampala, Monrovia, Dar es Salaam)"
     }
   ]
 }

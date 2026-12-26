@@ -1,8 +1,10 @@
 """Prediction for dinov2-roof-material. Serving imports this module, so it imports nothing from ZenML."""
 
+import http.client
 import json
 import shutil
 import tempfile
+import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import Any
@@ -20,10 +22,30 @@ def buildings_geojson_uri(params: dict[str, Any]) -> str | None:
     """The `buildings_geojson_uri` parameter, or None when it is empty; raises ValueError unless it is https://."""
     uri = params.get("buildings_geojson_uri") or None
     if uri is not None:
-        parsed = urlparse(uri)
-        if parsed.scheme != "https" or not parsed.netloc:
-            raise ValueError(f"buildings_geojson_uri must be an https:// URL, got {uri!r}")
+        try:
+            parsed = urlparse(uri)
+            is_https = parsed.scheme == "https" and bool(parsed.netloc)
+        except ValueError:
+            is_https = False
+        if not is_https:
+            # The value stays out: it can hold a password or a signature, and errors reach the answer and the log.
+            raise ValueError("buildings_geojson_uri must be an https:// URL")
     return uri
+
+
+def _without_secrets(url: str) -> str:
+    """Scheme, host and path of a URL; its user info, query and fragment can hold a password or a signature."""
+    parsed = urlparse(url)
+    return f"{parsed.scheme}://{parsed.netloc.rpartition('@')[2]}{parsed.path}"
+
+
+def _download_failure(error: Exception) -> str:
+    """Why a download failed, without the error texts that repeat parts of a URL."""
+    if isinstance(error, urllib.error.HTTPError):
+        return f"HTTP Error {error.code}: {http.client.responses.get(error.code, 'unknown')}"
+    if isinstance(error, (http.client.InvalidURL, UnicodeError)):
+        return "not a valid URL; percent-encode spaces and accents, and leave out a user name and password"
+    return str(error)
 
 
 def fetch_buildings(chips_dir: Path, buildings_uri: str | None, work_dir: Path) -> Path:
@@ -34,8 +56,9 @@ def fetch_buildings(chips_dir: Path, buildings_uri: str | None, work_dir: Path) 
         try:
             with urllib.request.urlopen(buildings_uri, timeout=300) as response, buildings_path.open("wb") as target:
                 shutil.copyfileobj(response, target)
-        except OSError as error:
-            raise RuntimeError(f"could not download buildings_geojson_uri {buildings_uri}: {error}") from error
+        except (OSError, http.client.HTTPException, UnicodeError) as error:
+            url, reason = _without_secrets(buildings_uri), _download_failure(error)
+            raise RuntimeError(f"could not download buildings_geojson_uri {url}: {reason}") from None
         return buildings_path
     area = osm.chips_area(chip_bounds(index_chips(chips_dir.iterdir())).values())
     return osm.fetch_osm("raw-data", OSM_BUILDINGS, "polygon", area, buildings_path)
@@ -53,7 +76,12 @@ def predict(
     with tempfile.TemporaryDirectory() as work_dir:
         if buildings_path is None:
             buildings_path = fetch_buildings(chips_dir, buildings_uri, Path(work_dir))
-        buildings = json.loads(buildings_path.read_bytes())
+        try:
+            buildings = json.loads(buildings_path.read_bytes())
+        except ValueError as error:
+            raise ValueError(
+                f"buildings_geojson_uri must link to a GeoJSON file, not to a web page or a zip file: {error}"
+            ) from error
     return predict_session(session, chips_dir, buildings, float(params["confidence_threshold"]))
 
 

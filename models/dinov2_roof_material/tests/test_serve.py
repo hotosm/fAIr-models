@@ -1,6 +1,9 @@
 """predict on toy chips with a stubbed ONNX session: real crops, roof weights and pooling."""
 
+import http.client
+import io
 import json
+import traceback
 import urllib.error
 from email.message import Message
 from pathlib import Path
@@ -114,28 +117,69 @@ def test_footprint_url_without_a_path(input_images: dict[str, str], requested_ur
     assert [feature["properties"]["osm_id"] for feature in result["features"]] == [1000, 1001]
 
 
+def _logged(error: BaseException) -> str:
+    """What a log shows of an error, its causes included."""
+    return "".join(traceback.format_exception(error))
+
+
 @pytest.mark.usefixtures("no_osm")
 @pytest.mark.parametrize(
-    "failure",
+    ("failure", "reason"),
     [
-        urllib.error.HTTPError("https://example.com/gone.geojson", 404, "Not Found", Message(), None),
-        urllib.error.URLError(TimeoutError("timed out")),
-        TimeoutError("The read operation timed out"),
+        (urllib.error.HTTPError("", 403, "Forbidden", Message(), None), "HTTP Error 403: Forbidden"),
+        (
+            urllib.error.HTTPError("", 302, "Redirection to url 'ftp://a/?key=SECRET' is not allowed", Message(), None),
+            "HTTP Error 302: Found",
+        ),
+        (urllib.error.URLError(TimeoutError("timed out")), "timed out"),
+        (TimeoutError("The read operation timed out"), "The read operation timed out"),
+        (http.client.IncompleteRead(b"{", 9), "9 more expected"),
     ],
 )
-def test_failed_footprint_download_names_the_setting_and_the_url(
-    input_images: dict[str, str], monkeypatch: pytest.MonkeyPatch, failure: OSError
+def test_failed_footprint_download_names_the_setting_and_the_url_without_its_secrets(
+    input_images: dict[str, str], monkeypatch: pytest.MonkeyPatch, failure: Exception, reason: str
 ) -> None:
     def urlopen(_url: str, timeout: float) -> Any:
         raise failure
 
     monkeypatch.setattr("urllib.request.urlopen", urlopen)
-    url = "https://example.com/gone.geojson"
+    url = "https://SECRET:SECRET@example.com/roofs.geojson?X-Signature=SECRET#SECRET"
 
     with pytest.raises(RuntimeError) as caught:
         predict(_BrightnessSession(), input_images, {**PARAMS, "buildings_geojson_uri": url})
 
-    assert all(part in str(caught.value) for part in ("buildings_geojson_uri", url, str(failure)))
+    assert "buildings_geojson_uri https://example.com/roofs.geojson: " in str(caught.value)
+    assert reason in str(caught.value)
+    assert "SECRET" not in _logged(caught.value)
+
+
+@pytest.mark.usefixtures("no_osm")
+@pytest.mark.parametrize(
+    ("url", "shown"),
+    [
+        ("https://nohost.invalid/my roofs.geojson?key=SECRET", "https://nohost.invalid/my roofs.geojson"),
+        ("https://nohost.invalid/caf\u00e9.geojson?key=SECRET", "https://nohost.invalid/caf\u00e9.geojson"),
+        ("https://user:SECRET@nohost.invalid/roofs.geojson", "https://nohost.invalid/roofs.geojson"),
+    ],
+)
+def test_footprint_url_that_urllib_refuses(input_images: dict[str, str], url: str, shown: str) -> None:
+    with pytest.raises(RuntimeError) as caught:
+        predict(_BrightnessSession(), input_images, {**PARAMS, "buildings_geojson_uri": url})
+
+    assert f"buildings_geojson_uri {shown}: not a valid URL" in str(caught.value)
+    assert "SECRET" not in _logged(caught.value)
+
+
+@pytest.mark.usefixtures("no_osm")
+@pytest.mark.parametrize("content", [b"<!DOCTYPE html><title>Sign in</title>", b"PK\x03\x04\xff\xfe"])
+def test_footprint_url_that_returns_no_json(
+    input_images: dict[str, str], monkeypatch: pytest.MonkeyPatch, content: bytes
+) -> None:
+    monkeypatch.setattr("urllib.request.urlopen", lambda _url, timeout: io.BytesIO(content))
+    params = {**PARAMS, "buildings_geojson_uri": "https://example.com/share/roofs"}
+
+    with pytest.raises(ValueError, match="buildings_geojson_uri must link to a GeoJSON file"):
+        predict(_BrightnessSession(), input_images, params)
 
 
 def test_predict_falls_back_to_osm(
@@ -209,13 +253,17 @@ def test_predict_drops_buildings_below_the_confidence_threshold(input_images: di
         "http://example.com/footprints.geojson",
         "{footprints}",
         "https:///footprints.geojson",
+        "http://user:SECRET@example.com/footprints.geojson?X-Signature=SECRET",
+        "user:SECRET@example.com/footprints.geojson",
+        "https://user:SECRET@example\u2100.com/footprints.geojson",
     ],
 )
 def test_only_https_footprints(input_images: dict[str, str], footprints: Path, uri: str) -> None:
     params = {**PARAMS, "buildings_geojson_uri": uri.format(footprints=footprints)}
 
-    with pytest.raises(ValueError, match="buildings_geojson_uri must be an https:// URL"):
+    with pytest.raises(ValueError, match="buildings_geojson_uri must be an https:// URL") as caught:
         predict(_BrightnessSession(), input_images, params)
+    assert "SECRET" not in _logged(caught.value)
 
 
 def test_preprocess_and_postprocess_classify_one_chip(toy_chips: Path) -> None:

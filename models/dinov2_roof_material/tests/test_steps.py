@@ -298,7 +298,14 @@ def test_evaluate_model(
 
     from models.dinov2_roof_material import pipeline
 
-    score_checkpoint = Mock(wraps=train.score_checkpoint)
+    calls = []
+    score = train.score_checkpoint
+
+    def score_checkpoint(checkpoint: Path, cache: Any) -> dict[str, float]:
+        calls.append((Path(checkpoint), cache))
+        # Both checkpoints are the same file here, so the number of the call tells their scores apart.
+        return {**score(checkpoint, cache), "call": len(calls)}
+
     log_evaluation, log_baseline = Mock(), Mock()
     monkeypatch.setattr(train, "score_checkpoint", score_checkpoint)
     monkeypatch.setattr(pipeline, "log_evaluation_results", log_evaluation)
@@ -311,14 +318,15 @@ def test_evaluate_model(
         base_model_weights=base_weights,
     )
 
-    tuned, base = [call.args for call in score_checkpoint.call_args_list]
-    assert (Path(tuned[0]) == Path(base_weights), Path(base[0]) == Path(base_weights)) == (False, True)
-    assert tuned[1] is base[1]
-    assert tuned[1].n_roofs == 1
+    (tuned, tuned_cache), (base, base_cache) = calls
+    assert (tuned == Path(base_weights), base == Path(base_weights)) == (False, True)
+    assert tuned_cache is base_cache
+    assert tuned_cache.n_roofs == 1
     assert {"accuracy", "macro_f1"} < set(metrics)
-    assert all(0.0 <= value <= 1.0 for value in metrics.values())
+    assert all(0.0 <= metrics[key] <= 1.0 for key in metrics.keys() - {"call"})
+    assert metrics["call"] == 1
     log_evaluation.assert_called_once_with(metrics)
-    log_baseline.assert_called_once_with(metrics)
+    log_baseline.assert_called_once_with({**metrics, "call": 2})
 
 
 def test_export_onnx(base_weights: str, toy_chips: Path, toy_labels: Path) -> None:

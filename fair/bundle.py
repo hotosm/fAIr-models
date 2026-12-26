@@ -20,6 +20,10 @@ TILES_PARQUET = "tiles.parquet"
 IMAGERY_PMTILES = "imagery.pmtiles"
 IMAGERY_COG = "imagery.tif"
 LABELS_PMTILES = "labels.pmtiles"
+THUMBNAIL = "thumbnail.webp"
+THUMBNAIL_TILES = (3, 2)
+THUMBNAIL_WIDTH = 768
+THUMBNAIL_COLOUR = (214, 63, 64)
 IMAGERY_QUALITIES: dict[str, int | None] = {"lossless": None, "high": 90, "medium": 80}
 DEFAULT_IMAGERY_QUALITY = "high"
 IMAGERY_FORMATS = ("pmtiles", "cog")
@@ -381,6 +385,57 @@ def write_labels_pmtiles(labels: Iterable[Path], zoom: int | None, target: Path,
             raise RuntimeError(f"tippecanoe failed: {error.stderr.decode()[-2000:]}") from error
 
 
+def write_thumbnail(tiles: dict[Any, Path | UPath], labels: Path, target: Path) -> None:
+    """Draw the labels on the block of chips that shows the most of both, as a WebP picture."""
+    import geopandas as gpd
+    import mercantile
+    import numpy as np
+    from PIL import Image, ImageDraw
+    from shapely.geometry import box
+
+    columns, rows = THUMBNAIL_TILES
+    frame = gpd.read_parquet(labels, columns=["geometry"])
+    grid = list(tiles)
+    found, _ = frame.sindex.query([box(*mercantile.bounds(tile)) for tile in grid], predicate="intersects")
+    counts = dict(zip(grid, np.bincount(found, minlength=len(grid)).tolist(), strict=True))
+
+    def block(centre: Any) -> list[Any]:
+        left, top = centre.x - columns // 2, centre.y - rows // 2
+        return [mercantile.Tile(left + i, top + j, centre.z) for j in range(rows) for i in range(columns)]
+
+    def score(centre: Any) -> int:
+        present = [tile for tile in block(centre) if tile in tiles]
+        return len(present) * sum(counts[tile] for tile in present)
+
+    shown = block(max(sorted(grid), key=score))
+    size = 2 * THUMBNAIL_WIDTH // columns  # drawn at twice the size, so the labels get smooth edges
+    canvas = Image.new("RGB", (columns * size, rows * size), "#f0efef")
+    for tile in shown:
+        if tile in tiles:
+            chip = _chip_image(tiles[tile]).convert("RGBA").resize((size, size))
+            canvas.paste(chip, ((tile.x - shown[0].x) * size, (tile.y - shown[0].y) * size), chip)
+
+    west, _, _, north = mercantile.xy_bounds(shown[0])
+    east = mercantile.xy_bounds(shown[-1]).right
+    scale = canvas.width / (east - west)
+    first, last = mercantile.bounds(shown[0]), mercantile.bounds(shown[-1])
+    area = (first.west, last.south, last.east, first.north)
+    seen = frame.clip(area).to_crs("EPSG:3857").geometry.force_2d().explode()
+    width, radius = 4, 12
+    layer = Image.new("RGBA", canvas.size)
+    draw = ImageDraw.Draw(layer)
+    for shape in seen.affine_transform([scale, 0, 0, -scale, -west * scale, north * scale]):
+        if shape.geom_type == "Polygon":
+            draw.polygon(list(shape.exterior.coords), (*THUMBNAIL_COLOUR, 77), THUMBNAIL_COLOUR, width)
+        elif shape.geom_type == "Point":
+            draw.circle((shape.x, shape.y), radius, (*THUMBNAIL_COLOUR, 153), "white", width)
+        else:
+            draw.line(list(shape.coords), THUMBNAIL_COLOUR, width)
+    canvas.paste(layer, (0, 0), layer)
+    canvas.thumbnail((THUMBNAIL_WIDTH, THUMBNAIL_WIDTH))
+    target.write_bytes(_encode_webp(canvas, 80))
+
+
 def write_bundle(
     chips_by_input: dict[str, Chips],
     features: list[dict[str, Any]],
@@ -390,7 +445,7 @@ def write_bundle(
     min_zoom: int | None = None,
     imagery_format: str = DEFAULT_IMAGERY_FORMAT,
 ) -> dict[str, Path]:
-    """Write the labels, tile index and imagery PMTiles of each tile-grid input; format `cog` adds a COG of each."""
+    """Write the labels, tile index, thumbnail and imagery PMTiles of each tile-grid input; `cog` adds a COG of each."""
     import rasterio
 
     if imagery_format not in IMAGERY_FORMATS:
@@ -432,5 +487,12 @@ def write_bundle(
             write_imagery_pmtiles(
                 {tile: chips[chip_id] for tile, chip_id in tiles.items()}, paths[key], imagery_quality, min_zoom
             )
+            if index == 0:
+                paths["thumbnail"] = out_dir / THUMBNAIL
+                write_thumbnail(
+                    {tile: chips[chip_id] for tile, chip_id in tiles.items()},
+                    paths["labels_parquet"],
+                    paths["thumbnail"],
+                )
     write_labels_pmtiles([paths["labels_parquet"]], zoom, paths["labels_pmtiles"], min_zoom)
     return paths

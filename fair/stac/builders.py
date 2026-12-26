@@ -224,6 +224,7 @@ _BUNDLE_ASSETS: dict[str, tuple[str, list[str], str]] = {
     "imagery": (COG_MEDIA_TYPE, ["data"], "Imagery (GeoTIFF)"),
     "imagery_pmtiles": (PMTILES_MEDIA_TYPE, ["data"], "Imagery (PMTiles)"),
     "labels_pmtiles": (PMTILES_MEDIA_TYPE, ["labels", "overview"], "Labels (PMTiles)"),
+    "thumbnail": ("image/webp", ["thumbnail"], "Thumbnail"),
 }
 
 
@@ -243,6 +244,8 @@ def add_bundle_links(item: pystac.Item) -> None:
 
 _WEB_MERCATOR_HALF_WIDTH_M = 20037508.342789244
 _OGC_STANDARD_PIXEL_M = 0.00028
+# A dataset wider than this holds several places, so its centre names none of them.
+MAX_PLACE_DEGREES = 0.25
 _CHIPS_TILE_MATRIX_SET = "fAIrChips"
 
 
@@ -365,6 +368,9 @@ def build_dataset_item(
         "deprecated": deprecated,
         "providers": providers,
     }
+    west, south, east, north = bbox
+    if max(east - west, north - south) <= MAX_PLACE_DEGREES:
+        properties["fair:location"] = place_from_center((west + east) / 2, (south + north) / 2)
     if chip_count is not None:
         properties["fair:chip_count"] = chip_count
     if gsd is not None:

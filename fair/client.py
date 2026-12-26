@@ -32,10 +32,11 @@ from fair.stac.builders import (
 )
 from fair.stac.catalog_manager import StacCatalogManager
 from fair.stac.collections import initialize_catalog
-from fair.stac.constants import BASE_MODELS_COLLECTION, DATASETS_COLLECTION, LOCAL_MODELS_COLLECTION
+from fair.stac.constants import BASE_MODELS_COLLECTION, DATASETS_COLLECTION, LOCAL_MODELS_COLLECTION, PROJECTION_SCHEMA
 from fair.stac.inputs import (
     IMAGE_INPUT,
     chips_hrefs_by_input,
+    input_chips_asset,
     input_imagery_title,
     require_imagery_for_inputs,
 )
@@ -469,6 +470,10 @@ class FairClient:
             download_href=str(archive_path),
         )
         dataset_item = build_dataset_item(**fields)
+        if chip_size:
+            chips_asset = dataset_item.assets[input_chips_asset(next(iter(params.chips_hrefs)))]
+            chips_asset.extra_fields["proj:shape"] = [chip_size, chip_size]
+            dataset_item.stac_extensions.append(PROJECTION_SCHEMA)
 
         if errs := validate_item(dataset_item):
             raise FairClientError(f"Schema validation failed: {errs}")

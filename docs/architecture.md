@@ -82,6 +82,7 @@ Assets: `chips-<input>` (image directory per input), `labels` (GeoJSON).
 | `labels_pmtiles`                                                  | Labels as vector tiles                                               |
 | `imagery_pmtiles` (`imagery_pmtiles_<input>` with several inputs) | Imagery, for 8-bit RGB chips that are web-mercator tiles at one zoom |
 | `imagery` (`imagery_<input>` with several inputs)                 | One Cloud Optimized GeoTIFF per input, with `imagery_format="cog"`   |
+| `thumbnail`                                                       | Labels on 3 by 2 chips of the first input (WebP), if it has PMTiles  |
 
 The COG holds WebP tiles, one per chip, with overviews. Tiles without a chip are transparent and are not stored.
 `imagery_format="cog"` raises `ValueError` unless the chips are:
@@ -95,7 +96,14 @@ The COG holds WebP tiles, one per chip, with overviews. Tiles without a chip are
 PMTiles asset is also a `rel: pmtiles` [Web Map Link](https://github.com/stac-extensions/web-map-links).
 
 For chips named after web tiles, the item's `gsd` is the ground resolution in metres per pixel,
-when `chip_size` or `bundle_hrefs` is set. Three `DatasetItemParams` fields add metadata:
+when `chip_size` or `bundle_hrefs` is set.
+
+- The first input's chips asset has `proj:shape`, the chip size in pixels, when `chip_size` is set, or when `bundle_hrefs`
+  is set and the chips are named after web tiles.
+- An item at most 0.25 degrees wide and tall has `fair:location`: the `country` and `country_code` of the city nearest its
+  centre, and that city as `name` when it is within 10 km.
+
+Three `DatasetItemParams` fields add metadata:
 
 - `label_count` sets `table:row_count` on `labels_parquet`
 - `label_overviews` sets `label:overviews` (labels per class)

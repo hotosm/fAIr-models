@@ -3,7 +3,7 @@ import json
 import os
 import shutil
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 import geopandas as gpd
 import mercantile
@@ -18,7 +18,8 @@ from pmtiles.tile import zxy_to_tileid
 from rasterio.enums import Compression
 from rasterio.transform import from_bounds, from_origin
 from rio_cogeo.cogeo import cog_validate
-from shapely.geometry import Point, box, mapping
+from shapely import force_3d
+from shapely.geometry import LineString, Point, box, mapping
 from upath import UPath
 
 from fair.bundle import (
@@ -35,6 +36,7 @@ from fair.bundle import (
     write_imagery_pmtiles,
     write_labels_parquet,
     write_labels_pmtiles,
+    write_thumbnail,
     write_tiles_parquet,
 )
 from fair.stac.builders import add_bundle_links, build_dataset_item
@@ -355,7 +357,7 @@ def test_write_bundle_writes_one_imagery_file_per_input(tmp_path: Path) -> None:
     single = write_bundle({"image": chips}, [_inside(X, Y, "building")], ["class"], out)
     double = write_bundle({"pre": chips, "post": chips}, [_inside(X, Y, "building")], ["class"], out)
 
-    assert sorted(single) == ["imagery_pmtiles", "labels_parquet", "labels_pmtiles", "tiles_parquet"]
+    assert sorted(single) == ["imagery_pmtiles", "labels_parquet", "labels_pmtiles", "thumbnail", "tiles_parquet"]
     assert all(path.stat().st_size > 0 for path in single.values())
     assert double["imagery_pmtiles_pre"].name == "imagery-pre.pmtiles"
     assert "imagery_pmtiles" not in double
@@ -567,16 +569,68 @@ def test_cogs_become_imagery_assets(tmp_path: Path) -> None:
     assert validate_item(single) == []
 
 
-def _dataset_item(tmp_path: Path, bundle_hrefs: dict[str, str] | None, label_count: int | None = None):
-    labels = tmp_path / "labels.geojson"
-    labels.write_text(json.dumps({"type": "FeatureCollection", "features": [_inside(X, Y, "building")]}))
+def _grey_chips(folder: Path, places: list[tuple[int, int]]) -> dict[Any, Path | UPath]:
+    chips: dict[Any, Path | UPath] = {}
+    for x, y in places:
+        path = folder / f"OAM-{x}-{y}-{Z}.tif"
+        profile = {"driver": "GTiff", "width": 256, "height": 256, "count": 3, "dtype": "uint8", "crs": "EPSG:3857"}
+        with rasterio.open(path, "w", transform=_transform(mercantile.xy_bounds(x, y, Z), 256), **profile) as chip:
+            chip.write(np.full((3, 256, 256), 128, dtype=np.uint8))
+        chips[mercantile.Tile(x, y, Z)] = path
+    return chips
+
+
+@pytest.mark.parametrize("shape", ["polygon", "polygon with height", "line", "point"])
+def test_thumbnail_draws_the_labels_where_they_are(tmp_path: Path, shape: str) -> None:
+    chips = _grey_chips(tmp_path, [(X + i, Y + j) for i in range(5) for j in range(3)])
+    west, south, east, north = box(*mercantile.bounds(X + 3, Y + 1, Z)).buffer(-1e-5).bounds
+    middle = (south + north) / 2
+    drawn = {
+        "polygon": box(west, south, east, north),
+        "polygon with height": force_3d(box(west, south, east, north), 12.0),
+        "line": LineString([(west, middle), (east, middle)]),
+        "point": Point((west + east) / 2, middle),
+    }[shape]
+    labels = tmp_path / "labels.parquet"
+    write_labels_parquet([{"type": "Feature", "properties": {}, "geometry": mapping(drawn)}], [], labels)
+    target = tmp_path / "thumbnail.webp"
+
+    write_thumbnail(chips, labels, target)
+
+    picture = np.asarray(Image.open(target).convert("RGB")).astype(int)
+    height, width, _ = picture.shape
+    row = picture[height * 3 // 4]
+    redness = row[:, 0] - row[:, 1]
+    assert redness[width * 5 // 6] > 20
+    assert abs(redness[width // 6]) < 5
+
+
+def test_thumbnail_shows_a_full_block_over_a_lone_chip_with_more_labels(tmp_path: Path) -> None:
+    block = [(X + i, Y + j) for i in range(5) for j in range(3)]
+    chips = _grey_chips(tmp_path, [*block, (X + 100, Y)])
+    lone = [_inside(X + 100, Y, "a")] * 20
+    labels = tmp_path / "labels.parquet"
+    write_labels_parquet([*(_inside(x, y, "a") for x, y in block), *lone], ["class"], labels)
+    target = tmp_path / "thumbnail.webp"
+
+    write_thumbnail(chips, labels, target)
+
+    left, top, right, bottom = np.asarray(Image.open(target).convert("L"))[[0, 0, -1, -1], [0, -1, 0, -1]]
+    assert max(left, top, right, bottom) < 160
+
+
+def _dataset_item(
+    tmp_path: Path, bundle_hrefs: dict[str, str] | None, label_count: int | None = None, labels: dict | None = None
+):
+    labels_file = tmp_path / "labels.geojson"
+    labels_file.write_text(json.dumps({"type": "FeatureCollection", "features": [labels or _inside(X, Y, "building")]}))
     return build_dataset_item(
         label_type="vector",
         label_tasks=["segmentation"],
         label_classes=[{"name": "class", "classes": ["building"]}],
         keywords=["building"],
         chips_hrefs={"image": "chips/"},
-        labels_href=str(labels),
+        labels_href=str(labels_file),
         title="Bundle Dataset",
         description="Chips and labels.",
         user_id="osm-user-42",
@@ -592,6 +646,7 @@ def test_bundle_files_become_assets_and_pmtiles_become_web_map_links(tmp_path: P
         "tiles_parquet": "https://data.example/tiles.parquet",
         "imagery_pmtiles": "https://data.example/imagery.pmtiles",
         "labels_pmtiles": "https://data.example/labels.pmtiles",
+        "thumbnail": "https://data.example/thumbnail.webp",
     }
     item = _dataset_item(tmp_path, hrefs)
 
@@ -599,6 +654,7 @@ def test_bundle_files_become_assets_and_pmtiles_become_web_map_links(tmp_path: P
 
     assert item.assets["labels_parquet"].media_type == "application/vnd.apache.parquet"
     assert item.assets["imagery_pmtiles"].media_type == "application/vnd.pmtiles"
+    assert item.assets["thumbnail"].roles == ["thumbnail"]
     links = {link.target: link for link in item.links if link.rel == "pmtiles"}
     assert set(links) == {hrefs["imagery_pmtiles"], hrefs["labels_pmtiles"]}
     assert links[hrefs["labels_pmtiles"]].extra_fields["pmtiles:layers"] == ["labels"]
@@ -807,3 +863,17 @@ def test_tile_chips_that_are_not_8_bit_rgb_get_no_imagery_pmtiles(tmp_path: Path
     paths = write_bundle({"image": index_chips(UPath(tmp_path).iterdir())}, [_inside(X, Y, "a")], ["class"], out)
 
     assert sorted(paths) == ["labels_parquet", "labels_pmtiles", "tiles_parquet"]
+
+
+@pytest.mark.parametrize(
+    ("width", "location"),
+    [(0.02, {"country": "Kenya", "country_code": "KE", "name": "Kakuma"}), (0.5, None)],
+)
+def test_an_item_names_its_place_unless_it_holds_several(tmp_path: Path, width: float, location: dict | None) -> None:
+    area = box(34.86 - width / 2, 3.71, 34.86 + width / 2, 3.73)
+    labels = {"type": "Feature", "properties": {"class": "a"}, "geometry": mapping(area)}
+
+    item = _dataset_item(tmp_path, None, labels=labels)
+
+    assert item.properties.get("fair:location") == location
+    assert validate_item(item) == []

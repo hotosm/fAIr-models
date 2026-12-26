@@ -56,9 +56,11 @@ Always answering "metal" would reach an accuracy equal to the share of metal roo
 | 304 roofs elsewhere in Nairobi, macro F1 | 0.420 | 0.401      |
 | The same, metal and concrete only        | 0.715 | 0.802      |
 
+These runs used the tiles as the imagery server sends them. fAIr compresses the tiles once more (JPEG, quality 75), for training and for predictions. On those, `just try` shows accuracy going from 0.765 to 0.971 and macro F1 from 0.754 to 0.951 on the same 68 validation roofs.
+
 The validation scores flatter the fine-tuned model a little, because the best training round is chosen on those roofs. So does the gain on the 304 roofs, because we picked this example with their help. The macro F1 of 0.420 averages four materials, two of which, sheeting and "other", have only 2 test roofs each. It falls because the fine-tuned model misses the one "other" roof that the base model got right.
 
-We fine-tuned on six areas in Nairobi and Stellenbosch, at zoom 19 only. All six gained accuracy on other roofs of the same town, but in only three is the gain clearly more than chance. Training took one to two minutes on a T4 graphics card and about 4 GB of its memory; a card with 4 GB in total was not enough.
+We fine-tuned on six areas in Nairobi and Stellenbosch, at zoom 19 only. All six gained accuracy on other roofs of the same town, but in only three is the gain clearly more than chance. Training took one to two minutes on a T4 graphics card and about 4 GB of its memory; a card with 4 GB in total was not enough. Without a graphics card, the default batch size of 64 needs almost all of the 8 GB that a local fAIr allows; [Usage](#usage) has a command that needs less.
 
 ## Limitations
 
@@ -67,8 +69,9 @@ We fine-tuned on six areas in Nairobi and Stellenbosch, at zoom 19 only. All six
 - **Asbestos and other materials read as metal.** 31 of the 236 "other" test roofs.
 - **Thatch read as sheeting in Kakuma.** 81 of 124 test roofs labelled thatch, many of which do look like plastic from above.
 - **Touching roofs.** When a roof of another material is less than 0.5 m away, errors are more common, above all in new towns.
-- **Forgetting.** A fine-tune learns only the materials in its labels. After a large one on 3,209 roofs without thatch, the F1 of thatch in the training places fell from 0.978 to 0.011 (checked labels only, unlike the 0.928 above). Fine-tunes on about 250 roofs, at zooms 19 and 20 together, kept it at 0.94 or more.
+- **Forgetting.** A fine-tune learns only the materials in its labels. After a large one on 3,209 roofs without thatch, the F1 of thatch in the training places fell from 0.978 to 0.011 (checked labels only, unlike the 0.928 above). Fine-tunes on about 250 roofs, at zooms 19 and 20 together, kept it at 0.94 or more. The fine-tuned model is also less sure of materials that were not in its labels, so buildings go missing. After the Dandora fine-tune, the map's first view in Nacala shows 292 buildings at the default `confidence_threshold` of 0.5, instead of 407. At 0.3 it shows 428.
 - **Zoom.** Use zoom 19 or 20. At zoom 18 the model answers less reliably, as it was not trained there; we did not measure how well. In Banepa (Nepal), many roofs that look like concrete came back as metal. Fine-tuning takes only zoom 19 and 20.
+- **Shifted outlines.** The model looks where the footprint is. Some OpenStreetMap outlines lie a metre or two off the photo, in Nacala for example, so a small building can be graded partly on the ground beside it.
 - **Missing buildings.** A building is left out when the model is less sure than `confidence_threshold`, or when less than 90% of its roof is on the imagery. A large area is predicted in blocks, and a very wide building (about 200 m at zoom 19, 100 m at zoom 20) can be missing at the edge of a block.
 
 ## Usage
@@ -81,6 +84,12 @@ To try the model in a local fAIr, fine-tuned on the Dandora example:
 
 ```bash
 just try dinov2_roof_material
+```
+
+On a computer without a graphics card, use a smaller batch size:
+
+```bash
+just try dinov2_roof_material --overrides '{"batch_size": 32}'
 ```
 
 [Trying a model in fAIr](https://hotosm.github.io/fAIr-models/contributing/model/#trying-a-model-in-fair) lists what this needs. The example's labels come from HOT's [roof type dataset](https://huggingface.co/datasets/hotosm/fAIr-guru-td-roof-type/tree/edc705844e79f0f0da56116870dcdede80328edf). Its imagery is HOT's too, from OpenAerialMap.

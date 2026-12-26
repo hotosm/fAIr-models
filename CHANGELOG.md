@@ -12,6 +12,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - add ZenML integration for model promotion and STAC catalog synchronization
 - implement STAC catalog management and builders for datasets and models
 
+## v0.10.0 (2026-12-26)
+
+### Feat
+
+- add a thumbnail, image size and location to datasets
+
+### Fix
+
+- update a STAC collection that another client just created
+
 ## v0.9.0 (2026-12-25)
 
 ### Feat

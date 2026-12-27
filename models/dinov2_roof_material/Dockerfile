@@ -1,7 +1,6 @@
 ARG FAIR_PY_OPS_VERSION=0.8.3
-# Tag or commit of the fair-rooftop library, for training and serving alike.
-# v0.2.1 is commit 4a5f21930979198161c73bc24826e0b07dac746c.
-ARG FAIR_ROOFTOP_REF=v0.2.1
+# Commit of the fair-rooftop library, for training and serving alike: release v0.2.1.
+ARG FAIR_ROOFTOP_REF=4a5f21930979198161c73bc24826e0b07dac746c
 
 # Builder stage: training + batch dependencies.
 FROM ghcr.io/astral-sh/uv:0.11.8-python3.13-trixie-slim AS builder

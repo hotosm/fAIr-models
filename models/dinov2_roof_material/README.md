@@ -64,7 +64,7 @@ We fine-tuned on six areas in Nairobi and Stellenbosch, at zoom 19 only. All six
 
 ## Limitations
 
-- **Concrete read as metal.** In new towns this is the main error: 66 of 130 concrete roofs in Nairobi and Stellenbosch. After the Dandora fine-tune, the map there also shows more roofs as concrete that OpenStreetMap tags as metal.
+- **Concrete read as metal.** In new towns this is the main error: 66 of 130 concrete roofs in Nairobi and Stellenbosch. After the Dandora fine-tune, the opposite error grows there: more roofs tagged as metal in OpenStreetMap come out as concrete.
 - **Tiles and sheeting in new towns.** The base model got none of Stellenbosch's 34 tiles and 20 sheeting roofs right.
 - **Asbestos and other materials read as metal.** 31 of the 236 "other" test roofs.
 - **Thatch read as sheeting in Kakuma.** 81 of 124 test roofs labelled thatch, many of which do look like plastic from above.

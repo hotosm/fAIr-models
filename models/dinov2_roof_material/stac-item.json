@@ -543,7 +543,7 @@
         "default": 64,
         "min": 1,
         "max": 128,
-        "description": "Roofs the model looks at before each update. The default needs a graphics card with more than 4 GB of memory; lower it when the memory runs out."
+        "description": "Roofs the model looks at before each update. The default needs more than 4 GB of memory on a graphics card, and almost 8 GB without one. Lower it when the memory runs out."
       },
       {
         "key": "learning_rate",

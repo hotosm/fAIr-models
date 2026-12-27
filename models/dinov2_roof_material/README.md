@@ -64,7 +64,7 @@ We fine-tuned on six areas in Nairobi and Stellenbosch, at zoom 19 only. All six
 
 ## Limitations
 
-- **Concrete read as metal.** In new towns this is the main error: 66 of 130 concrete roofs in Nairobi and Stellenbosch.
+- **Concrete read as metal.** In new towns this is the main error: 66 of 130 concrete roofs in Nairobi and Stellenbosch. After the Dandora fine-tune, the map there also shows more roofs as concrete that OpenStreetMap tags as metal.
 - **Tiles and sheeting in new towns.** The base model got none of Stellenbosch's 34 tiles and 20 sheeting roofs right.
 - **Asbestos and other materials read as metal.** 31 of the 236 "other" test roofs.
 - **Thatch read as sheeting in Kakuma.** 81 of 124 test roofs labelled thatch, many of which do look like plastic from above.
@@ -78,7 +78,7 @@ We fine-tuned on six areas in Nairobi and Stellenbosch, at zoom 19 only. All six
 
 To fine-tune, label a few hundred roofs, spread over at least two zoom 18 tiles (each about 150 m wide), with every material you want on the map. The labels can be OpenStreetMap buildings with a `roof:material` tag that has one of the values listed in the [model's item](https://github.com/hotosm/fAIr-models/blob/develop/models/dinov2_roof_material/stac-item.json), or your own polygons with one of the six names above, such as `metal`, in a `class` property. Whole tiles are kept out of training to score the model; if no training round beats the base model on them, you get the base model back.
 
-For a prediction, `buildings_geojson_uri` takes an `https://` link to your own footprints: a GeoJSON file with the building outlines as polygons, longitude first, then latitude, in degrees. A file without any polygon gives an error. Left empty, the model uses the OpenStreetMap buildings in the area. A lower `confidence_threshold` shows more buildings and more errors.
+For a prediction, `buildings_geojson_uri` takes an `https://` link to your own footprints: a GeoJSON file with the building outlines as polygons, longitude first, then latitude, in degrees. A file with only points or lines gives an error, a file without any features an empty map. Left empty, the model uses the OpenStreetMap buildings in the area. A lower `confidence_threshold` shows more buildings and more errors.
 
 To try the model in a local fAIr, fine-tuned on the Dandora example:
 
@@ -92,7 +92,7 @@ On a computer without a graphics card, use a smaller batch size:
 just try dinov2_roof_material --overrides '{"batch_size": 32}'
 ```
 
-On a laptop processor, that fine-tune took 30 minutes and about 5 GB of memory. On the 68 validation roofs it reached an accuracy of 0.956 and a macro F1 of 0.938.
+On a laptop processor, that trained for 24 minutes and used about 5 GB of memory. On the 68 validation roofs it reached an accuracy of 0.956 and a macro F1 of 0.938.
 
 [Trying a model in fAIr](https://hotosm.github.io/fAIr-models/contributing/model/#trying-a-model-in-fair) lists what this needs. The example's labels come from HOT's [roof type dataset](https://huggingface.co/datasets/hotosm/fAIr-guru-td-roof-type/tree/edc705844e79f0f0da56116870dcdede80328edf). Its imagery is HOT's too, from OpenAerialMap.
 

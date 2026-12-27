@@ -56,7 +56,7 @@ Always answering "metal" would reach an accuracy equal to the share of metal roo
 | 304 roofs elsewhere in Nairobi, macro F1 | 0.420 | 0.401      |
 | The same, metal and concrete only        | 0.715 | 0.802      |
 
-These runs used the tiles as the imagery server sends them. fAIr compresses the tiles once more (JPEG, quality 75), for training and for predictions. On those, `just try` shows accuracy going from 0.765 to 0.971 and macro F1 from 0.754 to 0.951 on the same 68 validation roofs.
+These runs used the tiles as the imagery server sends them. fAIr compresses the tiles once more (JPEG, quality 75), for training and for predictions. On those, `just try` shows accuracy going from 0.765 to 0.971 and macro F1 from 0.754 to 0.951 on the same 68 validation roofs. In the training places it matters little: with their tiles compressed the same way, the base model scores 0.929 and 0.890 on the 3,201 test roofs, instead of 0.930 and 0.890.
 
 The validation scores flatter the fine-tuned model a little, because the best training round is chosen on those roofs. So does the gain on the 304 roofs, because we picked this example with their help. The macro F1 of 0.420 averages four materials, two of which, sheeting and "other", have only 2 test roofs each. It falls because the fine-tuned model misses the one "other" roof that the base model got right.
 
@@ -91,6 +91,8 @@ On a computer without a graphics card, use a smaller batch size:
 ```bash
 just try dinov2_roof_material --overrides '{"batch_size": 32}'
 ```
+
+On a laptop processor, that fine-tune took 30 minutes and about 5 GB of memory. On the 68 validation roofs it reached an accuracy of 0.956 and a macro F1 of 0.938.
 
 [Trying a model in fAIr](https://hotosm.github.io/fAIr-models/contributing/model/#trying-a-model-in-fair) lists what this needs. The example's labels come from HOT's [roof type dataset](https://huggingface.co/datasets/hotosm/fAIr-guru-td-roof-type/tree/edc705844e79f0f0da56116870dcdede80328edf). Its imagery is HOT's too, from OpenAerialMap.
 

@@ -72,13 +72,13 @@ We fine-tuned on six areas in Nairobi and Stellenbosch, at zoom 19 only. All six
 - **Forgetting.** A fine-tune learns only the materials in its labels. After a large one on 3,209 roofs without thatch, the F1 of thatch in the training places fell from 0.978 to 0.011 (checked labels only, unlike the 0.928 above). Fine-tunes on about 250 roofs, at zooms 19 and 20 together, kept it at 0.94 or more. The fine-tuned model is also less sure of materials that were not in its labels, so buildings go missing. After the Dandora fine-tune, the map's first view in Nacala shows 292 buildings at the default `confidence_threshold` of 0.5, instead of 407. At 0.3 it shows 428.
 - **Zoom.** Use zoom 19 or 20. At zoom 18 the model answers less reliably, as it was not trained there; we did not measure how well. In Banepa (Nepal), many roofs that look like concrete came back as metal. Fine-tuning takes only zoom 19 and 20.
 - **Shifted outlines.** The model looks where the footprint is. Some OpenStreetMap outlines lie a metre or two off the photo, in Nacala for example, so a small building can be graded partly on the ground beside it.
-- **Missing buildings.** A building is left out when the model is less sure than `confidence_threshold`, or when less than 90% of its roof is on the imagery. A large area is predicted in blocks, and a very wide building (about 200 m at zoom 19, 100 m at zoom 20) can be missing at the edge of a block.
+- **Missing buildings.** A building is left out when the model is less sure than `confidence_threshold`, or when less than 90% of its roof is on the imagery. A large area is predicted in blocks, and a very wide building (about 200 m at zoom 19, 100 m at zoom 20) can be missing at the edge of a block. Polygons longer than 500 m, such as the outline of the area, are left out, so a file with only such an outline gives an empty map.
 
 ## Usage
 
 To fine-tune, label a few hundred roofs, spread over at least two zoom 18 tiles (each about 150 m wide), with every material you want on the map. The labels can be OpenStreetMap buildings with a `roof:material` tag that has one of the values listed in the [model's item](https://github.com/hotosm/fAIr-models/blob/develop/models/dinov2_roof_material/stac-item.json), or your own polygons with one of the six names above, such as `metal`, in a `class` property. Whole tiles are kept out of training to score the model; if no training round beats the base model on them, you get the base model back.
 
-For a prediction, `buildings_geojson_uri` takes an `https://` link to your own footprints. Left empty, the model uses the OpenStreetMap buildings in the area. A lower `confidence_threshold` shows more buildings and more errors.
+For a prediction, `buildings_geojson_uri` takes an `https://` link to your own footprints: a GeoJSON file with the building outlines as polygons, longitude first, then latitude, in degrees. A file without any polygon gives an error. Left empty, the model uses the OpenStreetMap buildings in the area. A lower `confidence_threshold` shows more buildings and more errors.
 
 To try the model in a local fAIr, fine-tuned on the Dandora example:
 

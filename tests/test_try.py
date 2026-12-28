@@ -61,7 +61,7 @@ def test_sample_imagery_and_zoom_come_from_the_packed_sample(tmp_path: Path) -> 
     pack_sample(sample / "stac-item.json")
     item = json.loads((sample / "stac-item.json").read_text())
     item["bbox"] = [85.1, 27.9, 85.2, 28.0]
-    item["properties"].update({"fair:geometry_type": "polygon", "label:properties": ["class"]})
+    item["properties"].update({"keywords": ["building", "polygon"], "label:properties": ["class"]})
     item["links"] = [
         {"rel": "source", "href": "https://pre/{z}/{x}/{y}", "title": input_imagery_title("pre")},
         {"rel": "source", "href": "https://post/{z}/{x}/{y}", "title": input_imagery_title("post")},
@@ -72,6 +72,7 @@ def test_sample_imagery_and_zoom_come_from_the_packed_sample(tmp_path: Path) -> 
 
     assert data.imagery == {"post": "https://post/{z}/{x}/{y}", "pre": "https://pre/{z}/{x}/{y}"}
     assert data.zoom == ZOOM
+    assert data.geometry_type == "polygon"
 
 
 def test_finetune_example_gives_its_imagery_and_downloaded_labels(tmp_path: Path, monkeypatch) -> None:

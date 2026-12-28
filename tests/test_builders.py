@@ -334,23 +334,23 @@ class TestBuildDatasetItem:
         self_links = [lnk for lnk in item.links if lnk.rel == "self"]
         assert len(self_links) == 1
 
-    def test_geometry_type_stamped_when_provided(self, geojson_path):
+    def test_geometry_types_replace_the_geometry_keywords(self, geojson_path):
         item = build_dataset_item(
             label_type="vector",
             label_tasks=["object-detection"],
             label_classes=[{"name": "highway", "classes": ["primary"]}],
-            keywords=["road"],
+            keywords=["road", "polygon"],
             chips_hrefs={"image": "c/"},
             labels_href=geojson_path,
             title="T",
             description="D",
             user_id="u",
             providers=_PROVIDERS,
-            geometry_type="line",
+            geometry_types=["line", "point"],
         )
-        assert item.properties["fair:geometry_type"] == "line"
+        assert item.properties["keywords"] == ["road", "line", "point"]
 
-    def test_geometry_type_absent_when_not_provided(self, geojson_path):
+    def test_keywords_are_kept_without_geometry_types(self, geojson_path):
         item = build_dataset_item(
             label_type="vector",
             label_tasks=["segmentation"],
@@ -363,7 +363,7 @@ class TestBuildDatasetItem:
             user_id="u",
             providers=_PROVIDERS,
         )
-        assert "fair:geometry_type" not in item.properties
+        assert item.properties["keywords"] == ["building"]
 
     def test_tile_selection_is_recorded_when_provided(self, geojson_path):
         item = build_dataset_item(

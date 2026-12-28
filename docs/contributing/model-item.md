@@ -233,9 +233,11 @@ trains on share at least one keyword.
 ## fair:label_geometry_types
 
 By default a model trains only on labels of its geometry keyword. A model that trains on more
-label geometries lists all of them, its keyword included, in `fair:label_geometry_types`.
-Datasets with another geometry fail the compatibility check, which runs when a fine-tune starts
-and when `just validate` checks the sample.
+label geometries lists all of them, its keyword included, in `fair:label_geometry_types`. A
+dataset lists the geometries of its labels in its own keywords, and one dataset can hold several,
+such as tree points and tree group polygons. A dataset with a geometry the model doesn't list fails
+the compatibility check, which runs when a fine-tune starts and when `just validate` checks the
+sample.
 
 ```json title="A tree detector that also trains on points"
 "keywords": ["tree", "object-detection", "polygon"],

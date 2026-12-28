@@ -67,7 +67,7 @@ SWAG does not identify waste material types, trace exact pile boundaries, or est
 
 - Results depend on image quality, ground sampling distance, illumination, occlusion, and whether local waste appearance resembles the OAM training scenes. Local fine-tuning is recommended before operational use in a new geography or sensor setting.
 - The fixed grid trades boundary detail for consistent area coverage. A positive cell can include both waste and non-waste land, and small piles can be missed when they do not cover the configured threshold of a cell.
-- Tile zoom is not a fixed ground resolution: metres per pixel vary with latitude, and an OAM service can resample imagery beyond its native resolution. The serving runtime accepts zoom 14 to 22. Check the source imagery's native ground sampling distance and the number of native pixels per cell before relying on a prediction.
+- Tile zoom is not a fixed ground resolution: metres per pixel vary with latitude, and an OAM service can resample imagery beyond its native resolution. The serving runtime accepts zoom 14 to 24. Check the source imagery's native ground sampling distance and the number of native pixels per cell before relying on a prediction.
 - Grouping cells by source polygon reduces leakage between splits, but it is not an independent field campaign. Reported accuracy should not be interpreted as a guarantee of performance in another area.
 - Predictions should be reviewed by a domain expert before publication, enforcement, or resource-allocation decisions.
 

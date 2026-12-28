@@ -44,7 +44,6 @@ def test_sample_with_another_geometry_fails(model_dir: Path) -> None:
     item_path = model_dir / "sample" / "stac-item.json"
     item = json.loads(item_path.read_text())
     item["properties"]["keywords"] = ["building", "semantic-segmentation", "line"]
-    item["properties"]["fair:geometry_type"] = "line"
     item_path.write_text(json.dumps(item))
 
     assert any("Geometry type mismatch" in error for error in _errors(model_dir))

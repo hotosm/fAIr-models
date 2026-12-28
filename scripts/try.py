@@ -305,7 +305,7 @@ class TrainingData:
         return cls(
             labels=sample / item["assets"]["labels"]["href"],
             bounds=(west, south, east, north),
-            geometry_type=properties["fair:geometry_type"],
+            geometry_type=next(k for k in properties["keywords"] if k in ("point", "line", "polygon")),
             imagery=imagery,
             zoom=zoom,
             class_property=",".join(properties["label:properties"]),

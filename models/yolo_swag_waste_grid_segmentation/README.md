@@ -75,7 +75,7 @@ SWAG does not identify waste material types, trace exact pile boundaries, or est
 
 ### Zoom Level
 
-The model was trained on imagery of about 0.04 m per pixel (`gsd` 0.037), which is zoom 22 near the equator. At coarser zooms it flags rooftops and streets as waste: at the Old Fadama preview, the base model marks about 44% of cells as waste at zoom 19 and mostly the scrap yard at zoom 22. Use the finest zoom the imagery supports. The preview opens at zoom 22 and allows zoom 14 to 22.
+The model was trained on imagery of about 0.04 m per pixel (`gsd` 0.037), which is zoom 22 near the equator. At coarser zooms it flags rooftops and streets as waste: at the Old Fadama preview, the base model marks about 44% of cells as waste at zoom 19 and mostly the scrap yard at zoom 22. Use the finest zoom the imagery supports. The try-now preview opens at zoom 22 and allows zoom 21 to 22. Each zoom level down covers four times the ground per request, and so four times the cells. On 2 CPUs at the default 5 m cell size, the model takes about 6 s on a try-now request at zoom 22 and 15 to 25 s at zoom 21. Zoom 20 takes about a minute, so the preview leaves it out.
 
 ### Training parameters
 
@@ -92,10 +92,10 @@ The model was trained on imagery of about 0.04 m per pixel (`gsd` 0.037), which 
 
 ### Inference parameters
 
-| Parameter              | Default | Use                                                                                                                       |
-| ---------------------- | ------: | ------------------------------------------------------------------------------------------------------------------------- |
-| `confidence_threshold` |   `0.7` | Required threshold for assigning `waste`: raise it to reduce false positives, or lower it to find more candidate cells.   |
-| `cell_size_m`          |   `5.0` | Inference-grid edge length in metres, from 3 to 10. Smaller cells give a denser output grid and require more model calls. |
+| Parameter              | Default | Use                                                                                                                     |
+| ---------------------- | ------: | ----------------------------------------------------------------------------------------------------------------------- |
+| `confidence_threshold` |   `0.7` | Required threshold for assigning `waste`: raise it to reduce false positives, or lower it to find more candidate cells. |
+| `cell_size_m`          |   `5.0` | Edge length of an inference grid cell in metres, from 5 to 10. Larger cells need fewer model calls.                     |
 
 ## Citation
 

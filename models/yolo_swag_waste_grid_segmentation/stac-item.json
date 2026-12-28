@@ -45,7 +45,7 @@
     "fair:pinned": true,
     "fair:preview": {
       "center": [-0.22, 5.5464],
-      "zoom": { "recommended": 22, "min": 14, "max": 22 },
+      "zoom": { "recommended": 22, "min": 21, "max": 22 },
       "imagery": {
         "url": "https://api.imagery.hotosm.org/raster/collections/openaerialmap/items/66e40ff3cd0baa0001b6212f/tiles/WebMercatorQuad/{z}/{x}/{y}?assets=visual",
         "type": "tms",
@@ -102,7 +102,7 @@
           }
         ],
         "input": {
-          "shape": [-1, 3, 128, 128],
+          "shape": [1, 3, 128, 128],
           "dim_order": ["batch", "bands", "height", "width"],
           "data_type": "float32"
         },
@@ -117,7 +117,7 @@
         "name": "waste-segmentation",
         "tasks": ["semantic-segmentation"],
         "result": {
-          "shape": [-1, 2],
+          "shape": [1, 2],
           "dim_order": ["batch", "class"],
           "data_type": "float32"
         },
@@ -256,7 +256,7 @@
         "key": "cell_size_m",
         "type": "float",
         "default": 5.0,
-        "min": 3.0,
+        "min": 5.0,
         "max": 10.0,
         "description": "Edge length, in meters, of the inference grid cells; training defaults to 5 m cells"
       }

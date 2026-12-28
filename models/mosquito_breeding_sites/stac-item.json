@@ -1,0 +1,346 @@
+{
+  "type": "Feature",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://stac-extensions.github.io/mlm/v1.5.1/schema.json",
+    "https://stac-extensions.github.io/version/v1.2.0/schema.json",
+    "https://stac-extensions.github.io/classification/v2.0.0/schema.json",
+    "https://stac-extensions.github.io/file/v2.1.0/schema.json",
+    "https://stac-extensions.github.io/raster/v1.1.0/schema.json",
+    "https://stac-extensions.github.io/datacube/v2.3.0/schema.json",
+    "https://hotosm.github.io/fAIr-models/schemas/v1.0.0/base-model/schema.json"
+  ],
+  "id": "mosquito_breeding_sites",
+  "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+      [
+        [-180, -90],
+        [180, -90],
+        [180, 90],
+        [-180, 90],
+        [-180, -90]
+      ]
+    ]
+  },
+  "bbox": [-180, -90, 180, 90],
+  "properties": {
+    "datetime": "2026-12-28T00:00:00Z",
+    "created": "2026-12-28T00:00:00Z",
+    "updated": "2026-12-28T00:00:00Z",
+    "title": "Mosquito Breeding Site Detection",
+    "description": "TODO: one paragraph on the model and its intended use.",
+    "mlm:name": "mosquito-breeding-sites",
+    "mlm:architecture": "RF-DETR",
+    "mlm:total_parameters": null,
+    "fair:flops": null,
+    "mlm:tasks": ["object-detection"],
+    "mlm:framework": "PyTorch",
+    "mlm:framework_version": "2.10.0",
+    "mlm:pretrained": true,
+    "mlm:pretrained_source": "TODO",
+    "mlm:accelerator": "amd64",
+    "mlm:accelerator_count": 1,
+    "gsd": null,
+    "fair:preview": {
+      "center": [null, null],
+      "zoom": {
+        "recommended": null,
+        "min": null,
+        "max": null
+      },
+      "imagery": {
+        "url": "TODO",
+        "type": "tms",
+        "attribution": "OpenAerialMap"
+      },
+      "place": {
+        "name": "TODO",
+        "country": "TODO",
+        "country_code": "TODO"
+      }
+    },
+    "keywords": ["mosquito-breeding-site", "object-detection", "polygon"],
+    "license": "Apache-2.0",
+    "version": "1",
+    "deprecated": false,
+    "providers": [
+      {
+        "name": "HeiGIT",
+        "roles": ["producer", "host"],
+        "url": "https://www.heigit.org",
+        "description": "Heidelberg Institute for GeoInformation Technology"
+      }
+    ],
+    "fair:metrics_spec": [
+      {
+        "key": "TODO",
+        "name": "TODO",
+        "description": "TODO"
+      }
+    ],
+    "fair:metrics": {
+      "TODO": null
+    },
+    "fair:split": {
+      "train_count": null,
+      "val_count": null,
+      "test_count": null
+    },
+    "mlm:input": [
+      {
+        "name": "image",
+        "bands": [
+          {
+            "name": "red"
+          },
+          {
+            "name": "green"
+          },
+          {
+            "name": "blue"
+          }
+        ],
+        "input": {
+          "shape": [-1, 3, 640, 640],
+          "dim_order": ["batch", "bands", "height", "width"],
+          "data_type": "float32"
+        },
+        "pre_processing_function": {
+          "format": "python",
+          "expression": "models.mosquito_breeding_sites.pipeline:preprocess"
+        }
+      }
+    ],
+    "mlm:output": [
+      {
+        "name": "detections",
+        "description": "TODO: raw ONNX output.",
+        "tasks": ["object-detection"],
+        "result": {
+          "shape": [-1, null, null],
+          "dim_order": ["batch", "TODO", "TODO"],
+          "data_type": "float32"
+        },
+        "classification:classes": [
+          {
+            "name": "tires",
+            "value": 0,
+            "description": "TODO"
+          },
+          {
+            "name": "waste",
+            "value": 1,
+            "description": "TODO"
+          },
+          {
+            "name": "water_tank",
+            "value": 2,
+            "description": "TODO"
+          }
+        ],
+        "post_processing_function": {
+          "format": "python",
+          "expression": "models.mosquito_breeding_sites.pipeline:postprocess"
+        },
+        "bands": []
+      },
+      {
+        "name": "breeding-sites",
+        "description": "Bounding boxes of potential breeding sites, one row per feature.",
+        "tasks": ["object-detection"],
+        "result": {
+          "shape": [-1, 2],
+          "dim_order": ["batch", "variables"],
+          "data_type": "float32"
+        },
+        "variables": ["class", "confidence"],
+        "classification:classes": [
+          {
+            "name": "tires",
+            "value": 0,
+            "description": "TODO"
+          },
+          {
+            "name": "waste",
+            "value": 1,
+            "description": "TODO"
+          },
+          {
+            "name": "water_tank",
+            "value": 2,
+            "description": "TODO"
+          }
+        ],
+        "post_processing_function": {
+          "format": "python",
+          "expression": "models.mosquito_breeding_sites.pipeline:postprocess"
+        }
+      }
+    ],
+    "cube:dimensions": {
+      "features": {
+        "type": "geometry",
+        "bbox": [-180, -90, 180, 90],
+        "geometry_types": ["Polygon"],
+        "reference_system": 4326
+      }
+    },
+    "cube:variables": {
+      "class": {
+        "dimensions": ["features"],
+        "type": "data",
+        "description": "Predicted class value.",
+        "values": [0, 1, 2],
+        "data_type": "uint8"
+      },
+      "confidence": {
+        "dimensions": ["features"],
+        "type": "data",
+        "description": "Detection confidence.",
+        "extent": [0, 1],
+        "data_type": "float32"
+      }
+    },
+    "mlm:hyperparameters": {
+      "training.epochs": null,
+      "training.batch_size": null,
+      "training.learning_rate": null,
+      "training.val_ratio": null,
+      "inference.confidence_threshold": null
+    },
+    "fair:split_spec": {
+      "strategy": "spatial",
+      "default_ratio": null,
+      "seed": null,
+      "description": "TODO"
+    },
+    "fair:hyperparameters_spec": [
+      {
+        "key": "epochs",
+        "type": "int",
+        "default": null,
+        "min": null,
+        "max": null,
+        "description": "TODO"
+      },
+      {
+        "key": "batch_size",
+        "type": "int",
+        "default": null,
+        "min": null,
+        "max": null,
+        "description": "TODO"
+      },
+      {
+        "key": "learning_rate",
+        "type": "float",
+        "default": null,
+        "min": null,
+        "max": null,
+        "description": "TODO"
+      },
+      {
+        "key": "val_ratio",
+        "type": "float",
+        "default": null,
+        "min": null,
+        "max": null,
+        "description": "TODO"
+      },
+      {
+        "key": "confidence_threshold",
+        "type": "float",
+        "default": null,
+        "min": null,
+        "max": null,
+        "description": "TODO"
+      }
+    ]
+  },
+  "assets": {
+    "checkpoint": {
+      "href": "TODO",
+      "title": "Pretrained model weights",
+      "type": "application/octet-stream; framework=pytorch",
+      "roles": ["mlm:model", "mlm:weights"],
+      "mlm:artifact_type": "torch.save",
+      "raster:bands": [
+        {
+          "name": "red"
+        },
+        {
+          "name": "green"
+        },
+        {
+          "name": "blue"
+        }
+      ]
+    },
+    "model": {
+      "href": "TODO",
+      "title": "ONNX inference model",
+      "type": "application/octet-stream; framework=onnx",
+      "roles": ["mlm:model", "mlm:compiled"],
+      "mlm:artifact_type": "onnx",
+      "raster:bands": [
+        {
+          "name": "red"
+        },
+        {
+          "name": "green"
+        },
+        {
+          "name": "blue"
+        }
+      ]
+    },
+    "source-code": {
+      "href": "https://github.com/hotosm/fAIr-models/tree/develop/models/mosquito_breeding_sites",
+      "type": "text/html",
+      "roles": ["code"],
+      "mlm:entrypoint": "models.mosquito_breeding_sites.pipeline:run_inference"
+    },
+    "mlm:training": {
+      "href": "ghcr.io/hotosm/fair-models/mosquito_breeding_sites:latest",
+      "type": "application/vnd.oci.image.index.v1+json",
+      "title": "Training Docker Image",
+      "roles": ["mlm:training-runtime"],
+      "mlm:accelerator": "cuda",
+      "mlm:accelerator_count": 1
+    },
+    "mlm:inference": {
+      "href": "ghcr.io/hotosm/fair-models/mosquito_breeding_sites:latest-inference",
+      "type": "application/vnd.oci.image.index.v1+json",
+      "title": "Inference Docker Image",
+      "roles": ["mlm:inference-runtime"],
+      "mlm:accelerator": "amd64"
+    },
+    "readme": {
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/mosquito_breeding_sites/README.md",
+      "type": "text/markdown",
+      "roles": ["metadata"],
+      "title": "Model README"
+    },
+    "splits": {
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/mosquito_breeding_sites/splits.geojson",
+      "type": "application/geo+json",
+      "title": "Train, validation and test areas",
+      "roles": ["metadata"]
+    }
+  },
+  "links": [
+    {
+      "rel": "license",
+      "href": "https://www.apache.org/licenses/LICENSE-2.0",
+      "type": "text/html",
+      "title": "Apache License 2.0"
+    },
+    {
+      "rel": "fair:finetune-example",
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/mosquito_breeding_sites/finetune-example.json",
+      "type": "application/geo+json",
+      "title": "TODO"
+    }
+  ]
+}

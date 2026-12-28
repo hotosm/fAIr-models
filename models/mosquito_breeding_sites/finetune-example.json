@@ -1,0 +1,45 @@
+{
+  "type": "Feature",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://stac-extensions.github.io/label/v1.0.1/schema.json",
+    "https://stac-extensions.github.io/web-map-links/v1.3.0/schema.json"
+  ],
+  "id": "mosquito-breeding-sites-finetune-example",
+  "geometry": {
+    "type": "Polygon",
+    "coordinates": []
+  },
+  "bbox": [],
+  "properties": {
+    "title": "Mosquito breeding site fine-tune example",
+    "description": "TODO: an area the base model didn't train on.",
+    "datetime": "2026-12-28T00:00:00Z",
+    "dataset:zoom": null,
+    "label:description": "TODO",
+    "label:type": "vector",
+    "label:properties": ["class"],
+    "label:classes": [
+      {
+        "name": "class",
+        "classes": ["tires", "waste", "water_tank"]
+      }
+    ],
+    "label:tasks": ["detection"],
+    "label:methods": ["manual"]
+  },
+  "links": [
+    {
+      "rel": "xyz",
+      "href": "TODO",
+      "title": "image"
+    }
+  ],
+  "assets": {
+    "labels": {
+      "href": "TODO",
+      "type": "application/geo+json",
+      "roles": ["labels", "labels-vector"]
+    }
+  }
+}

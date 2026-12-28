@@ -1,0 +1,611 @@
+{
+  "type": "Feature",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://stac-extensions.github.io/mlm/v1.5.1/schema.json",
+    "https://stac-extensions.github.io/version/v1.2.0/schema.json",
+    "https://stac-extensions.github.io/classification/v2.0.0/schema.json",
+    "https://stac-extensions.github.io/file/v2.1.0/schema.json",
+    "https://stac-extensions.github.io/raster/v1.1.0/schema.json",
+    "https://stac-extensions.github.io/datacube/v2.3.0/schema.json",
+    "https://hotosm.github.io/fAIr-models/schemas/v1.0.0/base-model/schema.json"
+  ],
+  "id": "floodlens",
+  "geometry": {
+    "type": "MultiPolygon",
+    "coordinates": [
+      [
+        [
+          [
+            -51.205864470271464,
+            -30.057333480020713
+          ],
+          [
+            -51.20576540679335,
+            -30.009390788409508
+          ],
+          [
+            -51.26085178175814,
+            -30.009293148721085
+          ],
+          [
+            -51.260977365305884,
+            -30.057235652548428
+          ],
+          [
+            -51.205864470271464,
+            -30.057333480020713
+          ]
+        ]
+      ],
+      [
+        [
+          [
+            30.9800727805233,
+            -29.996871495106355
+          ],
+          [
+            30.98104222617957,
+            -29.948957941766878
+          ],
+          [
+            30.92602418675956,
+            -29.948103238802254
+          ],
+          [
+            30.92502836860512,
+            -29.99601514733703
+          ],
+          [
+            30.9800727805233,
+            -29.996871495106355
+          ]
+        ]
+      ],
+      [
+        [
+          [
+            100.45003318514492,
+            7.052882708554869
+          ],
+          [
+            100.450183170488,
+            7.100923745793274
+          ],
+          [
+            100.40208951343217,
+            7.10107159901215
+          ],
+          [
+            100.4019444981409,
+            7.053029551669634
+          ],
+          [
+            100.45003318514492,
+            7.052882708554869
+          ]
+        ]
+      ],
+      [
+        [
+          [
+            79.9599618917529,
+            7.144420534083358
+          ],
+          [
+            79.95985290303878,
+            7.192468903195642
+          ],
+          [
+            79.91174303883068,
+            7.192357155650628
+          ],
+          [
+            79.91185706622265,
+            7.144309540565704
+          ],
+          [
+            79.9599618917529,
+            7.144420534083358
+          ]
+        ]
+      ],
+      [
+        [
+          [
+            109.38802389058783,
+            12.97427993406795
+          ],
+          [
+            109.38771389579783,
+            13.02230024312821
+          ],
+          [
+            109.33874005118255,
+            13.021991057377384
+          ],
+          [
+            109.33905945179228,
+            12.973971926939635
+          ],
+          [
+            109.38802389058783,
+            12.97427993406795
+          ]
+        ]
+      ],
+      [
+        [
+          [
+            36.392220594947645,
+            15.450427951624071
+          ],
+          [
+            36.391619305346644,
+            15.498407412356181
+          ],
+          [
+            36.34214021278474,
+            15.497817819433243
+          ],
+          [
+            36.34275287598763,
+            15.449840272274797
+          ],
+          [
+            36.392220594947645,
+            15.450427951624071
+          ]
+        ]
+      ],
+      [
+        [
+          [
+            -82.20862153379545,
+            27.070722528655267
+          ],
+          [
+            -82.20913648539172,
+            27.11867557565533
+          ],
+          [
+            -82.26272546142856,
+            27.118203996713753
+          ],
+          [
+            -82.26218770161604,
+            27.070251917800224
+          ],
+          [
+            -82.20862153379545,
+            27.070722528655267
+          ]
+        ]
+      ],
+      [
+        [
+          [
+            -99.26096996965786,
+            30.054415514958738
+          ],
+          [
+            -99.20585863639727,
+            30.054513331380015
+          ],
+          [
+            -99.2059579247883,
+            30.102455693450363
+          ],
+          [
+            -99.26109583832859,
+            30.102357689078747
+          ],
+          [
+            -99.26096996965786,
+            30.054415514958738
+          ]
+        ]
+      ],
+      [
+        [
+          [
+            20.891895861376327,
+            32.49079386961468
+          ],
+          [
+            20.948442611047803,
+            32.490829738159086
+          ],
+          [
+            20.9484152458057,
+            32.538754194420335
+          ],
+          [
+            20.89183848278215,
+            32.53871825998947
+          ],
+          [
+            20.891895861376327,
+            32.49079386961468
+          ]
+        ]
+      ]
+    ]
+  },
+  "properties": {
+    "datetime": "2026-12-22T00:00:00Z",
+    "title": "FloodLens | Visible surface water",
+    "description": "FloodLens M1_S2 maps visible surface water in sub-metre RGB imagery using a U-Net with a ResNet34 encoder. It returns water polygons with confidence scores. Permanent water is included. Identifying new inundation requires a pre-event reference. On 2,625 held-out chips from Spain and Cyclone Emnati, mean water IoU across the two events was 96.43%. The listed metrics pool annotated pixels across both events. Only eight test chips contained both labels. Pooled water IoU on those chips was 73.94%. The item geometry covers the nine training raster footprints, including NoData borders. The bounding box spans the gaps between these footprints. It does not indicate where the model has been validated.",
+    "version": "1",
+    "license": "CC-BY-4.0",
+    "providers": [
+      {
+        "name": "C-Earth Intelligence Sdn. Bhd.",
+        "roles": [
+          "producer"
+        ]
+      }
+    ],
+    "gsd": 0.30517578125,
+    "keywords": [
+      "water",
+      "semantic-segmentation",
+      "polygon"
+    ],
+    "mlm:name": "floodlens",
+    "mlm:architecture": "U-Net (ResNet34)",
+    "mlm:tasks": [
+      "semantic-segmentation"
+    ],
+    "mlm:framework": "PyTorch",
+    "mlm:framework_version": "2.14.1+cu126",
+    "mlm:pretrained": true,
+    "mlm:pretrained_source": "ImageNet",
+    "mlm:input": [
+      {
+        "name": "image",
+        "bands": [
+          "red",
+          "green",
+          "blue"
+        ],
+        "input": {
+          "shape": [
+            -1,
+            3,
+            256,
+            256
+          ],
+          "dim_order": [
+            "batch",
+            "bands",
+            "height",
+            "width"
+          ],
+          "data_type": "float32"
+        },
+        "pre_processing_function": {
+          "format": "python",
+          "expression": "models.floodlens.pipeline:preprocess"
+        }
+      }
+    ],
+    "mlm:output": [
+      {
+        "name": "features",
+        "variables": [
+          "class",
+          "confidence"
+        ],
+        "result": {
+          "shape": [
+            -1,
+            2
+          ],
+          "dim_order": [
+            "batch",
+            "variables"
+          ],
+          "data_type": "float32"
+        },
+        "classification:classes": [
+          {
+            "name": "non-water",
+            "value": 0,
+            "description": "Visible non-water surfaces"
+          },
+          {
+            "name": "water",
+            "value": 1,
+            "description": "Visible surface water, including permanent and pooled water"
+          }
+        ],
+        "post_processing_function": {
+          "format": "python",
+          "expression": "models.floodlens.pipeline:postprocess"
+        },
+        "tasks": [
+          "semantic-segmentation"
+        ]
+      }
+    ],
+    "cube:dimensions": {
+      "features": {
+        "type": "geometry",
+        "bbox": [
+          -180,
+          -90,
+          180,
+          90
+        ],
+        "geometry_types": [
+          "Polygon"
+        ],
+        "reference_system": 4326
+      }
+    },
+    "cube:variables": {
+      "class": {
+        "dimensions": [
+          "features"
+        ],
+        "type": "data",
+        "values": [
+          1
+        ],
+        "data_type": "uint8"
+      },
+      "confidence": {
+        "dimensions": [
+          "features"
+        ],
+        "type": "data",
+        "extent": [
+          0,
+          1
+        ],
+        "data_type": "float32"
+      }
+    },
+    "mlm:hyperparameters": {
+      "training.epochs": 10,
+      "training.batch_size": 8,
+      "training.learning_rate": 0.0001,
+      "training.val_ratio": 0.2,
+      "training.freeze_encoder": true,
+      "inference.confidence_threshold": 0.5
+    },
+    "fair:hyperparameters_spec": [
+      {
+        "key": "epochs",
+        "type": "int",
+        "default": 10,
+        "description": "Maximum number of fine-tuning epochs. Retain the checkpoint with the highest validation water IoU, including epoch zero.",
+        "min": 1,
+        "max": 100
+      },
+      {
+        "key": "batch_size",
+        "type": "int",
+        "default": 8,
+        "description": "Number of 256 × 256 RGB chips per training batch.",
+        "min": 1,
+        "max": 32
+      },
+      {
+        "key": "learning_rate",
+        "type": "float",
+        "default": 0.0001,
+        "description": "AdamW learning rate for the decoder and head. An unfrozen encoder uses one tenth of this rate.",
+        "min": 1e-07,
+        "max": 0.01
+      },
+      {
+        "key": "val_ratio",
+        "type": "float",
+        "default": 0.2,
+        "description": "Target fraction of chips for validation, rounded by whole spatial blocks.",
+        "min": 0.1,
+        "max": 0.5
+      },
+      {
+        "key": "freeze_encoder",
+        "type": "bool",
+        "default": true,
+        "description": "Keep the ResNet34 encoder fixed while training the decoder and segmentation head."
+      },
+      {
+        "key": "confidence_threshold",
+        "type": "float",
+        "default": 0.5,
+        "description": "Water softmax threshold for the pixel mask before polygon extraction. Higher values require stronger evidence for water.",
+        "min": 0.0,
+        "max": 1.0
+      }
+    ],
+    "fair:split_spec": {
+      "strategy": "spatial",
+      "default_ratio": 0.2,
+      "seed": 42,
+      "description": "Group neighbouring XYZ tiles into 4 × 4 blocks and assign whole blocks to training or validation. The realised fraction can differ from the target."
+    },
+    "fair:split": {
+      "train_count": 23805,
+      "val_count": 8395,
+      "test_count": 2625
+    },
+    "fair:metrics_spec": [
+      {
+        "key": "water_iou",
+        "name": "Water IoU",
+        "description": "For water, intersection divided by union. Fraction from 0 to 1 using pixelwise argmax on labelled pixels only. Base scores pool the Spain and Cyclone Emnati test sets. Local runs score the test split when supplied, otherwise validation."
+      },
+      {
+        "key": "water_f1",
+        "name": "Water F1",
+        "description": "For water, harmonic mean of precision and recall. Fraction from 0 to 1 using pixelwise argmax on labelled pixels only. Base scores pool the Spain and Cyclone Emnati test sets. Local runs score the test split when supplied, otherwise validation."
+      },
+      {
+        "key": "water_precision",
+        "name": "Water precision",
+        "description": "For water, correct predictions divided by all predictions of this class. Fraction from 0 to 1 using pixelwise argmax on labelled pixels only. Base scores pool the Spain and Cyclone Emnati test sets. Local runs score the test split when supplied, otherwise validation."
+      },
+      {
+        "key": "water_recall",
+        "name": "Water recall",
+        "description": "For water, correct predictions divided by all reference pixels of this class. Fraction from 0 to 1 using pixelwise argmax on labelled pixels only. Base scores pool the Spain and Cyclone Emnati test sets. Local runs score the test split when supplied, otherwise validation."
+      },
+      {
+        "key": "nonwater_iou",
+        "name": "Non-water IoU",
+        "description": "For non-water, intersection divided by union. Fraction from 0 to 1 using pixelwise argmax on labelled pixels only. Base scores pool the Spain and Cyclone Emnati test sets. Local runs score the test split when supplied, otherwise validation."
+      },
+      {
+        "key": "nonwater_f1",
+        "name": "Non-water F1",
+        "description": "For non-water, harmonic mean of precision and recall. Fraction from 0 to 1 using pixelwise argmax on labelled pixels only. Base scores pool the Spain and Cyclone Emnati test sets. Local runs score the test split when supplied, otherwise validation."
+      },
+      {
+        "key": "nonwater_precision",
+        "name": "Non-water precision",
+        "description": "For non-water, correct predictions divided by all predictions of this class. Fraction from 0 to 1 using pixelwise argmax on labelled pixels only. Base scores pool the Spain and Cyclone Emnati test sets. Local runs score the test split when supplied, otherwise validation."
+      },
+      {
+        "key": "nonwater_recall",
+        "name": "Non-water recall",
+        "description": "For non-water, correct predictions divided by all reference pixels of this class. Fraction from 0 to 1 using pixelwise argmax on labelled pixels only. Base scores pool the Spain and Cyclone Emnati test sets. Local runs score the test split when supplied, otherwise validation."
+      }
+    ],
+    "fair:metrics": {
+      "water_iou": 0.9898474554783864,
+      "water_f1": 0.9948978277235966,
+      "water_precision": 0.9950672076209218,
+      "water_recall": 0.9947285054799991,
+      "nonwater_iou": 0.9881843016641625,
+      "nonwater_f1": 0.994057040725074,
+      "nonwater_precision": 0.9938599880689672,
+      "nonwater_recall": 0.994254171535951
+    },
+    "fair:preview": {
+      "center": [
+        -82.23712921142578,
+        27.083276785953743
+      ],
+      "bbox": [
+        -82.23884582519531,
+        27.08174839579195,
+        -82.23541259765625,
+        27.084805155267524
+      ],
+      "zoom": {
+        "min": 19,
+        "recommended": 19,
+        "max": 19
+      },
+      "imagery": {
+        "url": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/floodlens/preview/{z}/{x}/{y}.png",
+        "type": "tms",
+        "name": "Hurricane Ian | Florida, USA | 30 September 2022",
+        "attribution": "Maxar Open Data Program, 105001002F19B100, 30 September 2022. Cropped, reprojected and tiled by C-Earth Intelligence. CC BY-NC 4.0 https://creativecommons.org/licenses/by-nc/4.0/"
+      }
+    },
+    "mlm:total_parameters": 24427010,
+    "fair:flops": 15672606720,
+    "fair:label_geometry_types": [
+      "polygon"
+    ]
+  },
+  "assets": {
+    "checkpoint": {
+      "href": "https://huggingface.co/cearthintelligence/FloodLens/resolve/8aa0a637cb85ec12c6ed58a48d10014e7af5591b/floodlens.pth",
+      "roles": [
+        "mlm:model",
+        "mlm:weights"
+      ],
+      "mlm:artifact_type": "torch.save",
+      "file:size": 97921375,
+      "file:checksum": "1220470fb78ec016e2a329a17fd0c097b07211dd1b5977e18731732e190c3df0b57a",
+      "raster:bands": [
+        {
+          "name": "red"
+        },
+        {
+          "name": "green"
+        },
+        {
+          "name": "blue"
+        }
+      ],
+      "type": "application/octet-stream; framework=pytorch"
+    },
+    "model": {
+      "href": "https://huggingface.co/cearthintelligence/FloodLens/resolve/8aa0a637cb85ec12c6ed58a48d10014e7af5591b/floodlens.onnx",
+      "roles": [
+        "mlm:model",
+        "mlm:compiled"
+      ],
+      "mlm:artifact_type": "onnx",
+      "file:size": 97744913,
+      "file:checksum": "12202a80619a8e68a49e51ce4b986dd93ccdc9a537811fdf07f2bbe5f104875b4b6b",
+      "raster:bands": [
+        {
+          "name": "red"
+        },
+        {
+          "name": "green"
+        },
+        {
+          "name": "blue"
+        }
+      ],
+      "type": "application/octet-stream; framework=onnx"
+    },
+    "source-code": {
+      "href": "https://github.com/hotosm/fAIr-models/tree/develop/models/floodlens",
+      "roles": [
+        "code"
+      ],
+      "mlm:entrypoint": "models.floodlens.pipeline:run_inference",
+      "type": "text/html"
+    },
+    "mlm:training": {
+      "href": "ghcr.io/hotosm/fair-models/floodlens:latest",
+      "roles": [
+        "mlm:training-runtime"
+      ],
+      "mlm:accelerator": "cuda",
+      "mlm:accelerator_count": 1,
+      "type": "application/vnd.oci.image.index.v1+json"
+    },
+    "mlm:inference": {
+      "href": "ghcr.io/hotosm/fair-models/floodlens:latest-inference",
+      "roles": [
+        "mlm:inference-runtime"
+      ],
+      "mlm:accelerator": "amd64",
+      "mlm:accelerator_count": 1,
+      "type": "application/vnd.oci.image.index.v1+json"
+    },
+    "splits": {
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/floodlens/splits.geojson",
+      "type": "application/geo+json",
+      "roles": [
+        "metadata"
+      ],
+      "description": "One source raster footprint per event, including NoData borders. Accepted chip counts exclude unlabelled chips. Polygons show source tile extents, not annotated areas."
+    }
+  },
+  "links": [
+    {
+      "rel": "fair:finetune-example",
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/floodlens/finetune-example.json",
+      "type": "application/geo+json"
+    }
+  ],
+  "bbox": [
+    -99.26109583832859,
+    -30.057333480020713,
+    109.38802389058783,
+    32.538754194420335
+  ]
+}

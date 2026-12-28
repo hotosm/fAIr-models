@@ -47,7 +47,7 @@ as chips with boats per image.
 
 The training data is not published with this model. Its licenses are in [Data license](#data-license).
 
-Paper: RF-DETR: Real-Time Detection Transformer, ICLR 2026,
+Paper: RF-DETR: Neural Architecture Search for Real-Time Detection Transformers, ICLR 2026,
 [arXiv:2511.09554](https://arxiv.org/abs/2511.09554).
 
 ## Accuracy

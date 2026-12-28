@@ -36,7 +36,7 @@
     "fair:flops": 86969495408,
     "mlm:tasks": ["object-detection"],
     "mlm:framework": "PyTorch",
-    "mlm:framework_version": "2.15.0",
+    "mlm:framework_version": "2.16.0",
     "mlm:pretrained": true,
     "mlm:accelerator": "amd64",
     "mlm:accelerator_count": 1,
@@ -212,7 +212,7 @@
       "rel": "cite-as",
       "href": "https://arxiv.org/abs/2511.09554",
       "type": "text/html",
-      "title": "RF-DETR: Real-Time Detection Transformer (ICLR 2026)"
+      "title": "RF-DETR: Neural Architecture Search for Real-Time Detection Transformers (ICLR 2026)"
     }
   ]
 }

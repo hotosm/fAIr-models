@@ -73,9 +73,9 @@ SWAG does not identify waste material types, trace exact pile boundaries, or est
 
 ## Usage
 
-### Zoom Level
+### Zoom level
 
-The model was trained on imagery of about 0.04 m per pixel (`gsd` 0.037), which is zoom 22 near the equator. At coarser zooms it flags rooftops and streets as waste: at the Old Fadama preview, the base model marks about 44% of cells as waste at zoom 19 and mostly the scrap yard at zoom 22. Use the finest zoom the imagery supports. The try-now preview opens at zoom 22 and allows zoom 21 to 22. Each zoom level down covers four times the ground per request, and so four times the cells. On 2 CPUs at the default 5 m cell size, the model takes about 6 s on a try-now request at zoom 22 and 15 to 25 s at zoom 21. Zoom 20 takes about a minute, so the preview leaves it out.
+The model was trained on imagery of about 0.04 m per pixel (`gsd` 0.037), which is zoom 22 near the equator. At coarser zooms it flags rooftops and streets as waste: at the Old Fadama preview, the base model marks about 44% of cells as waste at zoom 19 and mostly the scrap yard at zoom 22. Use the finest zoom the imagery supports. The try-now preview opens at zoom 22 and allows zoom 21 to 22. Each zoom level down covers four times the ground per request, and so four times the cells. On 2 CPUs at the default 5 m cell size, the model takes about 6 s on a try-now request at zoom 22 and 15 to 30 s at zoom 21. Zoom 20 takes 52 to 91 s, so the preview leaves it out.
 
 ### Training parameters
 

@@ -74,6 +74,8 @@ docker run --rm --entrypoint "" -e FAIR_FORCE_CPU=1 -v "$PWD:/workspace" -w /wor
 4. For a trainable model, a fine-tune on labels from an area the base model didn't train on beats
    the base model on held-out labels. If it doesn't, suspect the fine-tuning first.
 5. Look at the predictions on imagery before quoting a score.
+6. Try-now returns within 60 seconds, cold start excluded, at every zoom and parameter value the
+   try-now page allows, on 2 CPUs and 3 GiB.
 
 ## Pull requests
 

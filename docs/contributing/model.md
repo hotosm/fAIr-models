@@ -521,9 +521,8 @@ The folder holds `stac-item.json`, one Cloud Optimized GeoTIFF per input named a
 (`image.tif`, or `pre.tif` and `post.tif`) and `labels.parquet`. Fill in `description` and
 `label:description` in the item, then commit the folder with the model.
 
-`just validate` fails when the sample is missing, is over 5 MiB, holds fewer than 25 chips per
-input, fails STAC validation, doesn't match the model's inputs, or has labels outside the model's
-classes.
+`just validate` fails when the sample is missing, is over 5 MiB, fails STAC validation, doesn't
+match the model's inputs, or has labels outside the model's classes.
 
 ## Testing
 
@@ -641,6 +640,7 @@ Fill in the
 - [ ] `evaluate_model` scores the test split, or val when there is none, and logs the base model's scores on it
 - [ ] Classes trained from OSM labels declare `fair:osm_tags`
 - [ ] Weights and all other assets and links outside this repository are pinned to a commit where the host allows
+- [ ] Try-now returns within 60 seconds, cold start excluded, at every zoom and parameter value it allows, on 2 CPUs and 3 GiB; CI times only the minimum zoom with the default parameters
 - [ ] A trainable model's fine-tune beats the base model on its fine-tune example ([`just try`](#trying-a-model-in-fair), View details)
 
 ## CI checks
@@ -658,9 +658,9 @@ The smoke test predicts on OpenAerialMap imagery of Banepa with the base model's
 trainable model, `build-model-images.yml` also:
 
 - runs `models/test_integration.py`, and smoke-tests the fine-tuned ONNX file it exports
-- times `predict` on the 25 chips nearest the center of `sample/`, in a container capped at
-  `fair:cpu_limit` and `fair:memory_limit` (2 CPUs and 3Gi when unset), and flags a median of 3
-  runs over 120 s in the job summary without failing
+- times `predict` with the default parameters on the 5 x 5 tiles of a try-now request at the `fair:preview` center and
+  minimum zoom, on 2 CPUs and 3 GiB, and fails when the median of 3 runs after a warm-up is over
+  60 seconds
 - fails when `mlm:training` declares `mlm:accelerator: cuda` and the training image's torch is CPU-only
 - fails when onnx-opcounter can't count the model's FLOPs, or when `mlm:total_parameters` or
   `fair:flops` is missing or differs from the measured value

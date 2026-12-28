@@ -216,25 +216,20 @@ jobs:
       - uses: astral-sh/setup-uv@v8.0.0
         if: matrix.trainable
 
-      - name: Benchmark inference image on 25 sample chips at serving limits
+      - name: Benchmark try-now on 2 CPUs and 3 GiB
         if: matrix.trainable
         shell: bash
         run: |
           ITEM="${{ matrix.path }}/stac-item.json"
           MODEL_URI=$(python3 scripts/stac_asset.py "$ITEM" model)
           RESULT="ci-artifacts/${{ matrix.name }}-benchmark.json"
-          SAMPLE="ci-artifacts/${{ matrix.name }}-sample"
-          uv run --extra bundle python -c 'import sys; from pathlib import Path; from fair.sample import unpack_sample; unpack_sample(Path(sys.argv[1]), Path(sys.argv[2]))' \
-            "${{ matrix.path }}/sample/stac-item.json" "$SAMPLE"
-          # Defaults from fair/infra/knative-service.yaml; docker takes CPUs, not millicores, and reads 3G as 3 GiB.
-          CPUS=$(jq -r '.properties["fair:cpu_limit"] // "2" | if endswith("m") then .[:-1] | tonumber / 1000 | tostring else . end' "$ITEM")
-          MEMORY=$(jq -r '.properties["fair:memory_limit"] // "3Gi" | sub("i$"; "")' "$ITEM")
           mkdir -p ci-artifacts
-          docker run --rm --cpus "$CPUS" --memory "$MEMORY" --user "$(id -u):$(id -g)" -e HOME=/tmp \
+          # docker reads 3g as 3 GiB.
+          docker run --rm --cpus 2 --memory 3g --user "$(id -u):$(id -g)" -e HOME=/tmp \
             -v "$PWD:/workspace" -w /workspace --entrypoint /app/.venv/bin/python "${{ matrix.name }}:inference" \
             scripts/benchmark_inference.py time --model-module "models.${{ matrix.name }}.predict" \
-            --model-uri "$MODEL_URI" --stac-item "$ITEM" --sample "$SAMPLE" --output "$RESULT"
-          echo "### ${{ matrix.name }} inference benchmark ($CPUS CPU, $MEMORY)" >> "$GITHUB_STEP_SUMMARY"
+            --model-uri "$MODEL_URI" --stac-item "$ITEM" --output "$RESULT"
+          echo "### ${{ matrix.name }} try-now benchmark (2 CPU, 3 GiB)" >> "$GITHUB_STEP_SUMMARY"
           uv run --no-project --python 3.13 \
             --with "onnx-opcounter[runtime]==0.1.0" --with onnx==1.23.2 --with onnxruntime==1.32.0 --with onnxsim==0.8.1 \
             python scripts/benchmark_inference.py report "$RESULT" --model-uri "$MODEL_URI" --stac-item "$ITEM" \

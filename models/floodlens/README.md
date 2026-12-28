@@ -2,6 +2,10 @@
 
 FloodLens maps visible surface water in high-resolution RGB imagery. Humanitarian mappers can use its predictions to identify areas for review after a flood. The water class includes permanent water and new inundation. Compare predictions with a pre-event reference to identify potential flooding.
 
+FloodLens was developed using sub-metre RGB satellite imagery from the Maxar Open Data Program, covering 13 disaster events across multiple geographical regions between 2022 and 2025. An **event** refers to a distinct disaster occurrence, such as a flood, hurricane, cyclone or typhoon, associated with a specific geographical area and time period. One source imagery tile was selected per event, from which water and non-water areas were manually annotated.
+
+The resulting dataset comprised 34,825 image–label pairs of 256 × 256 pixels. The dataset was partitioned by event, with **nine events used for training, two for validation and two for independent testing**. Training was used to learn model parameters, validation to select the best-performing checkpoint, and independent testing to assess performance on previously unseen events. This event-based partitioning reduces spatial data leakage and supports an assessment of the model's ability to generalise across different geographical and environmental conditions.
+
 **FloodLens v1.0.0** · U-Net with ResNet34 · Checkpoint `M1_S2`, epoch 27
 
 **[Download the model weights](https://huggingface.co/cearthintelligence/FloodLens)** · [ONNX for inference](https://huggingface.co/cearthintelligence/FloodLens/resolve/8aa0a637cb85ec12c6ed58a48d10014e7af5591b/floodlens.onnx) and [PyTorch for fine-tuning](https://huggingface.co/cearthintelligence/FloodLens/resolve/8aa0a637cb85ec12c6ed58a48d10014e7af5591b/floodlens.pth). The [export report](docs/export_report.json) lists their SHA-256 checksums.

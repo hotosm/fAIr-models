@@ -60,7 +60,8 @@ def _block_x(name: str) -> int:
     return int(name.split("-")[1]) // 8
 
 
-def test_split_dataset_leaves_a_block_of_ground_between_train_and_val(split_info: dict[str, Any]) -> None:
+def test_split_dataset(split_info: dict[str, Any]) -> None:
+    """Validation is one tile block, with at least one block of ground between it and every train chip."""
     train, val = split_info["train_chip_names"], split_info["val_chip_names"]
     assert (split_info["train_count"], split_info["val_count"]) == (len(train), len(val))
     assert len(val) == 1 and train

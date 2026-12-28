@@ -62,7 +62,9 @@
       "seamark:type"
     ],
     "keywords": [
-      "seagrass"
+      "seagrass",
+      "semantic-segmentation",
+      "polygon"
     ],
     "fair:user_id": "anonymous",
     "version": "1",

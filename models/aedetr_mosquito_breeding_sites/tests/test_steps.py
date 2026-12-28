@@ -3,8 +3,8 @@ from typing import Any
 
 import pytest
 
-from models.mosquito_breeding_sites import pipeline
-from models.mosquito_breeding_sites.predict import CLASS_NAMES
+from models.aedetr_mosquito_breeding_sites import pipeline
+from models.aedetr_mosquito_breeding_sites.predict import CLASS_NAMES
 
 
 @pytest.fixture()

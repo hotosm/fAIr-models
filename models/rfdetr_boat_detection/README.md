@@ -44,11 +44,11 @@ All imagery is CC BY 4.0 on OpenAerialMap. Version 1 of the data also held 28 im
 coasts that OpenAerialMap lists under another license or that couldn't be matched to an
 OpenAerialMap scene; version 2 leaves out every chip cut from them, in training and test.
 
-Two expert reviewers checked labels, each on their own, at the boxes where an earlier version of
+Expert reviewers checked labels, each on their own, at the boxes where an earlier version of
 this model (trained on version 1, at its own threshold) and the labels disagreed: on the test split,
 every model box without a label and every label the model missed; on the training chips, the 300
-highest-scoring model boxes without a label in cross-validation. Only changes both reviewers agreed
-on were applied: a box added where both saw a boat, a label removed where both saw none, or a
+highest-scoring model boxes without a label in cross-validation. Only changes the reviewers agreed
+on were applied: a box added where they all saw a boat, a label removed where they all saw none, or a
 label's box moved. Items the reviewers answered differently keep their labels. Training chips, never
 test chips, also got boxes that only one reviewer added, unless the box's size lies outside the
 0.5th to 99.5th percentile of the version 1 labels or the box sits on grey no-data fill. An added

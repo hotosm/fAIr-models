@@ -50,6 +50,14 @@ def _device() -> str:
 def split_dataset(
     dataset_chips: dict[str, str], dataset_labels: str, hyperparameters: dict[str, Any]
 ) -> Annotated[dict[str, Any], "split_info"]:
+    """Spatial block split of the chips into train and validation, so a meadow cut by a chip border stays on one side.
+
+    1. Read each chip's OAM tile `x` and `y` from its name, `OAM-x-y-z.tif`.
+    2. Group the chips into blocks of `block_size` x `block_size` tiles: `(x // block_size, y // block_size)`.
+    3. Shuffle the blocks with `split_seed`.
+    4. Give whole blocks to validation until it holds `val_ratio` of the chips, and the other blocks to train.
+    5. Raise if either side is empty: the area needs chips in at least two blocks.
+    """
     from ss_hot.dataset import list_chip_paths, spatial_split
 
     val_ratio = float(hyperparameters.get("val_ratio", 0.2))

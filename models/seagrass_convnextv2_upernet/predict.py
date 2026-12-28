@@ -9,7 +9,6 @@ The model logic is in the pinned `ss-hot` package, which only the model's images
 functions, so the fAIr client can import this module without it.
 """
 
-import logging
 from pathlib import Path
 from typing import Any
 
@@ -20,8 +19,6 @@ from fair.utils.data import resolve_directory
 
 # fAIr stores OAM chips as JPEG named `.tif`, georeferenced only in an `OAM-x-y-z.tif.aux.xml` sidecar: fetch both.
 CHIP_PATTERN = "*.tif*"
-
-log = logging.getLogger(__name__)
 
 
 def chips_dir(href: str) -> Path:
@@ -61,6 +58,5 @@ def predict(session: Any, input_images: dict[str, str], params: dict[str, Any]) 
 
     chips = chips_dir(input_images[IMAGE_INPUT])
     if too_coarse(list_images(chips)[0]):  # one request is one zoom
-        log.warning("%s: the zoom is too coarse for this model (zoom 21 to 23); no polygons returned", chips)
         return postprocess([], params)
     return postprocess(predict_session(session, chips, params), params)

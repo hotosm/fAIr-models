@@ -88,11 +88,11 @@
       {
         "key": "min_area_m2",
         "name": "Minimum area",
-        "description": "Seagrass polygons smaller than this many square metres are dropped.",
+        "description": "Seagrass polygons smaller than this many square metres are dropped. A polygon is cut at its chip's edges, so at zoom 23 none is larger than one chip, about 22 m²; at 10 m² about 90% of the seagrass area predicted on held-out Hera tiles is kept.",
         "type": "float",
         "default": 0.25,
         "min": 0.0,
-        "max": 100.0
+        "max": 10.0
       },
       {
         "key": "simplify_m",

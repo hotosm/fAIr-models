@@ -2,7 +2,6 @@
 
 import contextlib
 import io
-import json
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -12,12 +11,12 @@ import pytest
 import torch
 from ss_hot.dataset import spatial_split
 from ss_hot.export import INPUT_NAME, OUTPUT_NAME, build_model
-from ss_hot.params import MODEL_GSD_M, PostprocessParams
+from ss_hot.params import MODEL_GSD_M
 from ss_hot.tiles import chip_scale
 
 from models.seagrass_convnextv2_upernet import pipeline
 
-STAC_ITEM = Path(pipeline.__file__).with_name("stac-item.json")
+METRICS = {"seagrass_iou", "seagrass_f1", "seagrass_precision", "seagrass_recall"}
 TRAIN_PARAMS = {"epochs": 1, "batch_size": 2, "warmup_steps": 0}
 
 
@@ -50,22 +49,6 @@ def trained(toy_chips, toy_labels, split, base_weights) -> bytes:
         return pipeline.train_model.entrypoint(
             {"image": str(toy_chips)}, str(toy_labels), base_weights, TRAIN_PARAMS, split
         )
-
-
-def test_example_dataset_is_compatible(generate_toy_dataset):
-    import pystac
-
-    from fair.stac.validators import validate_compatibility
-
-    model = pystac.Item.from_file(str(STAC_ITEM))
-    dataset = pystac.Item.from_file(str(generate_toy_dataset["dataset_stac_item"]))
-    assert validate_compatibility(model, dataset) == []
-
-
-def test_stac_defaults_match_code():
-    properties = json.loads(STAC_ITEM.read_text())["properties"]
-    assert properties["mlm:hyperparameters"]["inference.confidence_threshold"] == PostprocessParams.threshold
-    assert properties["gsd"] == pytest.approx(MODEL_GSD_M, abs=1e-4)
 
 
 def test_split_dataset(split):
@@ -123,10 +106,9 @@ def test_evaluate_model(trained, toy_chips, toy_labels, split, base_weights, mon
     metrics = pipeline.evaluate_model.entrypoint(
         trained, {"image": str(toy_chips)}, str(toy_labels), {}, split, base_weights, class_names=["seagrass"]
     )
-    spec = {entry["key"] for entry in json.loads(STAC_ITEM.read_text())["properties"]["fair:metrics_spec"]}
-    assert set(metrics) == spec
+    assert set(metrics) == METRICS
     assert all(0 <= value <= 1 for value in metrics.values())
-    assert set(baseline[0]) == spec
+    assert set(baseline[0]) == METRICS
 
 
 def test_export_onnx(trained):

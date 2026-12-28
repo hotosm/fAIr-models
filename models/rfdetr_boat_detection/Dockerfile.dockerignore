@@ -1,0 +1,8 @@
+# BuildKit uses <Dockerfile>.dockerignore automatically (no repo-level side effects)
+*
+!models/__init__.py
+!models/rfdetr_boat_detection/
+!models/conftest.py
+!models/test_integration.py
+models/rfdetr_boat_detection/**/__pycache__/
+models/rfdetr_boat_detection/*.onnx

@@ -25,7 +25,7 @@
   },
   "bbox": [-180, -90, 180, 90],
   "properties": {
-    "datetime": "2026-12-24T00:00:00Z",
+    "datetime": "2026-12-28T00:00:00Z",
     "created": "2026-12-28T00:00:00Z",
     "updated": "2026-12-28T00:00:00Z",
     "title": "Boat Detection (RF-DETR)",
@@ -149,13 +149,13 @@
       }
     },
     "mlm:hyperparameters": {
-      "inference.confidence_threshold": 0.43373000621795654
+      "inference.confidence_threshold": 0.3908100128173828
     },
     "fair:hyperparameters_spec": [
       {
         "key": "confidence_threshold",
         "type": "float",
-        "default": 0.43373000621795654,
+        "default": 0.3908100128173828,
         "min": 0.0,
         "max": 1.0,
         "description": "Minimum detection score of a box. The default maximises F1 in cross-validation on the training data; lower finds more boats and more false alarms."
@@ -167,8 +167,8 @@
       "href": "https://huggingface.co/<OWNER_TBD>/rfdetr-boat-detection/resolve/<REVISION_TBD>/rfdetr-base-boats-world-v1.onnx",
       "title": "RF-DETR Base boat detector, ONNX (input 1x3x560x560 normalised RGB; outputs dets 1x300x4 and labels 1x300x2, no NMS)",
       "type": "application/octet-stream; framework=onnx",
-      "file:size": 115881073,
-      "file:checksum": "1220b1235a1803e7132cf13c394653762569678fabf8671fada6e68e9be52c713cdb",
+      "file:size": 115860437,
+      "file:checksum": "122094f2efc2085481b4834e2a12b0ffb1d05cdf5640ffeffea0eb7d8a0a12998a8a",
       "roles": ["mlm:model", "mlm:compiled"],
       "mlm:artifact_type": "onnx",
       "raster:bands": [{ "name": "red" }, { "name": "green" }, { "name": "blue" }]

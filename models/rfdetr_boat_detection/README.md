@@ -33,12 +33,27 @@ predictions only: fAIr can't fine-tune it.
 The fine-tune started from the pretrained RF-DETR Base checkpoint that the `rfdetr` package
 downloads (`rf-detr-base.pth`), and trained for 60 epochs at 560 px.
 
-Training data, version 1: 1,671 chips of 512 x 512 px at 0.1493 m per pixel, with 4,360 boat boxes.
+Training data, version 2: 1,544 chips of 512 x 512 px at 0.1493 m per pixel, with 4,285 boat boxes.
 
 | Part         | Chips | Imagery                                                             | Boxes |
 | ------------ | ----: | ------------------------------------------------------------------- | ----: |
-| Pemba Island |   981 | 65 OpenAerialMap drone scenes from 2016 to 2018, 0.067 to 0.082 m, read as zoom 20 tiles | 1,889 |
-| Other coasts |   690 | 140 drone images in 25 five-degree cells, warped to local UTM at 0.1493 m | 2,471 |
+| Pemba Island |   981 | 65 OpenAerialMap drone scenes from 2016 to 2018, 0.067 to 0.082 m, read as zoom 20 tiles | 1,933 |
+| Other coasts |   563 | 112 drone images in 20 five-degree cells, warped to local UTM at 0.1493 m | 2,352 |
+
+All imagery is CC BY 4.0 on OpenAerialMap. Version 1 of the data also held 28 images of the other
+coasts that OpenAerialMap lists under another license or that couldn't be matched to an
+OpenAerialMap scene; version 2 leaves out every chip cut from them, in training and test.
+
+Two expert reviewers checked labels, each on their own, at the boxes where an earlier version of
+this model (trained on version 1, at its own threshold) and the labels disagreed: on the test split,
+every model box without a label and every label the model missed; on the training chips, the 300
+highest-scoring model boxes without a label in cross-validation. Only changes both reviewers agreed
+on were applied: a box added where both saw a boat, a label removed where both saw none, or a
+label's box moved. Items the reviewers answered differently keep their labels. Training chips, never
+test chips, also got boxes that only one reviewer added, unless the box's size lies outside the
+0.5th to 99.5th percentile of the version 1 labels or the box sits on grey no-data fill. An added
+box is left out when it overlaps a box already on the chip with IoU at least 0.5, or when at least
+70% of the smaller of the two boxes lies inside the other.
 
 A box was kept in a chip when at least 30% of it lies inside the chip, so a boat cut by a chip edge
 can count in two chips. Chips without boats are in both parts: on Pemba, tiles that two or more
@@ -52,16 +67,16 @@ Paper: RF-DETR: Neural Architecture Search for Real-Time Detection Transformers,
 
 ## Accuracy
 
-Scores on the test split, 245 chips with 614 boats, at the default `confidence_threshold` of 0.4337.
+Scores on the test split, 213 chips with 529 boats, at the default `confidence_threshold` of 0.3908.
 A predicted box is correct when it overlaps a labelled box, not matched before, with IoU at least
 0.5. AP50 is the 101-point interpolated average precision at IoU 0.5. Each 512 px chip is scored on
 its own, at 0.1493 m per pixel.
 
 | Test set     | Chips | Boats |  AP50 | Precision | Recall |    F1 |
 | ------------ | ----: | ----: | ----: | --------: | -----: | ----: |
-| All          |   245 |   614 | 0.787 |     0.847 |  0.774 | 0.809 |
-| Pemba Island |   109 |   298 | 0.850 |     0.910 |  0.812 | 0.858 |
-| Other coasts |   136 |   316 | 0.745 |     0.790 |  0.737 | 0.763 |
+| All          |   213 |   529 | 0.893 |     0.890 |  0.870 | 0.880 |
+| Pemba Island |   109 |   296 | 0.905 |     0.936 |  0.885 | 0.910 |
+| Other coasts |   104 |   233 | 0.878 |     0.835 |  0.850 | 0.843 |
 
 The test split was kept out of training and of model selection:
 
@@ -71,12 +86,12 @@ The test split was kept out of training and of model selection:
 - The model trained on all other chips; its checkpoint was picked on part of the training chips,
   and `confidence_threshold` is the score with the best F1 in five-fold cross-validation on the
   training chips. The test split was scored once.
-- The test areas lie on Pemba and in 13 of the 25 cells of the other coasts, all of which also hold
-  training areas, and 7 of the 140 images of the other coasts have areas on both sides of the split.
+- The test areas lie on Pemba and in 10 of the 20 cells of the other coasts, all of which also hold
+  training areas, and 6 of the 112 images of the other coasts have areas on both sides of the split.
   The scores therefore measure new places in regions the model trained on, not new regions.
 
-The ONNX file gives the same test scores as the PyTorch checkpoint within 0.001: AP50 0.7865 against
-0.7872 and F1 0.8088 against 0.8085.
+The ONNX file gives the same test scores as the PyTorch checkpoint to four decimals: AP50 0.8928
+and F1 0.8795 for both.
 
 ## Limitations
 
@@ -91,8 +106,10 @@ The ONNX file gives the same test scores as the PyTorch checkpoint within 0.001:
 - Boxes are axis-aligned, not rotated to the boat. Boats that touch or are moored side by side can
   merge into one box, because boxes that overlap with IoU over 0.5 are merged.
 - Inputs must be 8-bit RGB. Black no-data pixels aren't masked.
-- Pemba Island, one drone campaign, holds 42% of the training boxes; on the other coasts F1 is
-  about 0.1 lower.
+- Pemba Island, one drone campaign, holds 44% of the training boxes; on the other coasts F1 is
+  about 0.07 lower.
+- The reviewers checked test labels only where an earlier version of this model and the labels
+  disagreed. Labels that model agreed with, and boats that both missed, were not re-checked.
 
 ## Usage
 
@@ -125,7 +142,7 @@ code in this directory is AGPL-3.0-only, as is the rest of this repository.
 | Pemba Island imagery, 65 OpenAerialMap scenes | CC BY 4.0, as each scene's OpenAerialMap metadata states                  |
 | Pemba Island boat-free tiles (MapSwipe answers) | OPEN: license; MapSwipe asks users of its data to credit the MapSwipe contributors |
 | Labels on the other coasts                 | OPEN: license being confirmed; drawn on the drone imagery below               |
-| Drone imagery of the other coasts          | OPEN: license of each scene being confirmed                                   |
+| Drone imagery of the other coasts, 112 images | CC BY 4.0, as each scene's OpenAerialMap metadata states                  |
 
 The license of the weights doesn't depend on the data licenses above. Anyone who republishes the
 training data must follow them.

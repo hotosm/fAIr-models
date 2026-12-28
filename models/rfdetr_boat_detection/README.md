@@ -31,14 +31,21 @@ predictions only: fAIr can't fine-tune it.
 ## Pretrained source
 
 The fine-tune started from the pretrained RF-DETR Base checkpoint that the `rfdetr` package
-downloads (`rf-detr-base.pth`), and trained for 60 epochs at 560 px.
+downloads (`rf-detr-base.pth`), and trained for 60 epochs at 560 px. That checkpoint was pretrained
+on Microsoft COCO: `rfdetr` downloads `rf-detr-base.pth` from `rf-detr-base-coco.pth`
+([`model_weights.py`](https://github.com/roboflow/rf-detr/blob/17eac33a7a259a7d1ba59622a6417e15e3b80bdd/src/rfdetr/assets/model_weights.py),
+the same at tag 1.13.0). Its backbone is DINOv2, as the
+[RF-DETR README](https://github.com/roboflow/rf-detr/blob/17eac33a7a259a7d1ba59622a6417e15e3b80bdd/README.md)
+states ([DINOv2 paper, arXiv:2304.07193](https://arxiv.org/abs/2304.07193)).
 
-Training data, version 2: 1,544 chips of 512 x 512 px at 0.1493 m per pixel, with 4,285 boat boxes.
+Data, version 2: 1,544 chips of 512 x 512 px at 0.1493 m per pixel, with 4,285 boat boxes. These
+counts include the test split (213 chips, 529 boxes; see [Accuracy](#accuracy)); the model trained on
+the other 1,331 chips, with 3,756 boxes.
 
-| Part         | Chips | Imagery                                                             | Boxes |
-| ------------ | ----: | ------------------------------------------------------------------- | ----: |
-| Pemba Island |   981 | 65 OpenAerialMap drone scenes from 2016 to 2018, 0.067 to 0.082 m, read as zoom 20 tiles | 1,933 |
-| Other coasts |   563 | 112 drone images in 20 five-degree cells, warped to local UTM at 0.1493 m | 2,352 |
+| Part, train + test | Chips | Imagery                                                                                  | Boxes |
+| ------------------ | ----: | ---------------------------------------------------------------------------------------- | ----: |
+| Pemba Island       |   981 | 65 OpenAerialMap drone scenes from 2016 to 2018, 0.067 to 0.082 m, read as zoom 20 tiles | 1,933 |
+| Other coasts       |   563 | 112 drone images in 20 five-degree cells, warped to local UTM at 0.1493 m                | 2,352 |
 
 All imagery is CC BY 4.0 on OpenAerialMap. Version 1 of the data also held 28 images of the other
 coasts that OpenAerialMap lists under another license or that couldn't be matched to an
@@ -93,6 +100,13 @@ The test split was kept out of training and of model selection:
 The ONNX file gives the same test scores as the PyTorch checkpoint to four decimals: AP50 0.8928
 and F1 0.8795 for both.
 
+On the original labels of the same 213 test chips, before the expert reviewers' changes (536
+boxes), the model scores AP50 0.822 and F1 0.832 at the same `confidence_threshold`: 0.886 and
+0.896 on Pemba Island, 0.753 and 0.754 on the other coasts. On the same chips, no measurable
+difference was found between this model and the earlier version trained on version 1 of the data,
+with either set of labels: in a paired bootstrap over chips (2,000 resamples, each model at its own
+threshold), the 95% intervals of the AP50 and F1 differences include zero.
+
 ## Limitations
 
 - Trained on drone imagery only, at 0.1493 m per pixel. Its performance on satellite imagery, on
@@ -106,8 +120,8 @@ and F1 0.8795 for both.
 - Boxes are axis-aligned, not rotated to the boat. Boats that touch or are moored side by side can
   merge into one box, because boxes that overlap with IoU over 0.5 are merged.
 - Inputs must be 8-bit RGB. Black no-data pixels aren't masked.
-- Pemba Island, one drone campaign, holds 44% of the training boxes; on the other coasts F1 is
-  about 0.07 lower.
+- Pemba Island, one drone campaign, holds 44% of the boxes the model trained on (1,637 of 3,756,
+  test split not counted); on the other coasts F1 is about 0.07 lower.
 - The reviewers checked test labels only where an earlier version of this model and the labels
   disagreed. Labels that model agreed with, and boats that both missed, were not re-checked.
 
@@ -123,8 +137,21 @@ The model is prediction-only, so there is no fine-tuning, `sample/` or fine-tune
 
 ## Citation
 
-When you use the model, cite RF-DETR, [arXiv:2511.09554](https://arxiv.org/abs/2511.09554); the
-RF-DETR repository's README gives the BibTeX entry.
+When you use the model, cite the RF-DETR paper. This entry follows the paper's
+[arXiv record](https://arxiv.org/abs/2511.09554):
+
+```bibtex
+@misc{robinson2025rfdetr,
+  title         = {RF-DETR: Neural Architecture Search for Real-Time Detection Transformers},
+  author        = {Robinson, Isaac and Robicheaux, Peter and Popov, Matvei and Ramanan, Deva and Peri, Neehar},
+  year          = {2025},
+  eprint        = {2511.09554},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.CV},
+  url           = {https://arxiv.org/abs/2511.09554},
+  note          = {Accepted to the International Conference on Learning Representations (ICLR) 2026}
+}
+```
 
 OPEN: citation of this boat model and its data.
 
@@ -136,12 +163,17 @@ code in this directory is AGPL-3.0-only, as is the rest of this repository.
 
 ## Data license
 
-| Data                                       | License                                                                       |
-| ------------------------------------------ | ----------------------------------------------------------------------------- |
-| Pemba Island boat labels                   | CC BY 4.0. OPEN: credit wording                                               |
-| Pemba Island imagery, 65 OpenAerialMap scenes | CC BY 4.0, as each scene's OpenAerialMap metadata states                  |
-| Pemba Island boat-free tiles (MapSwipe answers) | OPEN: license; MapSwipe asks users of its data to credit the MapSwipe contributors |
-| Labels on the other coasts                 | OPEN: license being confirmed; drawn on the drone imagery below               |
-| Drone imagery of the other coasts, 112 images | CC BY 4.0, as each scene's OpenAerialMap metadata states                  |
+| Data                                            | License                                                                                          |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Pemba Island boat labels                        | CC BY 4.0. OPEN: credit wording                                                                  |
+| Pemba Island imagery, 65 OpenAerialMap scenes   | CC BY 4.0, as each scene's OpenAerialMap metadata states                                         |
+| Pemba Island boat-free tiles (MapSwipe answers) | Creative Commons Attribution, no version stated; credit the MapSwipe contributors (quoted below) |
+| Labels on the other coasts                      | OPEN: license being confirmed; drawn on the drone imagery below                                  |
+| Drone imagery of the other coasts, 112 images   | CC BY 4.0, as each scene's OpenAerialMap metadata states                                         |
+
+MapSwipe's [data page](https://mapswipe.org/en/data/) (read 2026-12-28) says: "MapSwipe data is released
+under a "liberal" non-reciprocal license (Creative Commons Attribution). This only requires that
+users acknowledge the source. You can do whatever you want with the data, just make sure to credit
+the MapSwipe contributors". It names no version of the license.
 
 Anyone who republishes the training data must follow the licenses above.

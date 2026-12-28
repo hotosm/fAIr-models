@@ -81,14 +81,20 @@
     "mlm:output": [
       {
         "name": "dets",
-        "description": "ONNX output dets: per query the box centre x, centre y, width and height, as fractions of the 512 px window.",
+        "description": "ONNX output dets: per query the box centre x, centre y, width and height, as fractions of the window's width and height. The fractions are the same for the 560 px model input and for the 512 px window it was resized from; postprocess multiplies them by the 512 px window size.",
         "tasks": ["object-detection"],
         "result": {
           "shape": [1, 300, 4],
           "dim_order": ["batch", "detections", "box"],
           "data_type": "float32"
         },
-        "classification:classes": [{ "name": "boat", "value": 1, "description": "A boat or other vessel, afloat or on shore" }],
+        "classification:classes": [
+          {
+            "name": "boat",
+            "value": 1,
+            "description": "A boat or other vessel, afloat or on shore"
+          }
+        ],
         "post_processing_function": {
           "format": "python",
           "expression": "models.rfdetr_boat_detection.pipeline:postprocess"
@@ -104,7 +110,13 @@
           "dim_order": ["batch", "detections", "class"],
           "data_type": "float32"
         },
-        "classification:classes": [{ "name": "boat", "value": 1, "description": "A boat or other vessel, afloat or on shore" }],
+        "classification:classes": [
+          {
+            "name": "boat",
+            "value": 1,
+            "description": "A boat or other vessel, afloat or on shore"
+          }
+        ],
         "post_processing_function": {
           "format": "python",
           "expression": "models.rfdetr_boat_detection.pipeline:postprocess"
@@ -117,7 +129,13 @@
         "tasks": ["object-detection"],
         "result": { "shape": [-1, 2], "dim_order": ["batch", "variables"], "data_type": "float32" },
         "variables": ["class", "confidence"],
-        "classification:classes": [{ "name": "boat", "value": 1, "description": "A boat or other vessel, afloat or on shore" }],
+        "classification:classes": [
+          {
+            "name": "boat",
+            "value": 1,
+            "description": "A boat or other vessel, afloat or on shore"
+          }
+        ],
         "post_processing_function": {
           "format": "python",
           "expression": "models.rfdetr_boat_detection.pipeline:postprocess"

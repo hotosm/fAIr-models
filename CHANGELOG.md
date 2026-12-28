@@ -12,6 +12,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - add ZenML integration for model promotion and STAC catalog synchronization
 - implement STAC catalog management and builders for datasets and models
 
+## v0.10.1 (2026-12-28)
+
+### Fix
+
+- **datasets**: fixes support for point and polygon
+- **runtime**: fixes runtime to be fixed by 60s
+- **yolo_swag_waste_grid_segmentation**: keep try-now within 60 s with zoom 21 and 5 m cells
+
 ## v0.10.0 (2026-12-26)
 
 ### Feat

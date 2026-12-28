@@ -173,6 +173,33 @@ class Features(list):
         if not self.tiles or any(v != 1 for g, v in features):
             raise ValueError("Requires actual tent polygons")
 
+    def zeeburg_pixel_shapes(self, path):
+        """Map the pinned WGS84 polygons to their reviewed pixel grid."""
+        from fractions import Fraction
+
+        row = self.tiles.get(Path(path).name)
+        if not self.zeeburg or not row:
+            raise ValueError("Missing Zeeburg coverage grid")
+        a, b, c, d, e, f = row["grid"][:6]
+        if b or d or a <= 0 or e >= 0:
+            raise ValueError("Expected a north-up Zeeburg grid")
+
+        # Some edges pass through pixel centers. Reproduce the original fused
+        # inverse affine on every CPU by rounding the multiply-add only once.
+        def axis(scale, origin):
+            factor = Fraction(1.0 / scale)
+            offset = Fraction(-origin / scale)
+            return lambda value: float(Fraction(value) * factor + offset)
+
+        col, line = axis(a, c), axis(e, f)
+        shapes = []
+        for geometry, value in self:
+            if geometry["type"] != "Polygon":
+                raise ValueError("Expected a Zeeburg polygon")
+            rings = [[(col(x), line(y)) for x, y in ring] for ring in geometry["coordinates"]]
+            shapes.append(({"type": "Polygon", "coordinates": rings}, value))
+        return shapes
+
     def apply(self, src, path, mask):
         row = self.tiles.get(Path(path).name)
         if (
@@ -196,7 +223,7 @@ class Features(list):
             raise ValueError("Inconsistent coverage")
         mask[~known] = 255
         if digest(mask.tobytes()) != row["target"]:
-            raise ValueError("Coverage target mismatch")
+            raise ValueError(f"Coverage target mismatch for {Path(path).name}")
 
 
 def preflight(paths, labels, hp):

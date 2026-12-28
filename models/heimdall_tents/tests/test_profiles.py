@@ -56,6 +56,7 @@ def test_zeeburg_checks_decoded_tiles_and_coverage(tmp_path):
     from fair.sample import unpack_sample
     from models.heimdall_tents import ci_zeeburg as ci
     from models.heimdall_tents.coverage_adapter import preflight, roster
+    from models.heimdall_tents.fair_data import label_features, read_chip
 
     root = Path(__file__).parents[1]
     base = pystac.Item.from_file(str(root / "stac-item.json"))
@@ -69,6 +70,18 @@ def test_zeeburg_checks_decoded_tiles_and_coverage(tmp_path):
     assert [before[k + "_count"] for k in ("train", "excluded", "val")] == [15, 5, 5]
     for role in ("train", "val"):
         assert ci.supervised(before, hp, role) == [ci.SUPPORTED[role]]
+
+    # Both outlines have edges through pixel centers. The two rounding errors
+    # cancel in a pooled count, so check each approved target separately.
+    features = label_features(labels)
+    for role, edge, value, positives, known in (
+        ("train", (165, 130), 0, 393, 2244),
+        ("val", (153, 135), 1, 483, 2401),
+    ):
+        _, target = read_chip(Path(chips["image"]) / ci.SUPPORTED[role], features)
+        assert target[edge] == value
+        assert (target == 1).sum() == positives
+        assert (target != 255).sum() == known
 
     # Even a fully ignored buffer tile must retain its exact RGB values and grid.
     tile = Path(chips["image"]) / before["excluded_chip_names"][0]

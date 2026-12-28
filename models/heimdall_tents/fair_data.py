@@ -162,9 +162,12 @@ def read_chip(
 ) -> tuple[np.ndarray, np.ndarray]:
     """Read RGB and labels; use exact reviewed pixels when a mask is supplied."""
     import rasterio
+    from affine import Affine
     from rasterio.enums import ColorInterp
     from rasterio.features import rasterize
     from rasterio.warp import transform_geom
+
+    from .coverage_adapter import Features
 
     with rasterio.open(chip_path) as source:
         if source.count != 3 or source.width != 256 or source.height != 256:
@@ -202,17 +205,24 @@ def read_chip(
             if np.any((mask != IGNORE_INDEX) & (source.dataset_mask() == 0)):
                 raise ValueError("Exact reviewed mask supervises invalid source pixels")
         else:
-            transformed = [(transform_geom("EPSG:4326", source.crs, geometry), value) for geometry, value in features]
+            if isinstance(features, Features) and features.zeeburg:
+                transformed = features.zeeburg_pixel_shapes(chip_path)
+                grid = Affine.identity()
+            else:
+                transformed = [
+                    (transform_geom("EPSG:4326", source.crs, geometry), value) for geometry, value in features
+                ]
+                grid = source.transform
             tents = rasterize(
                 [(geometry, 1) for geometry, value in transformed if value == TENT],
                 out_shape=(256, 256),
-                transform=source.transform,
+                transform=grid,
                 dtype="uint8",
             )
             ignored = rasterize(
                 [(geometry, 1) for geometry, value in transformed if value == IGNORE_INDEX],
                 out_shape=(256, 256),
-                transform=source.transform,
+                transform=grid,
                 dtype="uint8",
             )
             mask = tents.astype(np.uint8)
@@ -220,8 +230,6 @@ def read_chip(
         if hasattr(features, "apply") and exact_mask_path is not None:
             raise ValueError("Coverage-only profile")
         if hasattr(features, "apply"):
-            from .coverage_adapter import Features
-
             if not isinstance(features, Features):
                 raise ValueError("Invalid coverage handler")
             features.apply(source, chip_path, mask)

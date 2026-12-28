@@ -33,7 +33,7 @@
     "mlm:name": "seagrass-convnextv2-upernet",
     "mlm:architecture": "UPerNet with ConvNeXt V2-Tiny encoder",
     "mlm:total_parameters": 37084289,
-    "fair:flops": 38620710948,
+    "fair:flops": 154482843792,
     "mlm:tasks": ["semantic-segmentation"],
     "mlm:framework": "PyTorch",
     "mlm:framework_version": "2.15.0",
@@ -45,7 +45,7 @@
       "center": [125.6946, -8.5316],
       "zoom": {
         "recommended": 22,
-        "min": 21,
+        "min": 22,
         "max": 22
       },
       "imagery": {

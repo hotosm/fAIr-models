@@ -182,7 +182,7 @@ PyTorch and ONNX Runtime returned identical class predictions on deterministic F
 
 ## Credits and licensing
 
-C-Earth Intelligence Sdn. Bhd. developed FloodLens for the Humanitarian OpenStreetMap Team (HOT) fAIr initiative. Celine Chong led the project and dataset preparation. Matteo Redana led model development.
+C-Earth Intelligence Sdn. Bhd. developed FloodLens for the Humanitarian OpenStreetMap Team (HOT) fAIr initiative.
 
 - **Imagery and figures.** Both examples use imagery © Maxar Technologies from the [Maxar Open Data Program](https://registry.opendata.aws/maxar-open-data/) under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). The team cropped, reprojected and tiled the imagery and added annotation and prediction overlays. See the [source register](docs/DATA_REGISTER.md) for acquisition dates and catalogue links.
 - **Model weights.** C-Earth Intelligence Sdn. Bhd. releases the ONNX and PyTorch weights under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

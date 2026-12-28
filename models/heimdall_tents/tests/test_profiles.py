@@ -28,3 +28,19 @@ def test_pinned_complete_fixture_rejects_changed_pixels(tmp_path):
         ds.write(rgb)
     with pytest.raises(ValueError, match="Synthetic data mismatch"):
         pipeline.split_plan(chips, str(labels.parent), hp)
+
+
+def test_packed_sample_declares_polygon_geometry(tmp_path):
+    from pathlib import Path
+
+    import pystac
+
+    from fair.sample import unpack_sample
+    from fair.stac.validators import validate_compatibility
+
+    root = Path(__file__).parents[1]
+    model = pystac.Item.from_file(str(root / "stac-item.json"))
+    sample = pystac.Item.from_file(str(unpack_sample(root / "sample/stac-item.json", tmp_path)))
+    assert sample.properties["fair:geometry_type"] == "polygon"
+    assert "polygon" in sample.properties["keywords"]
+    assert validate_compatibility(model, sample) == []

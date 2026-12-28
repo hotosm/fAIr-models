@@ -78,7 +78,8 @@
     "fair:user_id": "anonymous",
     "keywords": [
       "tent",
-      "semantic-segmentation"
+      "semantic-segmentation",
+      "polygon"
     ],
     "label:classes": [
       {

@@ -173,3 +173,24 @@ def test_actual_model_polygons_and_pipeline_logging(tmp_path, monkeypatch):
     assert set(OBJECT_KEYS) <= result.keys() and set(OBJECT_KEYS) <= baseline[0].keys()
     assert evaluated[0] == result
     assert any("heimdall/polygon_evaluation" in x.get("metadata", {}) for x in logged)
+
+
+def test_linked_metrics_cover_both_promotion_arms():
+    import pystac
+
+    from fair.stac.validators import validate_metrics_against_spec
+    from models.heimdall_tents.native import pool
+
+    item = pystac.Item.from_file(str(Path(__file__).parents[1] / "stac-item.json"))
+    required = {field["key"] for field in item.properties["fair:metrics_spec"]}
+    assert set(item.properties["fair:metrics"]) == required | set(OBJECT_KEYS)
+    for hits in (0, 1):
+        row = dict(
+            tp=hits, fp=0, fn=1 - hits, total_predictions=hits, censored_predictions=0, pixels=[8, 0, 1 - hits, hits]
+        )
+        scores = pool([row])["metrics"]
+        assert set(scores) == required | set(OBJECT_KEYS)
+        assert scores["tent_object_f1"] == hits
+        assert validate_metrics_against_spec(scores, item) == []
+        with pytest.raises(ValueError, match="no eligible validation instances"):
+            pool([{**row, "tp": 0, "fn": 0}])

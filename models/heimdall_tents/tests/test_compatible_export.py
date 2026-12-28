@@ -1,55 +1,110 @@
 import hashlib
+import json
 import os
 from pathlib import Path
+from urllib.parse import urlsplit
+from urllib.request import urlopen
 
+import numpy as np
 import onnx
 import pytest
 
 from models.heimdall_tents.compatible_export import compatible_graph
 
 
-def _real_parent_bytes(checkpoint):
-    if "HEIMDALL_TEST_BASE_CHECKPOINT" not in os.environ:
-        # Regenerate the ONNX graph from the hash-pinned checkpoint.
-        import json
-        from urllib.parse import urlsplit
-        from urllib.request import urlopen
+def _asset(key, expected, override):
+    asset = json.loads((Path(__file__).parents[1] / "stac-item.json").read_text())["assets"][key]
+    href = asset["href"]
+    assert asset["file:checksum"] == "1220" + expected
+    if override in os.environ:
+        data = Path(os.environ[override]).read_bytes()
+    else:
+        url = urlsplit(href)
+        if url.scheme != "https" or url.username or url.password or url.query:
+            pytest.fail("A public, pinned HTTPS asset is required")
+        with urlopen(href, timeout=90) as response:
+            data = response.read(asset["file:size"] + 1)
+    assert len(data) == asset["file:size"] and hashlib.sha256(data).hexdigest() == expected
+    return data
 
-        from models.heimdall_tents.fusion_model import unpack_checkpoint
-        from models.heimdall_tents.model.export import export_onnx
 
-        root = Path(__file__).resolve().parents[1]
-        href = json.loads((root / "stac-item.json").read_text())["assets"]["checkpoint"]["href"]
-        if href == "../../assets/checkpoint.pt":
-            data = (root / href).read_bytes()
-        else:
-            url = urlsplit(href)
-            if url.scheme != "https" or url.username or url.password or url.query:
-                pytest.fail("A public, pinned HTTPS checkpoint is required")
-            with urlopen(href, timeout=90) as response:
-                data = response.read(256 * 1024 * 1024)
-        assert hashlib.sha256(data).hexdigest() == "818860cb48affd2d31ab4340c7d4d41f492d40689f28372f9bd846517a34c35a"
-        encoded = export_onnx(unpack_checkpoint(data)[0])
-        assert hashlib.sha256(encoded).hexdigest() == "d5841b302c2bd0ad7a19a30db5c278d567ea28586a0c2e216999a2838038d102"
-        return encoded
-    path = Path(os.environ.get("HEIMDALL_TEST_PARENT_ONNX", str(checkpoint.with_name("model.onnx"))))
-    if not path.is_file():
-        pytest.fail("The original ONNX parent is required for the frozen graph checks")
-    encoded = path.read_bytes()
+@pytest.fixture(scope="module")
+def published():
+    return _asset(
+        "model", "f20a848a130bb8bb2a00e4fc79b728eef36fc4af7eb3350a32db1e72447afd37", "HEIMDALL_TEST_PUBLISHED_ONNX"
+    )
+
+
+def _real_parent_bytes(published):
+    # Only the converted graph is distributed. Invert its 12 rewrites and
+    # require the original byte digest before testing the forward conversion.
+    if "HEIMDALL_TEST_PARENT_ONNX" in os.environ:
+        encoded = Path(os.environ["HEIMDALL_TEST_PARENT_ONNX"]).read_bytes()
+    else:
+        model = onnx.load_from_string(published)
+        nodes = [node for node in model.graph.node if node.op_type == "Einsum"]
+        assert len(nodes) == 12
+        for node in nodes:
+            assert len(node.attribute) == 1 and node.attribute[0].s == b"bhqk,bhkd->bhqd"
+            node.op_type = "MatMul"
+            node.ClearField("attribute")
+        encoded = model.SerializeToString()
     assert hashlib.sha256(encoded).hexdigest() == "d5841b302c2bd0ad7a19a30db5c278d567ea28586a0c2e216999a2838038d102"
     return encoded
 
 
 @pytest.fixture
-def parent_graph(base_model_weights):
-    return onnx.load_from_string(_real_parent_bytes(base_model_weights))
+def parent_graph(published):
+    return onnx.load_from_string(_real_parent_bytes(published))
 
 
-@pytest.fixture(scope="session")
-def mutation_input(base_model_weights):
+def test_fresh_checkpoint_export_parity(published):
+    """Fresh exporters must preserve the graph contract and logits across platforms."""
+    import torch
+
+    from models.heimdall_tents.endpoint import session
+    from models.heimdall_tents.fusion_model import unpack_checkpoint
+    from models.heimdall_tents.model.core import preprocess_rgb
+    from models.heimdall_tents.model.export import export_onnx
+
+    checkpoint = _asset(
+        "checkpoint",
+        "818860cb48affd2d31ab4340c7d4d41f492d40689f28372f9bd846517a34c35a",
+        "HEIMDALL_TEST_BASE_CHECKPOINT",
+    )
+    net, _ = unpack_checkpoint(checkpoint)
+    del checkpoint
+    parent = export_onnx(net)
+    fresh = compatible_graph(parent)
+
+    def signature(raw):
+        graph = onnx.load_from_string(raw).graph
+        return (
+            [v.SerializeToString() for v in [*graph.input, *graph.output]],
+            [(n.domain, n.op_type, len(n.input), len(n.output)) for n in graph.node],
+            sorted((w.data_type, tuple(w.dims)) for w in graph.initializer),
+        )
+
+    assert signature(fresh) == signature(published)
+    rgb = np.random.default_rng(42).integers(0, 256, (256, 256, 3), dtype=np.uint8)
+    inputs = [preprocess_rgb(x)[None] for x in (rgb, np.flip(rgb, axis=1))]
+    with torch.inference_mode():
+        expected = [net(torch.from_numpy(x)).numpy() for x in inputs]
+    for raw in (parent, fresh, published):
+        runtime = session(raw)
+        for x, ref in zip(inputs, expected, strict=True):
+            actual = runtime.run(["logits"], {"image": x})[0]
+            assert np.isfinite(actual).all() and np.isfinite(ref).all()
+            np.testing.assert_allclose(actual, ref, rtol=1e-4, atol=1e-4)
+            np.testing.assert_array_equal(actual[:, 1] >= actual[:, 0], ref[:, 1] >= ref[:, 0])
+        del runtime
+
+
+@pytest.fixture(scope="module")
+def mutation_input(base_model_weights, published):
     """Require an accepted, unmodified graph before any single-fault refusal test."""
     if "HEIMDALL_TEST_BASE_CHECKPOINT" in os.environ:
-        return _real_parent_bytes(base_model_weights)
+        return _real_parent_bytes(published)
 
     from models.heimdall_tents.fusion_model import unpack_checkpoint
     from models.heimdall_tents.model.export import export_onnx

@@ -54,6 +54,8 @@ For the packed sample and registered complete grids, only the DINOv2 segmentatio
 
 The evaluation step logs base and selected pixel IoU, Dice and recall on the test split when supplied, otherwise on validation. Reusing validation for selection limits what its score establishes. Polygon scoring needs complete, uniquely identified references and matching coverage evidence. When that evidence is unavailable, a missing object score means the evaluator abstained.
 
+Promotion requires all three pixel metrics for both models. The linked example also requires eligible tent instances and logs paired polygon precision, recall and F1. These additional keys are defined in `heimdall:conditional_metrics` because the same base item covers semantic-only datasets. The Accuracy panel may show only the mandatory metrics. Use the evaluation logs for the full polygon comparison.
+
 ### Linked fine-tuning example
 
 [De Grift, Nijmegen](finetune-example.json) uses [tent polygons](finetune-labels.geojson) with `class` set to `tent`. The [coverage profile](finetune-profile.json) binds the eight zoom-20 tiles, delivered images, reviewed areas, ignore masks and split. Use the packed sample unchanged. To reproduce the linked example, run `just try heimdall_tents` on a configured fAIr stack using the default settings. The linked data must match the published profile, including delivery encoding and georeferencing. A mismatch stops the run. The registered complete-grid option remains off for this example.

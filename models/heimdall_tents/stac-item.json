@@ -313,21 +313,6 @@
         "key": "tent_recall",
         "name": "Tent pixel recall",
         "description": "Tent TP/(TP+FN) on the same held-out known pixels; threshold 0.5, ignore 255 excluded, unit 0 to 1, zero denominator returns 0."
-      },
-      {
-        "key": "tent_object_precision",
-        "name": "Tent polygon precision",
-        "description": "Polymetrics IoU 0.5, whole-object exclusion on unknown or image-edge contact. Historical base score on retail imagery. Report paired scores separately when eligible complete polygons exist."
-      },
-      {
-        "key": "tent_object_recall",
-        "name": "Tent polygon recall",
-        "description": "Polymetrics IoU 0.5, whole-object exclusion on unknown or image-edge contact. Historical base score on retail imagery. Report paired scores separately when eligible complete polygons exist."
-      },
-      {
-        "key": "tent_object_f1",
-        "name": "Tent polygon F1",
-        "description": "Polymetrics IoU 0.5, whole-object exclusion on unknown or image-edge contact. Historical base score on retail imagery. Report paired scores separately when eligible complete polygons exist."
       }
     ],
     "fair:split_spec": {

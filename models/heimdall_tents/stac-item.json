@@ -1,0 +1,527 @@
+{
+  "type": "Feature",
+  "id": "heimdall_tents",
+  "stac_version": "1.0.0",
+  "stac_extensions": [
+    "https://stac-extensions.github.io/mlm/v1.5.1/schema.json",
+    "https://stac-extensions.github.io/version/v1.2.0/schema.json",
+    "https://stac-extensions.github.io/classification/v2.0.0/schema.json",
+    "https://stac-extensions.github.io/file/v2.1.0/schema.json",
+    "https://stac-extensions.github.io/raster/v1.1.0/schema.json",
+    "https://stac-extensions.github.io/datacube/v2.3.0/schema.json",
+    "https://hotosm.github.io/fAIr-models/schemas/v1.0.0/base-model/schema.json"
+  ],
+  "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+      [
+        [
+          -180,
+          -90
+        ],
+        [
+          180,
+          -90
+        ],
+        [
+          180,
+          90
+        ],
+        [
+          -180,
+          90
+        ],
+        [
+          -180,
+          -90
+        ]
+      ]
+    ]
+  },
+  "bbox": [
+    -180,
+    -90,
+    180,
+    90
+  ],
+  "properties": {
+    "mlm:name": "heimdall-tents",
+    "mlm:architecture": "ResNet18 U-Net + frozen DINOv2 Small + pointwise segmentation head",
+    "mlm:framework": "PyTorch",
+    "mlm:framework_version": "2.8.0",
+    "mlm:tasks": [
+      "semantic-segmentation"
+    ],
+    "mlm:input": [
+      {
+        "name": "image",
+        "bands": [
+          {
+            "name": "red"
+          },
+          {
+            "name": "green"
+          },
+          {
+            "name": "blue"
+          }
+        ],
+        "input": {
+          "shape": [
+            1,
+            3,
+            256,
+            256
+          ],
+          "dim_order": [
+            "batch",
+            "bands",
+            "height",
+            "width"
+          ],
+          "data_type": "float32"
+        },
+        "pre_processing_function": {
+          "format": "python",
+          "expression": "models.heimdall_tents.predict:preprocess"
+        }
+      }
+    ],
+    "mlm:output": [
+      {
+        "name": "tent logits",
+        "tasks": [
+          "semantic-segmentation"
+        ],
+        "result": {
+          "shape": [
+            1,
+            2,
+            256,
+            256
+          ],
+          "dim_order": [
+            "batch",
+            "channel",
+            "height",
+            "width"
+          ],
+          "data_type": "float32"
+        },
+        "classification:classes": [
+          {
+            "name": "background",
+            "value": 0,
+            "description": "Non-tent pixels"
+          },
+          {
+            "name": "tent",
+            "value": 1,
+            "description": "Visible tent fabric"
+          }
+        ],
+        "post_processing_function": {
+          "format": "python",
+          "expression": "models.heimdall_tents.predict:postprocess"
+        }
+      },
+      {
+        "name": "tent polygons",
+        "tasks": [
+          "semantic-segmentation"
+        ],
+        "result": {
+          "shape": [
+            -1,
+            2
+          ],
+          "dim_order": [
+            "batch",
+            "variables"
+          ],
+          "data_type": "float32"
+        },
+        "variables": [
+          "class",
+          "confidence"
+        ],
+        "classification:classes": [
+          {
+            "name": "tent",
+            "value": 1,
+            "description": "Visible tent fabric"
+          }
+        ],
+        "post_processing_function": {
+          "format": "python",
+          "expression": "models.heimdall_tents.predict:postprocess"
+        }
+      }
+    ],
+    "mlm:pretrained": true,
+    "keywords": [
+      "tent",
+      "semantic-segmentation",
+      "polygon"
+    ],
+    "cube:dimensions": {
+      "features": {
+        "type": "geometry",
+        "bbox": [
+          -180,
+          -90,
+          180,
+          90
+        ],
+        "geometry_types": [
+          "Polygon"
+        ],
+        "reference_system": 4326
+      }
+    },
+    "cube:variables": {
+      "class": {
+        "dimensions": [
+          "features"
+        ],
+        "type": "data",
+        "values": [
+          1
+        ],
+        "data_type": "uint8"
+      },
+      "confidence": {
+        "dimensions": [
+          "features"
+        ],
+        "type": "data",
+        "extent": [
+          0,
+          1
+        ],
+        "data_type": "float32"
+      }
+    },
+    "title": "Heimdall Research tent segmentation",
+    "description": "Visible tent fabric from RGB aerial imagery. The base combines a ResNet18 U-Net trained from scratch with a segmentation head on a frozen DINOv2 Small encoder pretrained on LVD-142M. The reported base metrics describe one retail display with 61.77% pixel IoU and 0% strict polygon F1. See the README for separate Dutch comparisons and coverage exclusions. The Zeeburg sample exercises the software only.",
+    "mlm:pretrained_source": "LVD-142M",
+    "mlm:hyperparameters": {
+      "inference.confidence_threshold": 0.5,
+      "inference.min_pixels": 50,
+      "training.licensed_complete_grid": false,
+      "training.val_ratio": 0.2,
+      "training.split_seed": 42,
+      "training.base_checkpoint_sha256": "818860cb48affd2d31ab4340c7d4d41f492d40689f28372f9bd846517a34c35a",
+      "training.coverage_sha256": "d93accdea4f36ca2010d61aa6844015bbfed96a7beef932d7b7f32ffd9a961d8",
+      "training.epochs": 1,
+      "training.batch_size": 1,
+      "training.learning_rate": 0.0001
+    },
+    "fair:hyperparameters_spec": [
+      {
+        "key": "licensed_complete_grid",
+        "type": "bool",
+        "default": false,
+        "description": "Enable only for a registered dataset with permission for training and exhaustive tent labels on every valid pixel of every downloaded chip. Otherwise use only the pinned demonstration."
+      },
+      {
+        "key": "val_ratio",
+        "type": "float",
+        "default": 0.2,
+        "description": "Target fraction of active chips held out for validation. The demonstration requires 0.2.",
+        "min": 0.01,
+        "max": 0.99
+      },
+      {
+        "key": "split_seed",
+        "type": "int",
+        "default": 42,
+        "description": "Tie-breaking seed for equally good spatial cuts. The demonstration requires 42.",
+        "min": 0,
+        "max": 42
+      },
+      {
+        "key": "base_checkpoint_sha256",
+        "type": "str",
+        "default": "818860cb48affd2d31ab4340c7d4d41f492d40689f28372f9bd846517a34c35a",
+        "description": "Pinned demonstration profile, base_checkpoint_sha256",
+        "values": [
+          "818860cb48affd2d31ab4340c7d4d41f492d40689f28372f9bd846517a34c35a"
+        ]
+      },
+      {
+        "key": "coverage_sha256",
+        "type": "str",
+        "default": "d93accdea4f36ca2010d61aa6844015bbfed96a7beef932d7b7f32ffd9a961d8",
+        "description": "Fingerprint of the coverage registry. The exact delivered roster and adapted geometries identify the profile.",
+        "values": [
+          "d93accdea4f36ca2010d61aa6844015bbfed96a7beef932d7b7f32ffd9a961d8"
+        ]
+      },
+      {
+        "key": "epochs",
+        "type": "int",
+        "default": 1,
+        "description": "Head training for CI and registered complete grids. The linked correction uses the fixed recipe in finetune-profile.json and requires unchanged defaults.",
+        "min": 1,
+        "max": 2
+      },
+      {
+        "key": "batch_size",
+        "type": "int",
+        "default": 1,
+        "description": "Head training for CI and registered complete grids. The linked correction uses the fixed recipe in finetune-profile.json and requires unchanged defaults.",
+        "min": 1,
+        "max": 2
+      },
+      {
+        "key": "learning_rate",
+        "type": "float",
+        "default": 0.0001,
+        "description": "Head training for CI and registered complete grids. The linked correction uses the fixed recipe in finetune-profile.json and requires unchanged defaults.",
+        "min": 1e-07,
+        "max": 0.001
+      },
+      {
+        "key": "confidence_threshold",
+        "type": "float",
+        "default": 0.5,
+        "min": 0.0,
+        "max": 1.0,
+        "description": "Minimum tent probability for a pixel to enter a polygon."
+      },
+      {
+        "key": "min_pixels",
+        "type": "int",
+        "default": 50,
+        "min": 1,
+        "description": "Minimum connected pixels per output polygon."
+      }
+    ],
+    "fair:metrics_spec": [
+      {
+        "key": "tent_iou",
+        "name": "Tent pixel IoU",
+        "description": "Tent TP/(TP+FP+FN) across known held-out test pixels, or validation when no test split is supplied; threshold 0.5, ignore 255 excluded, unit 0 to 1, zero denominator returns 0."
+      },
+      {
+        "key": "tent_dice",
+        "name": "Tent pixel Dice",
+        "description": "Tent 2TP/(2TP+FP+FN) on the same held-out known pixels; threshold 0.5, ignore 255 excluded, unit 0 to 1, zero denominator returns 0."
+      },
+      {
+        "key": "tent_recall",
+        "name": "Tent pixel recall",
+        "description": "Tent TP/(TP+FN) on the same held-out known pixels; threshold 0.5, ignore 255 excluded, unit 0 to 1, zero denominator returns 0."
+      },
+      {
+        "key": "tent_object_precision",
+        "name": "Tent polygon precision",
+        "description": "Polymetrics IoU 0.5, whole-object exclusion on unknown or image-edge contact. Historical base score on retail imagery. Report paired scores separately when eligible complete polygons exist."
+      },
+      {
+        "key": "tent_object_recall",
+        "name": "Tent polygon recall",
+        "description": "Polymetrics IoU 0.5, whole-object exclusion on unknown or image-edge contact. Historical base score on retail imagery. Report paired scores separately when eligible complete polygons exist."
+      },
+      {
+        "key": "tent_object_f1",
+        "name": "Tent polygon F1",
+        "description": "Polymetrics IoU 0.5, whole-object exclusion on unknown or image-edge contact. Historical base score on retail imagery. Report paired scores separately when eligible complete polygons exist."
+      }
+    ],
+    "fair:split_spec": {
+      "strategy": "buffered_xyz",
+      "default_ratio": 0.2,
+      "seed": 42,
+      "description": "Nijmegen uses four eastern fitting tiles and two western comparison tiles separated by two ignored tiles in one column. Zeeburg is a separate exposed smoke fixture. Neither split is an independent test."
+    },
+    "datetime": "2026-12-26T03:54:34.204515+00:00",
+    "created": "2026-12-26T03:54:34.204515+00:00",
+    "updated": "2026-12-26T03:54:34.204515+00:00",
+    "version": "1",
+    "deprecated": false,
+    "mlm:total_parameters": 34607433,
+    "fair:flops": 25011372440,
+    "providers": [
+      {
+        "name": "Heimdall Research",
+        "roles": [
+          "producer"
+        ]
+      }
+    ],
+    "fair:preview": {
+      "bbox": [
+        5.840606689453125,
+        51.889630154514045,
+        5.84197998046875,
+        51.89005393521691
+      ],
+      "center": [
+        5.8412933349609375,
+        51.889842044865475
+      ],
+      "imagery": {
+        "attribution": "© Samenwerkingsverband Beeldmateriaal via PDOK, 2024_orthoHR, beeldmateriaal.nl · CC BY 4.0",
+        "name": "PDOK 2024_orthoHR",
+        "type": "tms",
+        "url": "https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0/2024_orthoHR/OGC:1.0:GoogleMapsCompatible/{z}/{x}/{y}.jpeg"
+      },
+      "zoom": {
+        "max": 20,
+        "min": 20,
+        "recommended": 20
+      },
+      "place": {
+        "name": "De Grift, Nijmegen",
+        "country": "Netherlands",
+        "country_code": "NL"
+      }
+    },
+    "heimdall:conditional_metrics": {
+      "missing": "abstain when distinct, complete reviewed object references are absent",
+      "spec": [
+        {
+          "key": "tent_object_precision",
+          "name": "Tent instance precision",
+          "description": "One-to-one polygon precision at IoU >= 0.5 on eligible complete instance references."
+        },
+        {
+          "key": "tent_object_recall",
+          "name": "Tent instance recall",
+          "description": "One-to-one polygon recall at IoU >= 0.5 on eligible complete instance references."
+        },
+        {
+          "key": "tent_object_f1",
+          "name": "Tent instance f1",
+          "description": "One-to-one polygon f1 at IoU >= 0.5 on eligible complete instance references."
+        }
+      ]
+    },
+    "license": "Apache-2.0",
+    "fair:metrics": {
+      "tent_iou": 0.6176588094286856,
+      "tent_dice": 0.7636453445295135,
+      "tent_recall": 0.8761688863700765,
+      "tent_object_precision": 0.0,
+      "tent_object_recall": 0.0,
+      "tent_object_f1": 0.0
+    },
+    "fair:split": {
+      "train_count": 44,
+      "val_count": 4,
+      "test_count": 1,
+      "description": "Geographic split. Test is a single AI-assisted retail chip. Map uses 10-degree privacy cells. Historical exploratory scores excluded."
+    },
+    "annotation_verification": {
+      "human_verified": true,
+      "verification_basis": "owner_attestation",
+      "verification_date": "2026-12-26",
+      "verification_timing": "after_evaluation",
+      "annotation_source": "ai_assisted_visual_inspection",
+      "scope": [
+        "retail_reference",
+        "partial_demonstration"
+      ]
+    }
+  },
+  "assets": {
+    "model": {
+      "href": "https://huggingface.co/HeimdallResearch/heimdall-tent-segmentation/resolve/aa4c72077a9ae3cb88a519d64e4006b44a0ceeb9/model.onnx",
+      "roles": [
+        "mlm:model",
+        "mlm:compiled"
+      ],
+      "mlm:artifact_type": "onnx",
+      "file:size": 138674322,
+      "file:checksum": "1220f20a848a130bb8bb2a00e4fc79b728eef36fc4af7eb3350a32db1e72447afd37",
+      "raster:bands": [
+        {
+          "name": "red"
+        },
+        {
+          "name": "green"
+        },
+        {
+          "name": "blue"
+        }
+      ],
+      "type": "application/octet-stream; framework=onnx"
+    },
+    "checkpoint": {
+      "href": "https://huggingface.co/HeimdallResearch/heimdall-tent-segmentation/resolve/aa4c72077a9ae3cb88a519d64e4006b44a0ceeb9/checkpoint.pt",
+      "roles": [
+        "mlm:model",
+        "mlm:weights"
+      ],
+      "mlm:artifact_type": "torch.save",
+      "file:size": 138649541,
+      "file:checksum": "1220818860cb48affd2d31ab4340c7d4d41f492d40689f28372f9bd846517a34c35a",
+      "raster:bands": [
+        {
+          "name": "red"
+        },
+        {
+          "name": "green"
+        },
+        {
+          "name": "blue"
+        }
+      ],
+      "type": "application/octet-stream; framework=pytorch"
+    },
+    "source-code": {
+      "href": "https://github.com/hotosm/fAIr-models/tree/develop/models/heimdall_tents",
+      "roles": [
+        "code"
+      ],
+      "mlm:entrypoint": "models.heimdall_tents.pipeline:run_inference",
+      "type": "text/html"
+    },
+    "mlm:training": {
+      "href": "ghcr.io/hotosm/fair-models/heimdall_tents:latest",
+      "type": "application/vnd.oci.image.index.v1+json",
+      "roles": [
+        "mlm:training-runtime"
+      ],
+      "mlm:accelerator": "amd64",
+      "mlm:accelerator_count": 1
+    },
+    "mlm:inference": {
+      "href": "ghcr.io/hotosm/fair-models/heimdall_tents:latest-inference",
+      "type": "application/vnd.oci.image.index.v1+json",
+      "roles": [
+        "mlm:inference-runtime"
+      ],
+      "mlm:accelerator": "amd64",
+      "mlm:accelerator_count": 1
+    },
+    "readme": {
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/heimdall_tents/README.md",
+      "roles": [
+        "metadata"
+      ]
+    },
+    "splits": {
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/heimdall_tents/splits.geojson",
+      "type": "application/geo+json",
+      "roles": [
+        "metadata"
+      ],
+      "title": "Coarse privacy regions only"
+    }
+  },
+  "links": [
+    {
+      "rel": "fair:finetune-example",
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/heimdall_tents/finetune-example.json",
+      "type": "application/geo+json"
+    },
+    {
+      "rel": "cite-as",
+      "href": "https://arxiv.org/abs/2304.07193",
+      "title": "DINOv2 encoder"
+    }
+  ]
+}

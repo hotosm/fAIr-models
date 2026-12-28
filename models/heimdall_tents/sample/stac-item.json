@@ -1,0 +1,128 @@
+{
+  "assets": {
+    "chips-image": {
+      "href": "image.tif",
+      "license": "CC-BY-4.0",
+      "roles": [
+        "data"
+      ],
+      "title": "Zeeburg 2024 RGB",
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized"
+    },
+    "labels": {
+      "href": "labels.parquet",
+      "license": "CC-BY-4.0",
+      "roles": [
+        "labels"
+      ],
+      "title": "E1 and W1 with mandatory sparse coverage",
+      "type": "application/vnd.apache.parquet"
+    }
+  },
+  "bbox": [
+    4.962043762207031,
+    52.36323148534417,
+    4.9637603759765625,
+    52.36427972907347
+  ],
+  "geometry": {
+    "coordinates": [
+      [
+        [
+          4.9637603759765625,
+          52.36323148534417
+        ],
+        [
+          4.9637603759765625,
+          52.36427972907347
+        ],
+        [
+          4.962043762207031,
+          52.36427972907347
+        ],
+        [
+          4.962043762207031,
+          52.36323148534417
+        ],
+        [
+          4.9637603759765625,
+          52.36323148534417
+        ]
+      ]
+    ],
+    "type": "Polygon"
+  },
+  "id": "heimdall-zeeburg-smoke-84",
+  "links": [
+    {
+      "href": "https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0/2024_orthoHR/OGC:1.0:GoogleMapsCompatible/{z}/{x}/{y}.jpeg",
+      "rel": "source",
+      "title": "Imagery for input image"
+    },
+    {
+      "href": "https://creativecommons.org/licenses/by/4.0/",
+      "rel": "license",
+      "title": "Creative Commons Attribution 4.0 International"
+    }
+  ],
+  "properties": {
+    "coverage_sha256": "e455d59ff05c025ba8aaed924749066f0bfe6d5b80a6e3888673be9d8737df84",
+    "created": "2026-12-28T13:24:02.150927+00:00",
+    "dataset:zoom": 20,
+    "datetime": null,
+    "deprecated": false,
+    "description": "Exposed smoke fixture only. No holdout or improvement claim. \u00a9 Samenwerkingsverband Beeldmateriaal via PDOK, 2024_orthoHR, beeldmateriaal.nl, CC BY 4.0. Cropped and packed into a WebP quality 90 RGB mosaic. No blanket review of the mosaic.",
+    "end_datetime": "2024-12-31T23:59:59Z",
+    "fair:chip_count": 25,
+    "fair:geometry_type": "polygon",
+    "fair:user_id": "anonymous",
+    "keywords": [
+      "tent",
+      "semantic-segmentation"
+    ],
+    "label:classes": [
+      {
+        "classes": [
+          "tent"
+        ],
+        "name": "class"
+      }
+    ],
+    "label:description": "Two AI-assisted outlines and marked supports reviewed on the original imagery. Coverage is mandatory. Read coverage_v1 as 25 named 256 by 256 known-pixel bitmaps, base64 row-major most significant bit first. Label 1 is tent fabric. Use 0 only inside reviewed areas excluding tent fabric. All other pixels are unknown 255, including 23 whole chips. CC BY 4.0 for controlled E1/W1 annotation and support rights only.",
+    "label:methods": [
+      "automated"
+    ],
+    "label:properties": [
+      "class"
+    ],
+    "label:tasks": [
+      "segmentation"
+    ],
+    "label:type": "vector",
+    "license": "CC-BY-4.0",
+    "owner_review_scope": "Original E1 and W1 outlines and marked support only, 2026-12-28.",
+    "partial": true,
+    "providers": [
+      {
+        "name": "Samenwerkingsverband Beeldmateriaal via PDOK",
+        "roles": [
+          "producer"
+        ],
+        "url": "https://www.beeldmateriaal.nl/"
+      }
+    ],
+    "sample_use": "CI only. Previously exposed. Exclude from evaluation and selection.",
+    "start_datetime": "2024-01-01T00:00:00Z",
+    "title": "Zeeburg | Two reviewed tent outlines for CI",
+    "updated": "2026-12-28T13:24:02.150927+00:00",
+    "version": "1"
+  },
+  "stac_extensions": [
+    "https://stac-extensions.github.io/label/v1.0.1/schema.json",
+    "https://stac-extensions.github.io/file/v2.1.0/schema.json",
+    "https://stac-extensions.github.io/version/v1.2.0/schema.json",
+    "https://hotosm.github.io/fAIr-models/schemas/v1.0.0/dataset/schema.json"
+  ],
+  "stac_version": "1.1.0",
+  "type": "Feature"
+}

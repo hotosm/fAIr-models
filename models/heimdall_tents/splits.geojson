@@ -1,0 +1,160 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "MultiPolygon",
+        "coordinates": [
+          [
+            [
+              [
+                40.0,
+                -10.0
+              ],
+              [
+                40.0,
+                -20.0
+              ],
+              [
+                30.0,
+                -20.0
+              ],
+              [
+                30.0,
+                -10.0
+              ],
+              [
+                40.0,
+                -10.0
+              ]
+            ]
+          ],
+          [
+            [
+              [
+                -80.0,
+                10.0
+              ],
+              [
+                -80.0,
+                20.0
+              ],
+              [
+                -70.0,
+                20.0
+              ],
+              [
+                -70.0,
+                10.0
+              ],
+              [
+                -80.0,
+                10.0
+              ]
+            ]
+          ],
+          [
+            [
+              [
+                120.0,
+                0.0
+              ],
+              [
+                120.0,
+                -10.0
+              ],
+              [
+                110.0,
+                -10.0
+              ],
+              [
+                110.0,
+                0.0
+              ],
+              [
+                120.0,
+                0.0
+              ]
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "ml-aoi:split": "train",
+        "chips": 44,
+        "representation": "Privacy overview only. Whole 10-degree grid cells containing input chips. Coverage is sparse. No footprint precision implied."
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              40.0,
+              30.0
+            ],
+            [
+              40.0,
+              40.0
+            ],
+            [
+              30.0,
+              40.0
+            ],
+            [
+              30.0,
+              30.0
+            ],
+            [
+              40.0,
+              30.0
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "ml-aoi:split": "validate",
+        "chips": 4,
+        "representation": "Privacy overview only. Whole 10-degree grid cells containing input chips. Coverage is sparse. No footprint precision implied."
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              10.0,
+              40.0
+            ],
+            [
+              10.0,
+              50.0
+            ],
+            [
+              0.0,
+              50.0
+            ],
+            [
+              0.0,
+              40.0
+            ],
+            [
+              10.0,
+              40.0
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "ml-aoi:split": "test",
+        "chips": 1,
+        "representation": "Privacy overview only. Whole 10-degree grid cells containing input chips. Coverage is sparse. No footprint precision implied."
+      }
+    }
+  ]
+}

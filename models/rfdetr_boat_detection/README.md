@@ -144,5 +144,4 @@ code in this directory is AGPL-3.0-only, as is the rest of this repository.
 | Labels on the other coasts                 | OPEN: license being confirmed; drawn on the drone imagery below               |
 | Drone imagery of the other coasts, 112 images | CC BY 4.0, as each scene's OpenAerialMap metadata states                  |
 
-The license of the weights doesn't depend on the data licenses above. Anyone who republishes the
-training data must follow them.
+Anyone who republishes the training data must follow the licenses above.

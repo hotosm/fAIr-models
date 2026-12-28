@@ -39,7 +39,7 @@ COPY --from=builder /usr/local/bin /usr/local/bin
 
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 
-COPY models/mosquito_breeding_sites models/mosquito_breeding_sites
+COPY models/aedetr_mosquito_breeding_sites models/aedetr_mosquito_breeding_sites
 COPY models/conftest.py models/conftest.py
 COPY models/test_integration.py models/test_integration.py
 
@@ -69,7 +69,7 @@ RUN --mount=type=cache,target=/python/.cache/uv \
     shapely==2.1.2 \
     numpy==2.5.2 \
     Pillow==12.3.0
-COPY models/mosquito_breeding_sites/predict.py /app/models/mosquito_breeding_sites/
+COPY models/aedetr_mosquito_breeding_sites/predict.py /app/models/aedetr_mosquito_breeding_sites/
 
 # Inference stage: distroless live-serving runtime.
 FROM gcr.io/distroless/python3-debian12:nonroot AS inference

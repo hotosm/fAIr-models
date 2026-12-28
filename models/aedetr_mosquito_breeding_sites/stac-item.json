@@ -10,7 +10,7 @@
     "https://stac-extensions.github.io/datacube/v2.3.0/schema.json",
     "https://hotosm.github.io/fAIr-models/schemas/v1.0.0/base-model/schema.json"
   ],
-  "id": "mosquito_breeding_sites",
+  "id": "aedetr_mosquito_breeding_sites",
   "geometry": {
     "type": "Polygon",
     "coordinates": [
@@ -30,7 +30,7 @@
     "updated": "2026-12-28T00:00:00Z",
     "title": "Mosquito Breeding Site Detection",
     "description": "TODO: one paragraph on the model and its intended use.",
-    "mlm:name": "mosquito-breeding-sites",
+    "mlm:name": "aedetr-mosquito-breeding-sites",
     "mlm:architecture": "RF-DETR",
     "mlm:total_parameters": null,
     "fair:flops": null,
@@ -74,13 +74,25 @@
     ],
     "fair:metrics_spec": [
       {
-        "key": "TODO",
-        "name": "TODO",
-        "description": "TODO"
+        "key": "f1",
+        "name": "F1",
+        "description": "F1 on the val split with group matching (30 % overlap), see the README."
+      },
+      {
+        "key": "precision",
+        "name": "Precision",
+        "description": "Precision on the val split with group matching."
+      },
+      {
+        "key": "recall",
+        "name": "Recall",
+        "description": "Recall on the val split with group matching."
       }
     ],
     "fair:metrics": {
-      "TODO": null
+      "f1": null,
+      "precision": null,
+      "recall": null
     },
     "fair:split": {
       "train_count": null,
@@ -108,18 +120,18 @@
         },
         "pre_processing_function": {
           "format": "python",
-          "expression": "models.mosquito_breeding_sites.pipeline:preprocess"
+          "expression": "models.aedetr_mosquito_breeding_sites.pipeline:preprocess"
         }
       }
     ],
     "mlm:output": [
       {
-        "name": "detections",
-        "description": "TODO: raw ONNX output.",
+        "name": "labels",
+        "description": "Raw ONNX output: one logit per class and box, turned into confidences with a sigmoid. The last of the four values is unused.",
         "tasks": ["object-detection"],
         "result": {
-          "shape": [-1, null, null],
-          "dim_order": ["batch", "TODO", "TODO"],
+          "shape": [-1, 300, 4],
+          "dim_order": ["batch", "query", "class"],
           "data_type": "float32"
         },
         "classification:classes": [
@@ -141,13 +153,25 @@
         ],
         "post_processing_function": {
           "format": "python",
-          "expression": "models.mosquito_breeding_sites.pipeline:postprocess"
+          "expression": "models.aedetr_mosquito_breeding_sites.pipeline:postprocess"
         },
         "bands": []
       },
       {
+        "name": "dets",
+        "description": "Raw ONNX output: 300 boxes per image as center x, center y, width and height, relative to the image size.",
+        "tasks": ["object-detection"],
+        "result": {
+          "shape": [-1, 300, 4],
+          "dim_order": ["batch", "query", "box"],
+          "data_type": "float32"
+        },
+        "classification:classes": [],
+        "bands": []
+      },
+      {
         "name": "breeding-sites",
-        "description": "Bounding boxes of potential breeding sites, one row per feature.",
+        "description": "Potential breeding sites, one row per feature. Overlapping boxes of a class are merged.",
         "tasks": ["object-detection"],
         "result": {
           "shape": [-1, 2],
@@ -174,7 +198,7 @@
         ],
         "post_processing_function": {
           "format": "python",
-          "expression": "models.mosquito_breeding_sites.pipeline:postprocess"
+          "expression": "models.aedetr_mosquito_breeding_sites.pipeline:postprocess"
         }
       }
     ],
@@ -203,58 +227,58 @@
       }
     },
     "mlm:hyperparameters": {
-      "training.epochs": null,
-      "training.batch_size": null,
-      "training.learning_rate": null,
-      "training.val_ratio": null,
-      "inference.confidence_threshold": null
+      "training.epochs": 20,
+      "training.batch_size": 4,
+      "training.learning_rate": 5e-5,
+      "training.val_ratio": 0.2,
+      "inference.confidence_threshold": 0.5
     },
     "fair:split_spec": {
       "strategy": "spatial",
-      "default_ratio": null,
-      "seed": null,
-      "description": "TODO"
+      "default_ratio": 0.2,
+      "seed": 42,
+      "description": "One connected area of 4 x 4 tile blocks, chosen for an even share of each class."
     },
     "fair:hyperparameters_spec": [
       {
         "key": "epochs",
         "type": "int",
-        "default": null,
-        "min": null,
-        "max": null,
-        "description": "TODO"
+        "default": 20,
+        "min": 1,
+        "max": 100,
+        "description": "Training epochs; the best checkpoint on the val split is kept"
       },
       {
         "key": "batch_size",
         "type": "int",
-        "default": null,
-        "min": null,
-        "max": null,
-        "description": "TODO"
+        "default": 4,
+        "min": 1,
+        "max": 16,
+        "description": "Images per training step; reduce it if the GPU runs out of memory"
       },
       {
         "key": "learning_rate",
         "type": "float",
-        "default": null,
-        "min": null,
-        "max": null,
-        "description": "TODO"
+        "default": 5e-5,
+        "min": 1e-7,
+        "max": 1e-2,
+        "description": "Base learning rate; RF-DETR lowers it for the decoder and, layer by layer, for the image encoder"
       },
       {
         "key": "val_ratio",
         "type": "float",
-        "default": null,
-        "min": null,
-        "max": null,
-        "description": "TODO"
+        "default": 0.2,
+        "min": 0.05,
+        "max": 0.5,
+        "description": "Share of the 4 x 4 tile blocks used for validation"
       },
       {
         "key": "confidence_threshold",
         "type": "float",
-        "default": null,
-        "min": null,
-        "max": null,
-        "description": "TODO"
+        "default": 0.5,
+        "min": 0.0,
+        "max": 1.0,
+        "description": "Minimum confidence of the detections shown on the map"
       }
     ]
   },
@@ -296,13 +320,13 @@
       ]
     },
     "source-code": {
-      "href": "https://github.com/hotosm/fAIr-models/tree/develop/models/mosquito_breeding_sites",
+      "href": "https://github.com/hotosm/fAIr-models/tree/develop/models/aedetr_mosquito_breeding_sites",
       "type": "text/html",
       "roles": ["code"],
-      "mlm:entrypoint": "models.mosquito_breeding_sites.pipeline:run_inference"
+      "mlm:entrypoint": "models.aedetr_mosquito_breeding_sites.pipeline:run_inference"
     },
     "mlm:training": {
-      "href": "ghcr.io/hotosm/fair-models/mosquito_breeding_sites:latest",
+      "href": "ghcr.io/hotosm/fair-models/aedetr_mosquito_breeding_sites:latest",
       "type": "application/vnd.oci.image.index.v1+json",
       "title": "Training Docker Image",
       "roles": ["mlm:training-runtime"],
@@ -310,20 +334,20 @@
       "mlm:accelerator_count": 1
     },
     "mlm:inference": {
-      "href": "ghcr.io/hotosm/fair-models/mosquito_breeding_sites:latest-inference",
+      "href": "ghcr.io/hotosm/fair-models/aedetr_mosquito_breeding_sites:latest-inference",
       "type": "application/vnd.oci.image.index.v1+json",
       "title": "Inference Docker Image",
       "roles": ["mlm:inference-runtime"],
       "mlm:accelerator": "amd64"
     },
     "readme": {
-      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/mosquito_breeding_sites/README.md",
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/aedetr_mosquito_breeding_sites/README.md",
       "type": "text/markdown",
       "roles": ["metadata"],
       "title": "Model README"
     },
     "splits": {
-      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/mosquito_breeding_sites/splits.geojson",
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/aedetr_mosquito_breeding_sites/splits.geojson",
       "type": "application/geo+json",
       "title": "Train, validation and test areas",
       "roles": ["metadata"]
@@ -338,7 +362,7 @@
     },
     {
       "rel": "fair:finetune-example",
-      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/mosquito_breeding_sites/finetune-example.json",
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/aedetr_mosquito_breeding_sites/finetune-example.json",
       "type": "application/geo+json",
       "title": "TODO"
     }

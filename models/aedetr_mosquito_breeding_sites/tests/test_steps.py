@@ -1,9 +1,16 @@
+import json
 from pathlib import Path
 from typing import Any
 
+import geopandas as gpd
+import mercantile
+import numpy as np
 import pytest
+from onnxruntime import InferenceSession
+from shapely.geometry import box
 
 from models.aedetr_mosquito_breeding_sites import pipeline
+from models.aedetr_mosquito_breeding_sites.finetune import create_model
 from models.aedetr_mosquito_breeding_sites.predict import CLASS_NAMES
 
 
@@ -12,44 +19,70 @@ def dataset(toy_chips: Path, toy_labels: Path) -> dict[str, Any]:
     return {"dataset_chips": {"image": str(toy_chips)}, "dataset_labels": str(toy_labels)}
 
 
-def test_split_dataset(dataset: dict[str, Any], base_hyperparameters: dict[str, Any]) -> None:
+def blocks_of(chip_names: list[str]) -> set[tuple[int, int]]:
+    tiles = [name.split("-") for name in chip_names]
+    return {(int(x) // 4, int(y) // 4) for _, x, y, _ in tiles}
+
+
+def test_split_dataset(dataset: dict[str, Any], toy_chips: Path, base_hyperparameters: dict[str, Any]) -> None:
     split_info = pipeline.split_dataset.entrypoint(**dataset, hyperparameters=base_hyperparameters)
 
     assert split_info["train_count"] > 0
     assert split_info["val_count"] > 0
-    assert set(split_info["train_chip_names"]).isdisjoint(split_info["val_chip_names"])
+    assert split_info["train_count"] + split_info["val_count"] == len(list(toy_chips.iterdir()))
+    assert blocks_of(split_info["train_chip_names"]).isdisjoint(blocks_of(split_info["val_chip_names"]))
 
 
-def test_train_model(dataset: dict[str, Any], base_hyperparameters: dict[str, Any], pretrained_weights: str) -> None:
-    split_info = pipeline.split_dataset.entrypoint(**dataset, hyperparameters=base_hyperparameters)
+def test_split_dataset_uses_the_connected_area_with_the_most_even_classes(tmp_path: Path) -> None:
+    # A row of tile blocks with one chip each. Only blocks 11 to 13 hold one of the five tires and water tanks each.
+    block_labels = [0, 0, 0, 0, 2, 2, 2, 2, None, None, None, 0, None, 2, None]
+    for i in range(len(block_labels)):
+        (tmp_path / f"OAM-{i * 4}-0-19.tif").touch()
+    tiles = [box(*mercantile.bounds(i * 4, 0, 19)) for i in range(len(block_labels))]
+    labels = gpd.GeoDataFrame({"label": block_labels}, geometry=tiles, crs=4326).dropna().astype({"label": int})
+    labels.to_file(tmp_path / "labels.geojson")
+
+    split_info = pipeline.split_dataset.entrypoint({"image": str(tmp_path)}, str(tmp_path), {"val_ratio": 0.2})
+
+    assert sorted(split_info["val_chip_names"]) == ["OAM-44-0-19.tif", "OAM-48-0-19.tif", "OAM-52-0-19.tif"]
+    assert split_info["train_count"] == 12
+
+
+def test_train_model(dataset: dict[str, Any], pretrained_weights: str) -> None:
+    hyperparameters = {"epochs": 1, "batch_size": 1}
+    split_info = pipeline.split_dataset.entrypoint(**dataset, hyperparameters=hyperparameters)
     trained_model = pipeline.train_model.entrypoint(
         **dataset,
         base_model_weights=pretrained_weights,
-        hyperparameters=base_hyperparameters,
+        hyperparameters=hyperparameters,
         split_info=split_info,
         num_classes=len(CLASS_NAMES),
     )
 
-    assert trained_model  # TODO: check that the checkpoint loads
+    assert trained_model.model_config.num_classes == len(CLASS_NAMES)
 
 
 def test_evaluate_model(dataset: dict[str, Any], base_hyperparameters: dict[str, Any], pretrained_weights: str) -> None:
     split_info = pipeline.split_dataset.entrypoint(**dataset, hyperparameters=base_hyperparameters)
     metrics = pipeline.evaluate_model.entrypoint(
         **dataset,
-        trained_model=Path(pretrained_weights).read_bytes(),
+        trained_model=create_model(Path(pretrained_weights)),
         hyperparameters=base_hyperparameters,
         split_info=split_info,
         base_model_weights=pretrained_weights,
     )
 
-    assert metrics  # TODO: check the keys of fair:metrics_spec
+    stac_item = json.loads(Path(pipeline.__file__).with_name("stac-item.json").read_text())
+    assert set(metrics) == {entry["key"] for entry in stac_item["properties"]["fair:metrics_spec"]}
 
 
 def test_export_onnx(pretrained_weights: str) -> None:
-    onnx_model = pipeline.export_onnx.entrypoint(trained_model=Path(pretrained_weights).read_bytes())
+    onnx_model = pipeline.export_onnx.entrypoint(trained_model=create_model(Path(pretrained_weights)))
 
-    assert onnx_model  # TODO: run the ONNX model and check the output shape
+    session = InferenceSession(onnx_model)
+    boxes, logits = session.run(None, {"input": np.zeros((2, 3, 640, 640), dtype=np.float32)})
+    assert np.asarray(boxes).shape == (2, 300, 4)
+    assert np.asarray(logits).shape == (2, 300, len(CLASS_NAMES) + 1)
 
 
 def test_run_inference_predicts_a_large_area_block_by_block(block_tile_counts) -> None:

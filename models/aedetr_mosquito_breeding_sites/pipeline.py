@@ -1,13 +1,43 @@
+import os
+import tempfile
+from pathlib import Path
 from typing import Annotated, Any
 
-from zenml import pipeline, step
+import cloudpickle
+from zenml import log_metadata, pipeline, step
+from zenml.enums import ArtifactType
+from zenml.io import fileio
+from zenml.materializers.base_materializer import BaseMaterializer
 
 from fair.inference import predict_in_blocks
-from fair.zenml.materializers import CheckpointBytesMaterializer, ONNXMaterializer
+from fair.stac.inputs import IMAGE_INPUT
+from fair.utils.data import resolve_directory, resolve_path
+from fair.zenml.instrumentation import log_evaluation_results, mlflow_training_context
+from fair.zenml.materializers import CHECKPOINT_FILENAME, ONNXMaterializer
+from fair.zenml.metrics import log_baseline_metrics, log_loss_history
 
+from .dataset import find_classes_per_block, group_chips_by_block, load_labels, prepare_dataset, split_blocks
+from .evaluate import find_best_thresholds, predict_split, score
+from .finetune import create_model, finetune, read_loss_history
 from .predict import postprocess as postprocess
 from .predict import predict as predict
 from .predict import preprocess as preprocess
+
+
+class ModelMaterializer(BaseMaterializer):
+    """Stores the RF-DETR model under the file name that fAIr publishes."""
+
+    ASSOCIATED_TYPES = (object,)
+    ASSOCIATED_ARTIFACT_TYPE = ArtifactType.MODEL
+    SKIP_REGISTRATION = True
+
+    def save(self, data: Any) -> None:
+        with fileio.open(os.path.join(self.uri, CHECKPOINT_FILENAME), "wb") as file:
+            cloudpickle.dump(data, file)
+
+    def load(self, data_type: type[Any]) -> Any:
+        with fileio.open(os.path.join(self.uri, CHECKPOINT_FILENAME), "rb") as file:
+            return cloudpickle.load(file)
 
 
 @step
@@ -16,11 +46,32 @@ def split_dataset(
     dataset_labels: str,
     hyperparameters: dict[str, Any],
 ) -> Annotated[dict[str, Any], "split_info"]:
-    # Must call log_metadata(metadata={"fair/split": split_info})
-    raise NotImplementedError("TODO: split the chips spatially into train and val")
+    val_ratio = hyperparameters.get("val_ratio", 0.2)
+    seed = hyperparameters.get("split_seed", 42)
+
+    chips = group_chips_by_block(resolve_directory(dataset_chips[IMAGE_INPUT], "OAM-*.tif"))
+    blocks = list(chips)
+    labels = load_labels(resolve_directory(dataset_labels, "*.geojson"))
+    classes = find_classes_per_block(labels, block_zoom=blocks[0].z)
+    train_blocks, val_blocks = split_blocks(blocks, classes, val_ratio)
+
+    train_chip_names = [name for block in train_blocks for name in chips[block]]
+    val_chip_names = [name for block in val_blocks for name in chips[block]]
+    split_info = {
+        "strategy": "spatial",
+        "val_ratio": val_ratio,
+        "seed": seed,
+        "train_count": len(train_chip_names),
+        "val_count": len(val_chip_names),
+        "train_chip_names": train_chip_names,
+        "val_chip_names": val_chip_names,
+        "description": "One connected area of 4 x 4 tile blocks, chosen for an even share of each class.",
+    }
+    log_metadata(metadata={"fair/split": split_info})
+    return split_info
 
 
-@step(output_materializers={"trained_model_artifact": CheckpointBytesMaterializer})
+@step(output_materializers={"trained_model_artifact": ModelMaterializer})
 def train_model(
     dataset_chips: dict[str, str],
     dataset_labels: str,
@@ -31,14 +82,22 @@ def train_model(
     model_name: str | None = None,
     base_model_id: str | None = None,
     dataset_id: str | None = None,
-) -> Annotated[bytes, "trained_model_artifact"]:
-    # Must train inside mlflow_training_context and call log_loss_history(train_losses, val_losses)
-    raise NotImplementedError("TODO: fine-tune base_model_weights and return the best checkpoint as bytes")
+) -> Annotated[Any, "trained_model_artifact"]:
+    chips_dir = resolve_directory(dataset_chips[IMAGE_INPUT], "OAM-*.tif")
+    labels_dir = resolve_directory(dataset_labels, "*.geojson")
+    weights = resolve_path(base_model_weights)
+    dataset_dir, out_dir = Path(tempfile.mkdtemp()), Path(tempfile.mkdtemp())
+
+    prepare_dataset(chips_dir, labels_dir, split_info, dataset_dir)
+    with mlflow_training_context(hyperparameters, model_name, base_model_id, dataset_id):
+        model = finetune(weights, dataset_dir, out_dir, hyperparameters, split_info["seed"])
+    log_loss_history(*read_loss_history(out_dir))
+    return model
 
 
 @step
 def evaluate_model(
-    trained_model: bytes,
+    trained_model: Any,
     dataset_chips: dict[str, str],
     dataset_labels: str,
     hyperparameters: dict[str, Any],
@@ -46,13 +105,29 @@ def evaluate_model(
     base_model_weights: str,
     class_names: list[str] | None = None,
 ) -> Annotated[dict[str, Any], "metrics"]:
-    # Must call log_evaluation_results(metrics) and log_baseline_metrics(base_model_metrics)
-    raise NotImplementedError("TODO: score the trained and the base model with the keys of fair:metrics_spec")
+    chips_dir = resolve_directory(dataset_chips[IMAGE_INPUT], "OAM-*.tif")
+    labels_dir = resolve_directory(dataset_labels, "*.geojson")
+    base_model = create_model(resolve_path(base_model_weights))
+    confidence = hyperparameters.get("confidence_threshold", 0.5)
+    dataset_dir = Path(tempfile.mkdtemp())
+
+    prepare_dataset(chips_dir, labels_dir, split_info, dataset_dir)
+    images = predict_split(trained_model, dataset_dir / "valid")
+    metrics = score(images, confidence)
+    base_metrics = score(predict_split(base_model, dataset_dir / "valid"), confidence)
+    log_evaluation_results(metrics)
+    log_baseline_metrics(base_metrics)
+    log_metadata(metadata={"fair/best_thresholds": find_best_thresholds(images)})
+    return metrics
 
 
 @step(output_materializers={"onnx_model": ONNXMaterializer})
-def export_onnx(trained_model: bytes) -> Annotated[bytes, "onnx_model"]:
-    raise NotImplementedError("TODO: export to ONNX, check it and return the file as bytes")
+def export_onnx(trained_model: Any) -> Annotated[bytes, "onnx_model"]:
+    import onnx
+
+    onnx_path = trained_model.export(output_dir=tempfile.mkdtemp(), dynamic_batch=True)
+    onnx.checker.check_model(onnx_path)
+    return onnx_path.read_bytes()
 
 
 @step

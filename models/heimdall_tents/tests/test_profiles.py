@@ -44,3 +44,70 @@ def test_packed_sample_declares_polygon_geometry(tmp_path):
     assert sample.properties["fair:geometry_type"] == "polygon"
     assert "polygon" in sample.properties["keywords"]
     assert validate_compatibility(model, sample) == []
+
+
+def test_zeeburg_checks_decoded_tiles_and_coverage(tmp_path):
+    from pathlib import Path
+
+    import pystac
+    from affine import Affine
+
+    from fair.client import FairClient
+    from fair.sample import unpack_sample
+    from models.heimdall_tents import ci_zeeburg as ci
+    from models.heimdall_tents.coverage_adapter import preflight, roster
+
+    root = Path(__file__).parents[1]
+    base = pystac.Item.from_file(str(root / "stac-item.json"))
+    sample = pystac.Item.from_file(str(unpack_sample(root / "sample/stac-item.json", tmp_path)))
+    sample.make_asset_hrefs_absolute()
+    labels = Path(FairClient()._adapt_labels(base, sample, "unit", None, tmp_path / "cfg"))
+    hp = {k[9:]: v for k, v in base.properties["mlm:hyperparameters"].items() if k.startswith("training.")}
+    chips = {"image": sample.assets["chips-image"].href}
+    paths = pipeline.chip_paths(chips)
+    before = pipeline.split_plan(chips, str(labels), hp)
+    assert [before[k + "_count"] for k in ("train", "excluded", "val")] == [15, 5, 5]
+    for role in ("train", "val"):
+        assert ci.supervised(before, hp, role) == [ci.SUPPORTED[role]]
+
+    # Even a fully ignored buffer tile must retain its exact RGB values and grid.
+    tile = Path(chips["image"]) / before["excluded_chip_names"][0]
+    original = roster(paths)
+    with rasterio.open(tile) as src:
+        profile, data = src.profile.copy(), src.read()
+    with rasterio.open(tile, "w", **dict(profile, compress="deflate")) as dst:
+        dst.write(data)
+    assert roster(paths) != original
+    assert pipeline.split_plan(chips, str(labels), hp) == before
+
+    with pytest.raises(ValueError, match="Duplicate chip"):
+        preflight(paths + paths[:1], labels, hp)
+    with pytest.raises(ValueError, match="coverage roster"):
+        preflight(paths[:-1], labels, hp)
+    with pytest.raises(ValueError, match="coverage mode"):
+        preflight(paths, labels, dict(hp, coverage_sha256="0" * 64))
+
+    altered = tmp_path / "altered.geojson"
+    doc = json.loads((labels / "labels.geojson").read_text())
+    doc["features"][0]["properties"]["label"] = 255
+    altered.write_text(json.dumps(doc))
+    with pytest.raises(ValueError, match=r"Wrong Zeeburg labels|Missing or wrong fixture pin"):
+        preflight(paths, altered, hp)
+    with pytest.raises(ValueError, match="sidecar"):
+        preflight(paths, labels, dict(hp, instance_review_sha256="0" * 64))
+
+    data[0, 0, 0] ^= 1
+    with rasterio.open(tile, "r+") as dst:
+        dst.write(data)
+    with pytest.raises(ValueError, match="decoded RGB"):
+        pipeline.verify_split(chips, str(labels), hp, before)
+    data[0, 0, 0] ^= 1
+    with rasterio.open(tile, "r+") as dst:
+        dst.write(data)
+        dst.nodata = 0
+    with pytest.raises(ValueError, match="validity"):
+        preflight(paths, labels, hp)
+    with rasterio.open(tile, "w", **dict(profile, transform=profile["transform"] * Affine.translation(1, 0))) as dst:
+        dst.write(data)
+    with pytest.raises(ValueError, match="grid mismatch"):
+        preflight(paths, labels, hp)

@@ -186,6 +186,8 @@ class Features(list):
             raise ValueError("Invalid bit count")
         known = np.unpackbits(np.frombuffer(bits, dtype=np.uint8)).reshape(256, 256).astype(bool)
         if self.zeeburg:
+            if src.driver != "GTiff" or src.nodata is not None or not np.all(src.read_masks() == 255):
+                raise ValueError("Zeeburg chip validity changed")
             if bool(known.any()) != (Path(path).name in ci.SUPPORTED.values()):
                 raise ValueError("Unexpected Zeeburg supervision")
         elif not known.any():
@@ -202,15 +204,20 @@ def preflight(paths, labels, hp):
 
     identity = (digest(label_file(labels).read_bytes()), roster(paths))
     if identity[0] == ci.LABELS or identity[1] == ci.CHIPS:
-        if identity != (ci.LABELS, ci.CHIPS) or not ci.enabled(hp) or "ci_proposal_only" in hp:
-            raise ValueError("Wrong Zeeburg labels, roster or coverage mode")
+        if identity[0] != ci.LABELS:
+            raise ValueError("Wrong Zeeburg labels")
+        if not ci.enabled(hp) or "ci_proposal_only" in hp:
+            raise ValueError("Wrong Zeeburg coverage mode")
         if hp.get("instance_review_sha256") or (label_file(labels).parent / "instance_review.json").exists():
             raise ValueError("No instance evaluation sidecar for exposed CI imagery")
         fs = label_features(labels)
         if not isinstance(fs, Features) or not fs.zeeburg or set(fs.tiles) != {p.name for p in paths}:
             raise ValueError("Zeeburg coverage roster mismatch")
-        for p in paths:
-            read_chip(p, fs)
+        # The stock unpacker rewrites TIFFs. Bind every decoded pixel to its tile
+        # name, including the buffer. read_chip also checks each grid and target.
+        pixels = {p.name: digest(read_chip(p, fs)[0].tobytes()) for p in paths}
+        if digest(canonical(pixels)) != ci.RGB_ROSTER:
+            raise ValueError("Zeeburg decoded RGB roster mismatch")
         return True
     if identity[0] == TOY_LABELS:
         verify_artificial(paths, labels)

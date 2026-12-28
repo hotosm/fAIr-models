@@ -1,0 +1,8 @@
+*
+!models/__init__.py
+!models/ltdetr_pothole/
+!models/conftest.py
+!models/test_integration.py
+models/ltdetr_pothole/artifacts/
+models/ltdetr_pothole/**/__pycache__/
+models/ltdetr_pothole/sample/

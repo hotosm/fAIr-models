@@ -1,0 +1,123 @@
+{
+  "type": "Feature",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://stac-extensions.github.io/label/v1.0.1/schema.json",
+    "https://stac-extensions.github.io/file/v2.1.0/schema.json",
+    "https://stac-extensions.github.io/version/v1.2.0/schema.json",
+    "https://hotosm.github.io/fAIr-models/schemas/v1.0.0/dataset/schema.json"
+  ],
+  "id": "ltdetr-pothole-sample",
+  "geometry": {
+    "type": "MultiPolygon",
+    "coordinates": [
+      [
+        [
+          [
+            83.82920351028443,
+            28.285714394212217
+          ],
+          [
+            83.82988843917846,
+            28.285714394212217
+          ],
+          [
+            83.82988843917846,
+            28.286317332851937
+          ],
+          [
+            83.82920351028443,
+            28.286317332851937
+          ],
+          [
+            83.82920351028443,
+            28.285714394212217
+          ]
+        ]
+      ]
+    ]
+  },
+  "bbox": [
+    83.82920351028443,
+    28.285714394212217,
+    83.82988843917846,
+    28.286317332851937
+  ],
+  "properties": {
+    "title": "Pokhara Baglung Highway pothole sample",
+    "description": "An 8 x 8 tile block of a drone orthophoto of the Pokhara Baglung Highway, Nepal, at zoom 22, with hand-drawn pothole boxes. It is in the base model's test split.",
+    "label:type": "vector",
+    "label:tasks": [
+      "object-detection"
+    ],
+    "label:classes": [
+      {
+        "name": "class",
+        "classes": [
+          "pothole"
+        ]
+      }
+    ],
+    "label:properties": [
+      "class"
+    ],
+    "keywords": [
+      "pothole",
+      "road",
+      "object-detection",
+      "polygon"
+    ],
+    "fair:user_id": "anonymous",
+    "version": "1",
+    "deprecated": false,
+    "providers": [
+      {
+        "name": "anonymous",
+        "roles": [
+          "producer"
+        ]
+      }
+    ],
+    "fair:location": {
+      "country": "Nepal",
+      "country_code": "NP"
+    },
+    "fair:source_imagery": "https://api.imagery.hotosm.org/raster/collections/openaerialmap/tiles/WebMercatorQuad/{z}/{x}/{y}?assets=visual&ids=b82d6b73-e961-44fd-80b3-1b5d0b05d259",
+    "fair:geometry_type": "polygon",
+    "license": "CC-BY-4.0",
+    "label:description": "Axis-aligned boxes around potholes, drawn by hand and checked in review.",
+    "created": "2026-12-27T18:34:26.264221+00:00",
+    "updated": "2026-12-27T18:34:26.264221+00:00",
+    "datetime": "2026-12-27T18:34:26.264221Z"
+  },
+  "links": [
+    {
+      "rel": "source",
+      "href": "https://api.imagery.hotosm.org/raster/collections/openaerialmap/tiles/WebMercatorQuad/{z}/{x}/{y}?assets=visual&ids=b82d6b73-e961-44fd-80b3-1b5d0b05d259",
+      "title": "Imagery for input image"
+    },
+    {
+      "rel": "derived_from",
+      "href": "https://api.imagery.hotosm.org/stac/collections/openaerialmap/items/b82d6b73-e961-44fd-80b3-1b5d0b05d259",
+      "title": "Imagery for input image"
+    }
+  ],
+  "assets": {
+    "chips-image": {
+      "href": "image.tif",
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+      "title": "Chips for input image",
+      "roles": [
+        "data"
+      ]
+    },
+    "labels": {
+      "href": "labels.parquet",
+      "type": "application/vnd.apache.parquet",
+      "title": "Training labels",
+      "roles": [
+        "labels"
+      ]
+    }
+  }
+}

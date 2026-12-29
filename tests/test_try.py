@@ -200,3 +200,159 @@ def test_training_data_without_a_finetune_example_stops(tmp_path: Path) -> None:
 
     with pytest.raises(try_script.StepError, match="doesn't link a fair:finetune-example"):
         trial.training_data()
+
+
+def test_remote_registration_names_the_model_after_the_pr_and_falls_back_to_other() -> None:
+    trial = _trial("dinov3_damage", remote=True, commit="c" * 40, target="123", category=None)
+    trial.images, trial.endpoint = {"mlm:inference": "ghcr.io/hotosm/fair-models/dinov3_damage@sha256:1"}, ""
+    posted = {}
+
+    class Api:
+        def get(self, path: str) -> dict:
+            return {"results": [{"slug": "other"}]}
+
+        def post(self, path: str, payload: dict) -> dict:
+            posted.update(payload)
+            return {"id": 1}
+
+        def wait(self, *args: object) -> dict:
+            return {"status": "active", "stac_item_id": "item", "error": ""}
+
+    trial.api = Api()
+    trial.register_base_model()
+
+    properties = posted["stac_item"]["properties"]
+    assert (posted["stac_item"]["id"], properties["mlm:name"]) == ("dinov3-damage-pr-123", "dinov3-damage-pr-123")
+    assert posted["category"] == "other"
+    assert "inference_endpoint" not in posted
+
+
+@pytest.mark.parametrize(
+    ("status", "body", "expected"),
+    [
+        (200, {"fair_models_revisions": ["a", "b"]}, True),
+        (200, {"fair_models_revisions": ["a"]}, False),
+        (503, {"fair_models_revisions": ["b"]}, False),
+    ],
+)
+def test_remote_waits_until_fair_lists_the_pr_commit(monkeypatch, status, body, expected) -> None:
+    trial = _trial("dinov3_damage")
+    trial.api = try_script.FairApi("https://fair.example", "token")
+    monkeypatch.setattr(try_script.httpx, "get", lambda *args, **kwargs: try_script.httpx.Response(status, json=body))
+
+    assert trial.has_loaded("b") is expected
+
+
+@pytest.mark.parametrize("failure", ["unreachable", 502])
+def test_waiting_keeps_polling_through_a_restarting_fair(monkeypatch, failure) -> None:
+    api = try_script.FairApi("https://fair.example", "token", survives_restarts=True)
+    answers = iter([failure, {"status": "running"}, {"status": "active"}])
+
+    def get(path: str) -> try_script.httpx.Response:
+        answer = next(answers)
+        if answer == "unreachable":
+            raise try_script.httpx.ConnectError("refused")
+        if isinstance(answer, int):
+            return try_script.httpx.Response(answer, request=try_script.httpx.Request("GET", path))
+        return try_script.httpx.Response(200, json=answer, request=try_script.httpx.Request("GET", path))
+
+    monkeypatch.setattr(api.http, "get", get)
+    monkeypatch.setattr(try_script.time, "sleep", lambda seconds: None)
+
+    assert api.wait("/base-models/1/", {"active", "failed"}, 60) == {"status": "active"}
+
+
+def test_remote_refuses_a_pr_that_moved_after_ci_built_it(monkeypatch) -> None:
+    trial = _trial("dinov3_damage", remote=True, commit="a" * 40, target="123", api="https://fair.example")
+    monkeypatch.setenv("FAIR_TOKEN", "token")
+    monkeypatch.setattr(try_script, "run", lambda *command, **kwargs: "b" * 40)
+    monkeypatch.setattr(trial, "has_loaded", lambda commit: True)
+
+    with pytest.raises(try_script.StepError, match="moved"):
+        trial.connect()
+    assert trial.api.survives_restarts
+
+
+def test_remote_keeps_waiting_while_fair_is_unreachable(monkeypatch) -> None:
+    trial = _trial("dinov3_damage")
+    trial.api = try_script.FairApi("https://fair.example", "token")
+
+    def refused(*args: object, **kwargs: object) -> None:
+        raise try_script.httpx.ConnectError("refused")
+
+    monkeypatch.setattr(try_script.httpx, "get", refused)
+
+    assert trial.has_loaded("b") is False
+
+
+def test_local_waiting_stops_at_the_first_server_error(monkeypatch) -> None:
+    api = try_script.FairApi("http://localhost:8000", "token")
+    request = try_script.httpx.Request("GET", "http://localhost:8000/api/v1/base-models/1/")
+    monkeypatch.setattr(api.http, "get", lambda path: try_script.httpx.Response(500, text="boom", request=request))
+
+    with pytest.raises(try_script.StepError, match=r"HTTP 500 .*: boom"):
+        api.wait("/base-models/1/", {"active"}, 0)
+
+
+@pytest.mark.parametrize(
+    ("results", "expected"),
+    [
+        ([], "isn't listed"),
+        ([{"stac": {"properties": {"fair:metrics": {"f1": 0.7}}}}], "lacks"),
+    ],
+)
+def test_scores_stop_without_a_listed_model_or_its_baseline(results, expected) -> None:
+    trial = _trial("dinov3_damage")
+    trial.local_model_id = "local"
+
+    class Api:
+        base_url = "https://fair.example"
+
+        def get(self, path: str) -> dict:
+            return {"results": results}
+
+    trial.api = Api()
+
+    with pytest.raises(try_script.StepError, match=expected):
+        trial.scores()
+
+
+def test_scores_compare_each_fine_tuned_metric_with_the_base_model() -> None:
+    trial = _trial("dinov3_damage")
+    trial.local_model_id = "local"
+    properties = {"fair:metrics": {"f1": 0.7, "iou": 0.6}, "fair:baseline_metrics": {"f1": 0.5}}
+
+    class Api:
+        base_url = "https://fair.example"
+
+        def get(self, path: str) -> dict:
+            return {"results": [{"stac": {"properties": properties}}]}
+
+    trial.api = Api()
+
+    assert trial.scores() == "f1: base 0.5, fine-tuned 0.7\n    iou: base None, fine-tuned 0.6"
+
+
+@pytest.mark.parametrize(
+    "href", ["../../../secret.txt", "/etc/hostname", "link.txt", f"{try_script.REPO_RAW}../secret.txt"]
+)
+def test_read_href_refuses_files_outside_the_repository(tmp_path: Path, href: str) -> None:
+    repo = tmp_path / "repo"
+    model = repo / "models" / "floodlens"
+    model.mkdir(parents=True)
+    (tmp_path / "secret.txt").write_text("secret")
+    (model / "link.txt").symlink_to(tmp_path / "secret.txt")
+
+    with pytest.raises(try_script.StepError, match="outside the repository"):
+        try_script.read_href(href, model, repo)
+
+
+def test_read_href_reads_files_inside_the_repository(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    model = repo / "models" / "floodlens"
+    (model / "example").mkdir(parents=True)
+    (model / "example" / "labels.geojson").write_text("model")
+    (repo / "README.md").write_text("repo")
+
+    assert try_script.read_href("example/labels.geojson", model, repo) == b"model"
+    assert try_script.read_href(f"{try_script.REPO_RAW}README.md", model, repo) == b"repo"

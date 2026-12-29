@@ -285,3 +285,105 @@ jobs:
             docker tag "${{ matrix.name }}:inference" "$tag"
             docker push "$tag"
           done <<< "${{ steps.inference-meta.outputs.tags }}"
+
+  staging:
+    needs: [detect, build]
+    if: inputs.pr
+    runs-on: ubuntu-latest
+    # Each preview restarts the staging backend, so previews run one at a time.
+    concurrency:
+      group: staging-previews
+      queue: max
+    permissions:
+      contents: write
+      pull-requests: read
+    env:
+      STAGING: https://stage.ai.hotosm.org
+      PR: ${{ inputs.pr }}
+      SHA: ${{ needs.detect.outputs.pr_head }}
+      MATRIX: ${{ needs.detect.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: staging-previews
+          path: previews
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@cec208311dfd045dd5311c1add060b2062131d57 # v8.0.0
+      - name: Check that the pull request still has the preview label
+        id: labelled
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          wanted=$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json state,labels --jq '.state == "OPEN" and any(.labels[]; .name == "preview")')
+          echo "wanted=$wanted" >> "$GITHUB_OUTPUT"
+          if [[ "$wanted" != true ]]; then
+            echo "PR $PR is closed or lost its preview label, so staging skips it." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Load the pull request's models on staging
+        if: steps.labelled.outputs.wanted == 'true'
+        working-directory: previews
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$PR" =~ ^[0-9]+$ && "$SHA" =~ ^[0-9a-f]{40}$ ]]
+          added=$(jq -c --argjson pr "$PR" --arg sha "$SHA" '[.include[] | {pr: $pr, sha: $sha, name}]' <<< "$MATRIX")
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # Other labelled pull requests may push to the branch at the same time.
+          for attempt in 1 2 3 4 5; do
+            git fetch -q origin staging-previews
+            git reset -q --hard FETCH_HEAD
+            taken=$(jq -r --argjson pr "$PR" --argjson added "$added" \
+              '.backend.previewModels[] | select(.pr != $pr and (.name as $name | any($added[]; .name == $name))) | "models/\(.name) (PR \(.pr))"' \
+              previews.yaml)
+            if [[ -n "$taken" ]]; then
+              echo "Staging already previews $taken. Remove the preview label there first." | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 1
+            fi
+            jq --argjson pr "$PR" --argjson added "$added" \
+              '.backend.previewModels = ([.backend.previewModels[] | select(.pr != $pr)] + $added | sort_by(.pr, .name))' \
+              previews.yaml > previews.next
+            mv previews.next previews.yaml
+            if git diff --quiet; then
+              echo "staging already lists PR $PR at $SHA"
+              exit 0
+            fi
+            git commit -qam "chore: preview PR $PR at $SHA on staging"
+            if git push -q "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" HEAD:staging-previews; then
+              exit 0
+            fi
+            sleep $((attempt * 10))
+          done
+          exit 1
+      - name: Check that the pull request still has the preview label
+        id: still-labelled
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          wanted=$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json state,labels --jq '.state == "OPEN" and any(.labels[]; .name == "preview")')
+          echo "wanted=$wanted" >> "$GITHUB_OUTPUT"
+          if [[ "$wanted" != true ]]; then
+            echo "PR $PR is closed or lost its preview label, so staging skips it." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Register and fine-tune on staging
+        if: steps.still-labelled.outputs.wanted == 'true'
+        shell: bash
+        env:
+          FAIR_TOKEN: ${{ secrets.STAGING_FAIR_TOKEN }}
+        run: |
+          # Staging runs only while a stage to main pull request is open on fAIr.
+          if ! curl -fsS --connect-timeout 10 --max-time 30 --retry 10 --retry-delay 30 --retry-max-time 300 --retry-all-errors -o /dev/null "$STAGING/api/"; then
+            echo "Staging is down. It loads PR $PR when it comes up; run this workflow again then." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          failed=0
+          for name in $(jq -r '.include[].name' <<< "$MATRIX"); do
+            echo "### $name-pr-$PR on $STAGING" >> "$GITHUB_STEP_SUMMARY"
+            uv run scripts/try.py "$PR" --model "$name" --remote "$SHA" --api "$STAGING" | tee -a "$GITHUB_STEP_SUMMARY" || failed=1
+          done
+          exit "$failed"

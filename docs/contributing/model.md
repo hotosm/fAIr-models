@@ -666,4 +666,33 @@ The smoke test predicts with the base model's ONNX file on the 5 x 5 tiles of a 
   `fair:flops` is missing or differs from the measured value
 
 When a pull request changes several model directories, a maintainer starts `test-model.yml` by
-hand with the model name and the PR number. Pull requests from forks don't push images.
+hand with the model name and the PR number. A pull request from a fork gets its images pushed only by a
+[preview on staging](#preview-on-staging).
+
+## Preview on staging
+
+When a maintainer adds the `preview` label, `build-model-images.yml` builds the images of the pull
+request's changed models. It skips their tests, smoke tests and benchmark, which run on the pull
+request's own CI run. It pushes each model's images tagged `pr-<N>` and
+`pr-<N>-inference` (`<N>` is the pull request number) and registers the model on
+[staging](https://stage.ai.hotosm.org) as `<name>-pr-<N>`. For a trainable model it then fine-tunes
+on the [fine-tune example](model-item.md#fine-tune-example) and publishes the result. The job
+summary lists the base and fine-tuned scores and the model names to pick in Advanced mode on
+[try-now](https://stage.ai.hotosm.org/try-fair). A push to the pull request leaves the preview at the
+commit it was built from. To update it, a maintainer runs `build-model-images.yml` by hand with the `pr`
+input.
+
+Staging runs only while a release pull request from `stage` to `main` is open on fAIr. When it is
+down, the job passes with a note in its summary, and a maintainer runs the workflow again once
+staging is up.
+
+The staging job runs for one pull request at a time. Other labelled pull requests wait their turn.
+A pull request that is closed or has lost the `preview` label by its turn is skipped: the job
+passes with a note in its summary and leaves staging unchanged.
+
+A model has one preview at a time. The staging job of a second pull request that changes the same
+model fails until the first pull request loses its label or closes. Removing the label, or closing
+the pull request, stops staging from loading the pull request's model and deprecates
+`<name>-pr-<N>` there. When staging is down, `<name>-pr-<N>` stays registered. While the model
+is still registering, the removal job fails. A maintainer runs it again once registration ends.
+A reopened pull request gets its preview back when a maintainer removes the label and adds it again.

@@ -2,11 +2,11 @@ name: Preview Label
 
 on:
   pull_request_target:
-    types: [labeled]
+    types: [labeled, unlabeled, closed]
 
 jobs:
   build:
-    if: github.event.label.name == 'preview'
+    if: github.event.action == 'labeled' && github.event.label.name == 'preview'
     runs-on: ubuntu-latest
     permissions:
       actions: write
@@ -20,3 +20,58 @@ jobs:
           permission=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$ACTOR/permission" --jq .permission)
           [[ "$permission" =~ ^(write|admin)$ ]]
           gh workflow run build-model-images.yml --repo "$GITHUB_REPOSITORY" --ref develop -f pr="$PR"
+
+  remove:
+    if: >-
+      (github.event.action == 'unlabeled' && github.event.label.name == 'preview')
+      || github.event.action == 'closed'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      STAGING: https://stage.ai.hotosm.org
+      PR: ${{ github.event.pull_request.number }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: staging-previews
+      - name: Stop loading the pull request's models on staging
+        run: |
+          [[ "$PR" =~ ^[0-9]+$ ]]
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          removed=false
+          for attempt in 1 2 3 4 5; do
+            git fetch -q origin staging-previews
+            git reset -q --hard FETCH_HEAD
+            jq --argjson pr "$PR" '.backend.previewModels |= map(select(.pr != $pr))' previews.yaml > previews.next
+            mv previews.next previews.yaml
+            if git diff --quiet; then
+              removed=true
+              break
+            fi
+            git commit -qam "chore: stop previewing PR $PR on staging"
+            if git push -q origin HEAD:staging-previews; then
+              removed=true
+              break
+            fi
+            sleep $((attempt * 10))
+          done
+          $removed
+      - name: Deprecate the pull request's base models on staging
+        shell: bash
+        env:
+          FAIR_TOKEN: ${{ secrets.STAGING_FAIR_TOKEN }}
+        run: |
+          if ! curl -fsS --connect-timeout 10 --max-time 30 -o /dev/null "$STAGING/api/"; then
+            echo "Staging is down, so any base models for PR $PR stay registered." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          auth=(-H "Authorization: Bearer $FAIR_TOKEN")
+          ids=$(curl -fsS "${auth[@]}" "$STAGING/api/v1/base-models/?search=-pr-$PR&limit=1000" \
+            | jq -r --arg suffix "-pr-$PR" '.results[] | select((.name | endswith($suffix)) and .status != "archived") | .id')
+          for id in $ids; do
+            curl -fsS -X POST "${auth[@]}" -o /dev/null "$STAGING/api/v1/base-models/$id/deprecate/"
+            curl -fsS -X POST "${auth[@]}" -o /dev/null "$STAGING/api/v1/base-models/$id/release-service/"
+            echo "Deprecated base model $id and released its service." | tee -a "$GITHUB_STEP_SUMMARY"
+          done

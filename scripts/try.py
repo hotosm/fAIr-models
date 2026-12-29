@@ -9,6 +9,7 @@
     just try dinov3_convnext_buildings            # a model in this checkout
     just try 86 --labels=area.geojson --imagery='https://.../{z}/{x}/{y}'
     just try dinov3_damage --labels=area.geojson --imagery='pre=https://...' --imagery='post=https://...'
+    FAIR_TOKEN=... just try 86 --remote=<commit> --api=https://stage.ai.hotosm.org   # CI images, on a running fAIr
 
 Without --labels it fine-tunes on the item's fair:finetune-example; --sample fine-tunes on the model's sample,
 which only proves the pipeline runs.
@@ -18,6 +19,7 @@ Tested on Linux only. It runs the pull request's code with access to the Docker 
 import argparse
 import json
 import math
+import os
 import re
 import subprocess
 import sys
@@ -35,6 +37,7 @@ CACHE = Path.home() / ".cache" / "fair-try"
 FAIR_DIR = CACHE / "fair"
 FAIR_RAW = "https://raw.githubusercontent.com/hotosm/fAIr"
 REGISTRY = "localhost:5055"
+GHCR = "ghcr.io/hotosm/fair-models"
 REGISTRY_CONTAINER = "fair-try-registry"
 REGISTRY_IMAGE = "registry:2.8.3"
 NETWORK = "fair-net"
@@ -133,8 +136,9 @@ class FairStack:
 
 
 class FairApi:
-    def __init__(self, base_url: str, token: str) -> None:
+    def __init__(self, base_url: str, token: str, survives_restarts: bool = False) -> None:
         self.base_url = base_url.rstrip("/")
+        self.survives_restarts = survives_restarts
         self.http = httpx.Client(
             base_url=f"{self.base_url}/api/v1",
             headers={"Authorization": f"Bearer {token}"},
@@ -149,10 +153,20 @@ class FairApi:
 
     def wait(self, path: str, finished: set[str], timeout_seconds: int) -> dict:
         deadline = time.monotonic() + timeout_seconds
-        while (record := self.get(path))["status"] not in finished:
+        while (record := self.poll(path) if self.survives_restarts else self.get(path))["status"] not in finished:
             require(time.monotonic() < deadline, f"{path} still {record['status']}")
             time.sleep(10)
         return record
+
+    def poll(self, path: str) -> dict:
+        try:
+            response = self.http.get(path)
+        except httpx.TransportError:  # the server restarts; keep polling until the deadline
+            return {"status": "unreachable"}
+        # A shared fAIr answers 5xx while another change restarts its backend.
+        if response.status_code >= 500:
+            return {"status": f"HTTP {response.status_code}"}
+        return self._json(response)
 
     @staticmethod
     def _json(response: httpx.Response) -> Any:
@@ -354,13 +368,13 @@ class TrainingData:
 
 def read_href(href: str, model_directory: Path, repo: Path) -> bytes:
     """A file this checkout holds (relative to the model, or a develop URL into this repository) or a download."""
-    if href.startswith(REPO_RAW):
-        return (repo / href.removeprefix(REPO_RAW)).read_bytes()
-    if not href.startswith(("http://", "https://")):
-        return (model_directory / href).read_bytes()
-    response = httpx.get(href, follow_redirects=True, timeout=120)
-    require(response.status_code == 200, f"{href} returned HTTP {response.status_code}")
-    return response.content
+    if href.startswith(("http://", "https://")) and not href.startswith(REPO_RAW):
+        response = httpx.get(href, follow_redirects=True, timeout=120)
+        require(response.status_code == 200, f"{href} returned HTTP {response.status_code}")
+        return response.content
+    path = repo / href.removeprefix(REPO_RAW) if href.startswith(REPO_RAW) else model_directory / href
+    require(path.resolve().is_relative_to(repo.resolve()), f"{href} points outside the repository")
+    return path.read_bytes()
 
 
 class Trial:
@@ -383,6 +397,17 @@ class Trial:
         self.local_model_title = ""
 
     def steps(self) -> list[tuple[str, Callable[[], str]]]:
+        if self.args.remote:
+            return [
+                ("resolve model", self.resolve_model),
+                ("wait for the PR's code on fAIr", self.connect),
+                ("resolve images", self.pull_request_images),
+                ("register base model", self.register_base_model),
+                ("build dataset", self.trainable(self.build_dataset)),
+                ("fine-tune", self.trainable(self.fine_tune)),
+                ("publish local model", self.trainable(self.publish)),
+                ("compare scores", self.trainable(self.scores)),
+            ]
         return [
             ("resolve model", self.resolve_model),
             ("start fAIr", self.start_stack),
@@ -400,6 +425,47 @@ class Trial:
         else:
             self.source = ModelSource.from_checkout(self.args.target, MODELS_ROOT)
         return f"{self.source.name} from {self.source.origin} ({self.source.root})"
+
+    def trainable(self, step: Callable[[], str]) -> Callable[[], str]:
+        def run_if_trainable() -> str:
+            if "mlm:training" not in self.source.item["assets"]:
+                return f"skipped: {self.source.name} has no mlm:training"
+            return step()
+
+        return run_if_trainable
+
+    def connect(self) -> str:
+        """Wait until the fAIr at --api has loaded this PR's commit (fAIr's chart, backend.previewModels)."""
+        self.api = FairApi(self.args.api, os.environ["FAIR_TOKEN"], survives_restarts=True)
+        commit = run("git", "-C", str(self.source.root), "rev-parse", "HEAD")
+        require(
+            commit == self.args.commit,
+            f"PR {self.args.target} moved to {commit} after CI built {self.args.commit}; label it again",
+        )
+        # ArgoCD polls Git every 3 minutes, then the backend pod restarts.
+        deadline = time.monotonic() + 1800
+        while not self.has_loaded(commit):
+            require(time.monotonic() < deadline, f"{self.api.base_url} hasn't loaded {commit}")
+            time.sleep(30)
+        return f"{self.api.base_url} runs {commit}"
+
+    def has_loaded(self, commit: str) -> bool:
+        try:
+            response = httpx.get(f"{self.api.base_url}/api/", timeout=30)
+        except httpx.TransportError:  # the backend restarts; keep waiting until the deadline
+            return False
+        # The ingress answers 5xx while the backend pod restarts.
+        return response.is_success and commit in response.json().get("fair_models_revisions", [])
+
+    def pull_request_images(self) -> str:
+        for asset, suffix in (("mlm:training", ""), ("mlm:inference", "-inference")):
+            if asset not in self.source.item["assets"]:
+                continue
+            repository = f"{GHCR}/{self.source.name}"
+            reference = f"{repository}:pr-{self.args.target}{suffix}"
+            digest = run("docker", "buildx", "imagetools", "inspect", reference, "--format", "{{.Manifest.Digest}}")
+            self.images[asset] = f"{repository}@{digest}"
+        return ", ".join(self.images.values())
 
     def start_stack(self) -> str:
         self.token = self.stack.fetch(self.args.fair_ref, self.args.env_file)
@@ -500,10 +566,14 @@ class Trial:
         item = self.source.item
         for asset, reference in self.images.items():
             item["assets"][asset]["href"] = reference
+        if self.args.remote:
+            item["id"] += f"-pr-{self.args.target}"
+            item["properties"]["mlm:name"] += f"-pr-{self.args.target}"
         self.category = self.args.category or self.guess_category(item["properties"]["keywords"])
-        created = self.api.post(
-            "/base-models/", {"stac_item": item, "category": self.category, "inference_endpoint": self.endpoint}
-        )
+        payload = {"stac_item": item, "category": self.category}
+        if self.endpoint:
+            payload["inference_endpoint"] = self.endpoint
+        created = self.api.post("/base-models/", payload)
         model = self.api.wait(f"/base-models/{created['id']}/", {"active", "failed"}, 3600)
         require(model["status"] == "active", f"registration failed: {model['error'] or WORKER_LOGS}")
         self.base_model_id = model["stac_item_id"]
@@ -512,8 +582,8 @@ class Trial:
     def guess_category(self, keywords: list[str]) -> str:
         slugs = [category["slug"] for category in self.api.get("/categories/")["results"]]
         matches = [s for k in keywords for s in slugs if s.rstrip("s") == k.rstrip("s")]
-        require(matches, f"no category matches keywords {keywords}; pass --category")
-        return matches[0]
+        require(matches or self.args.remote, f"no category matches keywords {keywords}; pass --category")
+        return matches[0] if matches else "other"
 
     def training_data(self) -> TrainingData:
         properties = self.source.item["properties"]
@@ -601,6 +671,14 @@ class Trial:
         self.local_model_id = published["local_model_stac_id"]
         return f"local model {self.local_model_id} ({self.local_model_title})"
 
+    def scores(self) -> str:
+        found = self.api.get(f"/local-models/?stac_item_id={self.local_model_id}&expand=stac")["results"]
+        require(found, f"{self.local_model_id} isn't listed on {self.api.base_url}")
+        properties = found[0]["stac"]["properties"]
+        tuned, base = properties.get("fair:metrics"), properties.get("fair:baseline_metrics")
+        require(tuned and base, f"{self.local_model_id} lacks fair:metrics or fair:baseline_metrics")
+        return "\n    ".join(f"{name}: base {base.get(name)}, fine-tuned {value}" for name, value in tuned.items())
+
 
 def parse_arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -635,7 +713,17 @@ def parse_arguments() -> argparse.Namespace:
     parser.add_argument("--fair-ref", default="develop", help="fAIr branch or tag for the compose file")
     parser.add_argument("--env-file", type=Path, help="fAIr settings; default: fAIr's env_example")
     parser.add_argument("--api", default="http://localhost:8000")
+    parser.add_argument(
+        "--remote",
+        metavar="COMMIT",
+        dest="commit",
+        help="register the PR's CI images (pr-<N>), built from COMMIT, as <name>-pr-<N> on the fAIr at --api, "
+        "signed in with FAIR_TOKEN",
+    )
     args = parser.parse_args()
+    args.remote = args.commit is not None
+    if args.remote and not (args.target.isdigit() and os.environ.get("FAIR_TOKEN")):
+        parser.error("--remote needs a PR number and FAIR_TOKEN")
     if bool(args.labels) != bool(args.imagery):
         parser.error("--labels and --imagery go together")
     if not args.labels and (args.zoom or args.class_property):
@@ -663,10 +751,9 @@ def main() -> int:
             print(f"{label} FAILED after {time.monotonic() - started:.0f}s\n    {failure}")
             return 1
         print(f"{label} ok ({time.monotonic() - started:.0f}s)\n    {detail}", flush=True)
-    print(f"""
-Open {args.api}/try-fair, switch to Advanced mode and pick
-  base model  {trial.base_model_id}
-  fine-tuned  {trial.local_model_title}""")
+    print(f"\nOpen {args.api}/try-fair, switch to Advanced mode and pick\n  base model  {trial.base_model_id}")
+    if trial.local_model_title:
+        print(f"  fine-tuned  {trial.local_model_title}")
     return 0
 
 

@@ -14,38 +14,38 @@
       [
         [
           [
-            83.82920351028443,
-            28.285714394212217
+            83.82911692128906,
+            28.285638053757207
           ],
           [
-            83.82988843917846,
-            28.285714394212217
+            83.83186330332032,
+            28.285638053757207
           ],
           [
-            83.82988843917846,
-            28.286317332851937
+            83.83186330332032,
+            28.286242509439923
           ],
           [
-            83.82920351028443,
-            28.286317332851937
+            83.82911692128906,
+            28.286242509439923
           ],
           [
-            83.82920351028443,
-            28.285714394212217
+            83.82911692128906,
+            28.285638053757207
           ]
         ]
       ]
     ]
   },
   "bbox": [
-    83.82920351028443,
-    28.285714394212217,
-    83.82988843917846,
-    28.286317332851937
+    83.82911692128906,
+    28.285638053757207,
+    83.83186330332032,
+    28.286242509439923
   ],
   "properties": {
     "title": "Pokhara Baglung Highway pothole sample",
-    "description": "An 8 x 8 tile block of a drone orthophoto of the Pokhara Baglung Highway, Nepal, at zoom 22, with hand-drawn pothole boxes. It is in the base model's test split.",
+    "description": "A stretch of four 8 x 8 tile blocks of a drone orthophoto of the Pokhara Baglung Highway, Nepal, at zoom 22, with hand-drawn pothole boxes. It is in the base model's test split.",
     "label:type": "vector",
     "label:tasks": [
       "object-detection"
@@ -86,9 +86,9 @@
     "fair:geometry_type": "polygon",
     "license": "CC-BY-4.0",
     "label:description": "Axis-aligned boxes around potholes, drawn by hand and checked in review.",
-    "created": "2026-12-27T18:34:26.264221+00:00",
-    "updated": "2026-12-27T18:34:26.264221+00:00",
-    "datetime": "2026-12-27T18:34:26.264221Z"
+    "created": "2026-12-29T07:54:12.211300+00:00",
+    "updated": "2026-12-29T07:54:12.211300+00:00",
+    "datetime": "2026-12-29T07:54:12.211300Z"
   },
   "links": [
     {

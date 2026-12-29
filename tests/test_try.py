@@ -405,3 +405,20 @@ def test_read_href_reads_files_inside_the_repository(tmp_path: Path) -> None:
 
     assert try_script.read_href("example/labels.geojson", model, repo) == b"model"
     assert try_script.read_href(f"{try_script.REPO_RAW}README.md", model, repo) == b"repo"
+
+
+def test_remote_registration_pins_develop_links_to_the_pr_commit_and_keeps_other_links() -> None:
+    trial = _trial("dinov3_damage", remote=True, commit="c" * 40, target="123", category="other")
+    trial.images, trial.endpoint = {"mlm:inference": "ghcr.io/hotosm/fair-models/dinov3_damage@sha256:1"}, ""
+    trial.api = FakeApi([], {"status": "active", "stac_item_id": "item", "error": ""})
+    trial.register_base_model()
+
+    hrefs = {link["href"] for link in trial.api.posted["stac_item"]["links"]}
+    hrefs |= {asset["href"] for asset in trial.api.posted["stac_item"]["assets"].values()}
+    assert (
+        "https://raw.githubusercontent.com/hotosm/fAIr-models/" + "c" * 40 + "/models/dinov3_damage/README.md" in hrefs
+    )
+    assert not any("refs/heads/develop" in href for href in hrefs)
+    assert any(
+        href.startswith("https://huggingface.co/hotosm/") and href.endswith("xbd_splits.geojson") for href in hrefs
+    )

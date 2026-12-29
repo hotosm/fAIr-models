@@ -504,6 +504,8 @@ class Trial:
         for asset, reference in self.images.items():
             item["assets"][asset]["href"] = reference
         if self.args.remote:
+            at_commit = REPO_RAW.replace("refs/heads/develop", self.args.commit)
+            item = json.loads(json.dumps(item).replace(REPO_RAW, at_commit))
             item["id"] += f"-pr-{self.args.target}"
             item["properties"]["mlm:name"] += f"-pr-{self.args.target}"
         self.category = self.args.category or self.guess_category(item["properties"]["keywords"])

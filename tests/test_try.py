@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -305,7 +306,11 @@ def _git(repo: Path, *command: str) -> str:
 
 
 @pytest.fixture
-def checkout(tmp_path: Path) -> Path:
+def checkout(tmp_path: Path, monkeypatch) -> Path:
+    # A git hook run from a linked worktree exports GIT_DIR, which overrides -C and targets the real repository.
+    for name in list(os.environ):
+        if name.startswith("GIT_"):
+            monkeypatch.delenv(name)
     (tmp_path / "models" / "my_model").mkdir(parents=True)
     (tmp_path / "models" / "my_model" / "predict.py").write_text("v1")
     (tmp_path / "models" / "other.py").write_text("v1")

@@ -1,0 +1,86 @@
+{
+  "type": "Feature",
+  "id": "floodlens-melissa",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://stac-extensions.github.io/label/v1.0.1/schema.json"
+  ],
+  "bbox": [
+    -77.83058166503906,
+    18.089728080676412,
+    -77.82508850097656,
+    18.094949647677872
+  ],
+  "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+      [
+        [
+          -77.82508850097656,
+          18.089728080676412
+        ],
+        [
+          -77.82508850097656,
+          18.094949647677872
+        ],
+        [
+          -77.83058166503906,
+          18.094949647677872
+        ],
+        [
+          -77.83058166503906,
+          18.089728080676412
+        ],
+        [
+          -77.82508850097656,
+          18.089728080676412
+        ]
+      ]
+    ]
+  },
+  "properties": {
+    "datetime": "2025-11-02T15:46:40Z",
+    "title": "FloodLens | Hurricane Melissa fine-tuning example",
+    "description": "Hurricane Melissa, Jamaica. Maxar Open Data Program RGB imagery 10400100AF9F8800, cropped, reprojected and tiled at zoom 19. The 64 tiles and 31 reviewed polygons come from a base validation event. Some polygons span spatial blocks. The separate local evaluation excluded crossing polygons and used a different split.",
+    "dataset:zoom": 19,
+    "label:type": "vector",
+    "label:tasks": [
+      "segmentation"
+    ],
+    "label:properties": [
+      "class"
+    ],
+    "label:classes": [
+      {
+        "name": "class",
+        "classes": [
+          "water",
+          "non-water"
+        ]
+      }
+    ],
+    "label:description": "Manual water and non-water polygons reviewed in ArcGIS Pro. Unlabelled pixels are ignored. The area is from a base model validation event.",
+    "keywords": [
+      "water",
+      "semantic-segmentation",
+      "polygon"
+    ]
+  },
+  "assets": {
+    "labels": {
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/floodlens/melissa-labels.geojson",
+      "type": "application/geo+json",
+      "roles": [
+        "labels"
+      ]
+    }
+  },
+  "links": [
+    {
+      "rel": "xyz",
+      "href": "https://huggingface.co/datasets/cearthintelligence/FloodLens-Examples/resolve/60725ef988439a69a6a2f29d219995ec17142a96/melissa/{z}/{x}/{y}.png",
+      "title": "image",
+      "type": "image/png"
+    }
+  ]
+}

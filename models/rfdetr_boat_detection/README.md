@@ -165,7 +165,22 @@ When you use the model, cite the RF-DETR paper. This entry follows the paper's
 }
 ```
 
-OPEN: citation of this boat model and its data.
+To cite this boat model and its labels:
+
+```bibtex
+@misc{firsake2026rfdetrboats,
+  title        = {RF-DETR Base boat detector for drone imagery},
+  author       = {Firsake, Steve and Shituku, Erick Mulama and Ng'ang'a, Lawrence Eric},
+  year         = {2026},
+  howpublished = {Hugging Face},
+  url          = {https://huggingface.co/panoramicgeospatial/rfdetr-boat-detection}
+}
+```
+
+## Credits
+
+- Boat labels: Erick Mulama Shituku and Lawrence Eric Ng'ang'a.
+- Model: Steve Firsake.
 
 ## License
 
@@ -177,10 +192,10 @@ code in this directory is AGPL-3.0-only, as is the rest of this repository.
 
 | Data                                            | License                                                                                          |
 | ----------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| Pemba Island boat labels                        | CC BY 4.0. OPEN: credit wording                                                                  |
+| Pemba Island boat labels                        | CC BY 4.0; credit as in [Credits](#credits)                                                      |
 | Pemba Island imagery, 65 OpenAerialMap scenes   | CC BY 4.0, as each scene's OpenAerialMap metadata states                                         |
 | Pemba Island boat-free tiles (MapSwipe answers) | Creative Commons Attribution, no version stated; credit the MapSwipe contributors (quoted below) |
-| Labels on the other coasts                      | OPEN: license being confirmed; drawn on the drone imagery below                                  |
+| Labels on the other coasts                      | CC BY 4.0; drawn on the drone imagery below                                                      |
 | Drone imagery of the other coasts, 112 images   | CC BY 4.0, as each scene's OpenAerialMap metadata states                                         |
 
 MapSwipe's [data page](https://mapswipe.org/en/data/) (read 2026-12-28) says: "MapSwipe data is released

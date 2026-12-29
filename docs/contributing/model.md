@@ -654,8 +654,8 @@ Four workflows run on a model pull request.
 | [`build-model-images.yml`](https://github.com/hotosm/fAIr-models/blob/develop/.github/workflows/build-model-images.yml) | the model's tests, the image builds and a smoke test of the inference image                           | a test, an image build or the smoke test fails                                                                                                                                                                                                |
 | [`test-model.yml`](https://github.com/hotosm/fAIr-models/blob/develop/.github/workflows/test-model.yml)                 | `just example` and `scripts/test_serve.py` on a kind cluster, for a trainable model                   | either fails; the PR changes more than one model directory, or only files directly under `models/`; the model directory lacks `Dockerfile`, `pipeline.py` or `stac-item.json`; or `mlm:training` isn't the model's `:latest` image on ghcr.io |
 
-The smoke test predicts on OpenAerialMap imagery of Banepa with the base model's ONNX file. For a
-trainable model, `build-model-images.yml` also:
+The smoke test predicts with the base model's ONNX file on the 5 x 5 tiles of a try-now request at the
+`fair:preview` center and recommended zoom, on the preview imagery. For a trainable model, `build-model-images.yml` also:
 
 - runs `models/test_integration.py`, and smoke-tests the fine-tuned ONNX file it exports
 - times `predict` with the default parameters on the 5 x 5 tiles of a try-now request at the `fair:preview` center and

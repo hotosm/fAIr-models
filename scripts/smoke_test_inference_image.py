@@ -9,6 +9,10 @@ from pathlib import Path
 from typing import Any
 from urllib import error, request
 
+from benchmark_inference import GRID
+
+from fair.datasets import preview_sample
+
 
 def _wait_for_health(base_url: str, timeout_seconds: float) -> None:
     deadline = time.monotonic() + timeout_seconds
@@ -90,14 +94,7 @@ def main() -> int:
     parser.add_argument("--image", required=True)
     parser.add_argument("--model-module", required=True)
     parser.add_argument("--model-uri", required=True)
-    parser.add_argument("--image-uri", required=True, help="TMS/XYZ/WMS/WMTS template URL")
-    parser.add_argument("--stac-item", required=True, help="Item whose mlm:input names receive the imagery")
-    parser.add_argument(
-        "--bbox",
-        required=True,
-        help="Comma-separated west,south,east,north in EPSG:4326",
-    )
-    parser.add_argument("--zoom", type=int, required=True)
+    parser.add_argument("--stac-item", required=True, help="Item whose fair:preview sets the imagery, area and zoom")
     parser.add_argument("--workspace", default=".")
     parser.add_argument("--port", type=int, default=18080)
     parser.add_argument("--health-timeout", type=float, default=60.0)
@@ -136,16 +133,14 @@ def main() -> int:
 
         base_url = f"http://127.0.0.1:{args.port}"
         _wait_for_health(base_url, args.health_timeout)
-        bbox = [float(v) for v in args.bbox.split(",")]
-        if len(bbox) != 4:
-            raise ValueError("--bbox must have 4 comma-separated numbers")
-        inputs = json.loads(Path(args.stac_item).read_text())["properties"]["mlm:input"]
+        sample = preview_sample(json.loads(Path(args.stac_item).read_text()), GRID)
+        ring = sample.aoi["coordinates"][0]
         result = _predict(
             base_url=base_url,
             model_uri=args.model_uri,
-            imagery=dict.fromkeys([entry["name"] for entry in inputs], args.image_uri),
-            bbox=bbox,
-            zoom=args.zoom,
+            imagery=sample.tms_urls,
+            bbox=[ring[0][0], ring[0][1], ring[2][0], ring[2][1]],
+            zoom=sample.zoom,
             confidence_threshold=args.confidence_threshold,
             iou_threshold=args.iou_threshold,
             min_class_value=args.min_class_value,

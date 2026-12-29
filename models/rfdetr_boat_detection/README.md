@@ -114,7 +114,8 @@ threshold), the 95% intervals of the AP50 and F1 differences include zero.
 - `fair:preview` allows zoom 20 only, the one resolution that was tested. Other zooms are resampled
   to 0.1493 m per pixel first, which doesn't add detail: at zoom 19 and below small boats get few
   pixels.
-- A zoom 20 tile pixel covers 0.1493 m x cos(latitude) on the ground: 0.140 m at 20° and 0.114 m at
+- The model reads drone imagery as fAIr serves it: web map tiles in Web Mercator (EPSG:3857). A
+  zoom 20 tile pixel covers 0.1493 m x cos(latitude) on the ground: 0.140 m at 20° and 0.114 m at
   40° latitude. Prediction doesn't correct for latitude, so boats far from the equator look larger
   than in the training chips of the other coasts, which were warped to 0.1493 m on the ground.
 - Boxes are axis-aligned, not rotated to the boat. Boats that touch or are moored side by side can

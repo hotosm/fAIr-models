@@ -10,22 +10,22 @@
     "type": "Polygon",
     "coordinates": [
       [
-        [7.431694, 10.469302],
-        [7.43416, 10.469302],
-        [7.43416, 10.470752],
-        [7.431694, 10.470752],
-        [7.431694, 10.469302]
+        [-0.239289, 5.612576],
+        [-0.23381, 5.612576],
+        [-0.23381, 5.618029],
+        [-0.239289, 5.618029],
+        [-0.239289, 5.612576]
       ]
     ]
   },
-  "bbox": [7.431694, 10.469302, 7.43416, 10.470752],
+  "bbox": [-0.239289, 5.612576, -0.23381, 5.618029],
   "properties": {
-    "title": "Kaduna drains fine-tune example",
-    "description": "Every drain in the Kaduna Cbn Quarters drone image (Kaduna, Nigeria; shamaki via OpenAerialMap, May 2025, CC BY 4.0), traced by hand on the image. Nigeria is not in the base model's training data. Lines tagged covered=yes are culverts and slab-covered drains, which the pipeline leaves out of training and scoring.",
-    "datetime": "2025-05-29T00:00:00Z",
+    "title": "Akweteman drains fine-tune example",
+    "description": "Drains of part of Akweteman, Accra, Ghana, on the Open Cities Africa drone image (GFDRR via OpenAerialMap, October 2018, 3 cm, CC BY-SA 4.0). The base model trained on Dar es Salaam, Tanzania only. About 3.4 km of open drain; as much again is tagged as a culvert or covered, which the pipeline leaves out of training and scoring.",
+    "datetime": "2018-10-06T00:00:00Z",
     "dataset:zoom": 20,
-    "dataset:labels": 24,
-    "label:description": "Drain centrelines traced on the imagery, CC BY 4.0.",
+    "dataset:labels": 170,
+    "label:description": "OpenStreetMap drain and ditch centrelines with their tags, © OpenStreetMap contributors, ODbL 1.0.",
     "label:type": "vector",
     "label:properties": ["class"],
     "label:classes": [
@@ -40,15 +40,15 @@
   "links": [
     {
       "rel": "xyz",
-      "href": "https://tiles.openaerialmap.org/6a063f1eaadd51d1db86b61f/0/6a063f1eaadd51d1db86b620/{z}/{x}/{y}",
-      "title": "OpenAerialMap - Kaduna Cbn Quarters"
+      "href": "https://tiles.openaerialmap.org/5bb9323e9ed15b0006d24f33/0/5bb9323e9ed15b0006d24f34/{z}/{x}/{y}",
+      "title": "OpenAerialMap - Akweteman, Accra"
     }
   ],
   "assets": {
     "labels": {
-      "href": "https://huggingface.co/dexsholex/unet-drainage-channels/resolve/1cf55cf1c0f3a9e316ab1f9a52b2da6c38c065df/kaduna_cbn_drains.geojson",
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/unet_drainage_channels/finetune-labels.geojson",
       "type": "application/geo+json",
-      "title": "Drains traced on the Kaduna Cbn Quarters image",
+      "title": "OpenStreetMap drains in Akweteman",
       "roles": ["labels"]
     }
   }

@@ -148,6 +148,30 @@ roadside drains is unlike the Dar es Salaam neighbourhoods the model learned fro
 it shows that the model needs local labels before it is used on a new kind of street,
 which is what fine-tuning in fAIr is for.
 
+### Fine-tuning test in Accra
+
+The released weights were finetuned on the fine-tune example, a block of 16 x 16 tiles in
+Akweteman, Accra, with this pipeline's `train_model` and its defaults: 206 zoom 20 chips
+with 3.4 km of open drain from OpenStreetMap, in 66 minutes on a laptop CPU that was
+running another job. Both sets of weights were then scored on the 865 Akweteman chips
+outside the block, leaving out the chips next to it.
+
+| Tolerance | F1 before | F1 after | Completeness before | Completeness after | Correctness before | Correctness after |
+| --------- | --------- | -------- | ------------------- | ------------------ | ------------------ | ----------------- |
+| 1 m       | 0.242     | 0.483    | 0.390               | 0.594              | 0.176              | 0.408             |
+| 2 m       | 0.383     | 0.559    | 0.618               | 0.689              | 0.277              | 0.471             |
+| 4 m       | 0.439     | 0.594    | 0.715               | 0.735              | 0.317              | 0.499             |
+
+Pixel IoU of the drain mask went from 0.078 to 0.214. In the images looked at, the
+finetuned model draws fewer false lines between houses. The gain is largest within 1 m,
+so part of it is learning where the mappers of this area draw the line. This is one
+training run, scored in the same neighbourhood and drone image it was finetuned on, so
+it says nothing about other parts of Accra.
+
+A few chips are not enough. Trained on 12 chips of the Kaduna estate and scored on its
+other 23, one run lowered F1 within 2 m from 0.150 to 0.015. Label a few kilometres of
+open drain, not a few streets.
+
 What each training step added was measured in the pilot on Accra, with an earlier
 score on the predicted mask (F1 of mapped length found within 1 m of the mask and of
 mask pixels within 1 m of a mapped drain, threshold 0.3). It is not comparable with
@@ -210,6 +234,9 @@ and an AdamW learning rate of 0.0001 that decays to zero on a cosine schedule, w
 the labels sliding from the second epoch. With only a handful of labelled chips,
 `freeze_encoder` trains the decoder alone.
 
+Batch normalisation keeps the released model's running statistics: re-estimated from the
+few chips of a finetune, they no longer fit the network when it predicts.
+
 Labels are lines. A label's `width` tag, in metres, sets how wide it is drawn (1 m
 without one). A label tagged `tunnel=culvert`, `tunnel=yes`, `covered=yes` or with a
 negative `layer` is treated as covered: it is left out of the loss and the scores, so
@@ -242,7 +269,8 @@ the base model.
   may be real drains that are not mapped; that was not checked.
 - Trained on one city. Results differ a lot between neighbourhoods of Accra and are
   poor in the Kaduna estate, where most drains are covered; finetune on local labels
-  before relying on it elsewhere.
+  before relying on it elsewhere, and on more than a few chips: finetuning on 12 chips
+  of that estate made it worse.
 - Zoom 20 only. Chips must be 256 x 256 pixels.
 - Lines are traced chip by chip, so a drain that crosses several chips comes back as
   one line per chip, with small gaps or steps at the chip edges. A wide channel comes

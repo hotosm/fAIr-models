@@ -471,7 +471,7 @@
       "rel": "fair:finetune-example",
       "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/unet_drainage_channels/finetune-example.json",
       "type": "application/geo+json",
-      "title": "Kaduna drains fine-tune example"
+      "title": "Akweteman drains fine-tune example"
     }
   ]
 }

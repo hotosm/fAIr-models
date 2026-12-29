@@ -7,7 +7,6 @@ from pathlib import Path
 from typing import Annotated, Any
 
 import mlflow
-import torch
 from zenml import log_metadata, pipeline, step
 
 from fair.inference import predict_in_blocks
@@ -165,6 +164,8 @@ def train_model(
     base_model_id: str | None = None,
     dataset_id: str | None = None,
 ) -> Annotated[bytes, "trained_model_artifact"]:
+    import torch
+
     from . import train
 
     epochs = int(hyperparameters.get("epochs", 10))
@@ -285,6 +286,8 @@ def export_onnx(
     hyperparameters: dict[str, Any],
     num_classes: int = 2,
 ) -> Annotated[bytes, "onnx_model"]:
+    import torch
+
     from . import train
 
     model = train.load_model(io.BytesIO(trained_model), torch.device("cpu"))

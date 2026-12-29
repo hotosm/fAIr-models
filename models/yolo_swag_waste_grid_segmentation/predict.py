@@ -37,6 +37,8 @@ def postprocess(output: Any) -> list[dict[str, Any]]:
 def predict(
     session: Any, input_images: dict[str, str], params: dict[str, Any], bbox: list[float] | None = None
 ) -> dict[str, Any]:
+    import math
+
     import numpy as np
     import rasterio
     from PIL import Image
@@ -79,7 +81,8 @@ def predict(
             xs = [bounds.left, bounds.left, bounds.right, bounds.right]
             ys = [bounds.bottom, bounds.top, bounds.bottom, bounds.top]
             px, py = to_proj.transform(xs, ys)
-            bounds_proj = (min(px), min(py), max(px), max(py))
+            origin_x, origin_y = (math.floor(min(v) / cell_size_m) * cell_size_m for v in (px, py))
+            bounds_proj = (origin_x, origin_y, max(px), max(py))
 
             grid = build_grid_gdf(bounds_proj, cell_size_m, target_crs)
             if bbox is not None:

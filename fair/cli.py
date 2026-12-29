@@ -22,6 +22,7 @@ from fair.stac.constants import (
     BASE_MODELS_COLLECTION,
     DATASETS_COLLECTION,
     LOCAL_MODELS_COLLECTION,
+    PREDICTIONS_COLLECTION,
 )
 from fair.stac.inputs import IMAGE_INPUT
 
@@ -44,7 +45,7 @@ app.add_typer(knative_app, name="knative")
 
 _NAMESPACE_HELP = "KNative namespace (default: $FAIR_KNATIVE_NAMESPACE, else 'predict')"
 
-_COLLECTIONS = {BASE_MODELS_COLLECTION, DATASETS_COLLECTION, LOCAL_MODELS_COLLECTION}
+_COLLECTIONS = {BASE_MODELS_COLLECTION, DATASETS_COLLECTION, LOCAL_MODELS_COLLECTION, PREDICTIONS_COLLECTION}
 
 
 def _client() -> "FairClient":
@@ -116,7 +117,10 @@ def dataset_build(
         str | None,
         typer.Option(help="OSM tag keys or key=value pairs, comma-separated (default: the model's fair:osm_tags)"),
     ] = None,
-    geometry_type: Annotated[str | None, typer.Option(help="point | line | polygon")] = None,
+    geometry_type: Annotated[
+        list[str] | None,
+        typer.Option(help="point | line | polygon, repeatable (default: the model's with --from-preview, or polygon)"),
+    ] = None,
     tasks: Annotated[str | None, typer.Option(help="Comma-separated label tasks")] = None,
     keywords: Annotated[str | None, typer.Option(help="Comma-separated keywords")] = None,
     osm_url: Annotated[
@@ -145,11 +149,9 @@ def dataset_build(
             tms_urls = {name: tms for name in tms_urls}
         resolved_zoom = zoom or sample.zoom
         aoi_geojson = json.loads(aoi.read_text()) if aoi else sample.aoi
-        if geometry_type is None and len(sample.geometry_types) > 1:
-            raise typer.BadParameter(f"the model accepts {sample.geometry_types}; pick one with --geometry-type")
-        if geometry_type is not None and geometry_type not in sample.geometry_types:
+        if geometry_type is not None and not set(geometry_type) <= set(sample.geometry_types):
             raise typer.BadParameter(f"the model accepts {sample.geometry_types} labels, not {geometry_type}")
-        default_tasks, default_geometry = sample.tasks, sample.geometry_types[0]
+        default_tasks, default_geometry = sample.tasks, sample.geometry_types
         default_osm_tags, default_keywords = sample.osm_tags, sample.keywords
         resolved_title = title or f"{model_item['id']}-sample"
     else:
@@ -158,9 +160,9 @@ def dataset_build(
         tms_urls = {IMAGE_INPUT: tms}
         resolved_zoom = zoom
         aoi_geojson = json.loads(aoi.read_text())
-        default_tasks, default_geometry = ["semantic-segmentation"], "polygon"
+        default_tasks, default_geometry = ["semantic-segmentation"], ["polygon"]
         default_osm_tags, default_keywords = {"building": ["*"]}, ["building"]
-        resolved_title = title or f"{aoi.stem}-{geometry_type or default_geometry}"
+        resolved_title = title or f"{aoi.stem}-{'-'.join(geometry_type or default_geometry)}"
     resolved_geometry = geometry_type or default_geometry
     label_tasks = [t.strip() for t in tasks.split(",") if t.strip()] if tasks else default_tasks
 
@@ -186,7 +188,7 @@ def dataset_build(
     keyword_list: list[str] = (
         [k.strip() for k in keywords.split(",") if k.strip()]
         if keywords
-        else [*dict.fromkeys([*default_keywords, *label_tasks, resolved_geometry])]
+        else [*dict.fromkeys([*default_keywords, *label_tasks])]
     )
     user_id = os.environ.get("FAIR_USER_ID", "anonymous")
     data_dir = out if from_preview is not None else out / resolved_title
@@ -196,7 +198,7 @@ def dataset_build(
         aoi=aoi_geojson,
         zoom=resolved_zoom,
         out_dir=str(data_dir),
-        geometry_type=resolved_geometry,
+        geometry_types=resolved_geometry,
         osm_tags=tag_filter,
         osm_api_url=osm_api,
         osm_engine=osm_engine,
@@ -220,7 +222,7 @@ def dataset_build(
         bbox=built.bbox,
         source_imagery=next(url for name, url in tms_urls.items() if name != PRE_INPUT),
         imagery_hrefs=tms_urls,
-        geometry_type=resolved_geometry,  # type: ignore[arg-type]
+        geometry_types=built.geometry_types,  # type: ignore[arg-type]
         license_id=license_id,
     )
 

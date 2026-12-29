@@ -11,6 +11,7 @@ from fair.stac.collections import (
     create_base_models_collection,
     create_datasets_collection,
     create_local_models_collection,
+    create_predictions_collection,
 )
 from fair.stac.versioning import normalize_version_link_hrefs, prepare_api_links
 
@@ -60,6 +61,7 @@ class StacApiBackend:
             create_base_models_collection(),
             create_local_models_collection(),
             create_datasets_collection(),
+            create_predictions_collection(),
         ):
             self._upsert_collection(collection)
 
@@ -70,6 +72,8 @@ class StacApiBackend:
             resp = self._http.put(f"{self._stac_api_url}/collections/{collection.id}", json=body)
         elif existing.status_code == 404:
             resp = self._http.post(f"{self._stac_api_url}/collections", json=body)
+            if resp.status_code == 409:  # Another client created it after the GET.
+                resp = self._http.put(f"{self._stac_api_url}/collections/{collection.id}", json=body)
         else:
             existing.raise_for_status()
             return

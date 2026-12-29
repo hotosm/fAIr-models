@@ -173,21 +173,22 @@ map, at which zoom and on which imagery. Set it to a place where the model works
 
 ```json title="fair:preview (dinov3_convnext_buildings)"
 "fair:preview": {
-    "center": [85.5203, 27.6349],
-    "zoom": {"recommended": 19, "min": 18, "max": 21},
+    "center": [-13.2372, 8.4753],
+    "zoom": {"recommended": 19, "min": 19, "max": 21},
     "imagery": {
-        "url": "https://tiles.openaerialmap.org/.../{z}/{x}/{y}",
+        "url": "https://api.imagery.hotosm.org/raster/collections/openaerialmap/items/69075f1de47603686de24fe8/tiles/WebMercatorQuad/{z}/{x}/{y}?assets=visual",
         "type": "tms",
-        "name": "OpenAerialMap - Banepa",
+        "name": "OpenAerialMap - Freetown",
         "attribution": "OpenAerialMap"
     },
-    "place": {"name": "Banepa", "country": "Nepal", "country_code": "NP"}
+    "place": {"name": "Freetown", "country": "Sierra Leone", "country_code": "SL"}
 }
 ```
 
-Set `zoom.recommended` to the zoom whose resolution is closest to the model's `gsd`. At zoom z,
-one pixel covers 156543 x cos(latitude) / 2^z meters: about 0.30 m at zoom 19 and 0.04 m at zoom
-22 on the equator. Set `min` and `max` to the range you checked the model on, and pick preview
+Set `zoom.recommended` to the zoom whose resolution is closest to the model's `gsd`. At zoom z, one
+pixel covers 156543 x cos(latitude) / 2^z meters: about 0.30 m at zoom 19 and 0.04 m at zoom 22 on
+the equator. Set `min` and `max` to the zooms you checked the model on. Try-now must return within
+60 seconds at each of them, cold start excluded; [CI](model.md#ci-checks) times `min`. Pick preview
 imagery at least as fine as `gsd`. The waste model (`gsd` 0.037) opens at zoom 22; at zoom 19 it
 flags rooftops and streets as waste
 ([README](https://github.com/hotosm/fAIr-models/blob/develop/models/yolo_swag_waste_grid_segmentation/README.md)).
@@ -232,9 +233,11 @@ trains on share at least one keyword.
 ## fair:label_geometry_types
 
 By default a model trains only on labels of its geometry keyword. A model that trains on more
-label geometries lists all of them, its keyword included, in `fair:label_geometry_types`.
-Datasets with another geometry fail the compatibility check, which runs when a fine-tune starts
-and when `just validate` checks the sample.
+label geometries lists all of them, its keyword included, in `fair:label_geometry_types`. A
+dataset lists the geometries of its labels in its own keywords, and one dataset can hold several,
+such as tree points and tree group polygons. A dataset with a geometry the model doesn't list fails
+the compatibility check, which runs when a fine-tune starts and when `just validate` checks the
+sample.
 
 ```json title="A tree detector that also trains on points"
 "keywords": ["tree", "object-detection", "polygon"],
@@ -243,10 +246,10 @@ and when `just validate` checks the sample.
 
 ## mlm:total_parameters and fair:flops
 
-| Property               | Value                                                                                                                                                 |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `mlm:total_parameters` | Number of floating-point weights in the ONNX model's initializers                                                                                     |
-| `fair:flops`           | Floating-point operations (twice the multiply-accumulate count) of the first ONNX session run that `predict` makes on the sample, for the whole batch |
+| Property               | Value                                                                                                                                                        |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `mlm:total_parameters` | Number of floating-point weights in the ONNX model's initializers                                                                                            |
+| `fair:flops`           | Floating-point operations (twice the multiply-accumulate count) of the first ONNX session run that `predict` makes on the try-now tiles, for the whole batch |
 
 For a trainable model, CI measures both on the `model` asset and fails on a mismatch. The first
 CI run fails and prints the exact measured values in the log of the benchmark step of

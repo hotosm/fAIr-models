@@ -11,6 +11,7 @@ import pystac
 from fair.bundle import LABELS_LAYER
 from fair.stac.constants import (
     BASE_MODEL_EXTENSIONS,
+    COG_MEDIA_TYPE,
     CONTAINER_REGISTRIES,
     DATACUBE_SCHEMA,
     DATASET_EXTENSIONS,
@@ -18,11 +19,14 @@ from fair.stac.constants import (
     OCI_IMAGE_INDEX_TYPE,
     PARQUET_MEDIA_TYPE,
     PMTILES_MEDIA_TYPE,
+    SCIENTIFIC_SCHEMA,
+    TABLE_SCHEMA,
     TILED_ASSETS_SCHEMA,
     WEB_MAP_LINKS_SCHEMA,
 )
-from fair.stac.inputs import input_chips_asset, input_imagery_title
+from fair.stac.inputs import imagery_item_href, input_chips_asset, input_imagery_title
 from fair.stac.location import coverage_from_bbox, place_from_center
+from fair.stac.validators import GEOMETRY_GEOJSON_TYPES
 from fair.stac.versioning import add_version_links
 
 
@@ -54,12 +58,15 @@ class DatasetItemParams:
     imagery_hrefs: dict[str, str] | None = None
     self_href: str | None = None
     predecessor_version_href: str | None = None
-    geometry_type: Literal["point", "line", "polygon"] | None = None
+    geometry_types: list[Literal["point", "line", "polygon"]] | None = None
     bundle_hrefs: dict[str, str] | None = None
+    label_count: int | None = None
     chip_size: int | None = None
     neighbour_rings: int | None = None
     negative_sample_percent: int | None = None
     labels_outside_imagery: int | None = None
+    label_overviews: list[dict[str, Any]] | None = None
+    page_url: str | None = None
 
 
 CheckpointArtifactType = Literal[
@@ -215,8 +222,10 @@ def _raster_bands_from_model_input(mlm_input: list[dict[str, Any]]) -> list[dict
 _BUNDLE_ASSETS: dict[str, tuple[str, list[str], str]] = {
     "labels_parquet": (PARQUET_MEDIA_TYPE, ["labels"], "Labels (GeoParquet)"),
     "tiles_parquet": (PARQUET_MEDIA_TYPE, ["metadata"], "Tile index (GeoParquet)"),
+    "imagery": (COG_MEDIA_TYPE, ["data"], "Imagery (GeoTIFF)"),
     "imagery_pmtiles": (PMTILES_MEDIA_TYPE, ["data"], "Imagery (PMTiles)"),
     "labels_pmtiles": (PMTILES_MEDIA_TYPE, ["labels", "overview"], "Labels (PMTiles)"),
+    "thumbnail": ("image/webp", ["thumbnail"], "Thumbnail"),
 }
 
 
@@ -236,6 +245,8 @@ def add_bundle_links(item: pystac.Item) -> None:
 
 _WEB_MERCATOR_HALF_WIDTH_M = 20037508.342789244
 _OGC_STANDARD_PIXEL_M = 0.00028
+# A dataset wider than this holds several places, so its centre names none of them.
+MAX_PLACE_DEGREES = 0.25
 _CHIPS_TILE_MATRIX_SET = "fAIrChips"
 
 
@@ -271,6 +282,20 @@ def _add_chips_tile_grid(
     item.stac_extensions.append(TILED_ASSETS_SCHEMA)
 
 
+def add_citation(item: pystac.Item, year: int, title: str, page_url: str) -> None:
+    """Set `sci:citation`, with the item's first provider as the author."""
+    author = item.properties["providers"][0]["name"]
+    item.properties["sci:citation"] = f"{author} ({year}). {title}. fAIr. {page_url}"
+    item.stac_extensions.append(SCIENTIFIC_SCHEMA)
+
+
+def add_imagery_item_links(item: pystac.Item, imagery_hrefs: dict[str, str]) -> None:
+    """Link the STAC item of each input's imagery, when it comes from OpenAerialMap."""
+    for input_name, href in imagery_hrefs.items():
+        if item_href := imagery_item_href(href):
+            item.add_link(pystac.Link(rel="derived_from", target=item_href, title=input_imagery_title(input_name)))
+
+
 def build_dataset_item(
     label_type: Literal["vector", "raster"],
     label_tasks: list[str],
@@ -298,15 +323,18 @@ def build_dataset_item(
     imagery_hrefs: dict[str, str] | None = None,
     self_href: str | None = None,
     predecessor_version_href: str | None = None,
-    geometry_type: Literal["point", "line", "polygon"] | None = None,
+    geometry_types: list[Literal["point", "line", "polygon"]] | None = None,
     bundle_hrefs: dict[str, str] | None = None,
     gsd: float | None = None,
+    label_count: int | None = None,
     chip_size: int | None = None,
     chips_zoom: int | None = None,
     chip_name_template: str | None = None,
     neighbour_rings: int | None = None,
     negative_sample_percent: int | None = None,
     labels_outside_imagery: int | None = None,
+    label_overviews: list[dict[str, Any]] | None = None,
+    page_url: str | None = None,
 ) -> pystac.Item:
     _validate_providers(providers)
     if not chips_hrefs:
@@ -328,6 +356,9 @@ def build_dataset_item(
         if not label_properties:
             raise ValueError("vector labels need label_classes naming the feature properties that hold the classes")
 
+    if geometry_types is not None:
+        keywords = [k for k in keywords if k not in GEOMETRY_GEOJSON_TYPES] + geometry_types
+
     properties: dict[str, Any] = {
         "title": title,
         "description": description,
@@ -341,14 +372,15 @@ def build_dataset_item(
         "deprecated": deprecated,
         "providers": providers,
     }
+    west, south, east, north = bbox
+    if max(east - west, north - south) <= MAX_PLACE_DEGREES:
+        properties["fair:location"] = place_from_center((west + east) / 2, (south + north) / 2)
     if chip_count is not None:
         properties["fair:chip_count"] = chip_count
     if gsd is not None:
         properties["gsd"] = gsd
     if source_imagery is not None:
         properties["fair:source_imagery"] = source_imagery
-    if geometry_type is not None:
-        properties["fair:geometry_type"] = geometry_type
     if neighbour_rings is not None:
         properties["fair:neighbour_rings"] = neighbour_rings
     if negative_sample_percent is not None:
@@ -365,6 +397,8 @@ def build_dataset_item(
     now_str = now.isoformat()
     properties["created"] = now_str
     properties["updated"] = now_str
+    if label_overviews:
+        properties["label:overviews"] = label_overviews
 
     item = pystac.Item(
         id=resolved_id,
@@ -374,11 +408,14 @@ def build_dataset_item(
         properties=properties,
         stac_extensions=list(DATASET_EXTENSIONS),
     )
+    if page_url is not None:
+        add_citation(item, now.year, f"{title}, version {version}", page_url)
     if chip_size is not None and chips_zoom is not None and chip_name_template is not None:
         _add_chips_tile_grid(item, chips_hrefs, chip_size, chips_zoom, chip_name_template)
 
     for input_name, href in (imagery_hrefs or {}).items():
         item.add_link(pystac.Link(rel="source", target=href, title=input_imagery_title(input_name)))
+    add_imagery_item_links(item, imagery_hrefs or {})
 
     for input_name, href in chips_hrefs.items():
         item.add_asset(
@@ -400,11 +437,14 @@ def build_dataset_item(
         ),
     )
     for key, href in (bundle_hrefs or {}).items():
-        base = "imagery_pmtiles" if key.startswith("imagery_pmtiles") else key
+        base = next((name for name in ("imagery_pmtiles", "imagery") if key.startswith(name)), key)
         media_type, roles, asset_title = _BUNDLE_ASSETS[base]
         if key != base:
-            asset_title = f"{asset_title}, input {key.removeprefix('imagery_pmtiles_')}"
+            asset_title = f"{asset_title}, input {key.removeprefix(f'{base}_')}"
         item.add_asset(key, pystac.Asset(href=href, media_type=media_type, roles=roles, title=asset_title))
+    if label_count is not None and "labels_parquet" in item.assets:
+        item.assets["labels_parquet"].extra_fields["table:row_count"] = label_count
+        item.stac_extensions.append(TABLE_SCHEMA)
     if download_href:
         item.add_asset(
             "download",

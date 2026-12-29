@@ -338,9 +338,10 @@ def validate_compatibility(
 
     geom_types = set(schema.get("allowed_geometry_types", []))
     model_geom = set(accepted_label_geometries(base_model_item.properties))
-    dataset_geometry = dataset_item.properties.get("fair:geometry_type")
-    dataset_geom = {dataset_geometry} if dataset_geometry else dataset_keywords & geom_types
-    if model_geom and dataset_geom and not model_geom & dataset_geom:
+    dataset_geom = dataset_keywords & geom_types
+    if dataset_item.properties.get("label:type") == "vector" and not dataset_geom:
+        errors.append(f"Vector dataset has no geometry keyword: one of {sorted(geom_types)}")
+    if model_geom and dataset_geom and not dataset_geom <= model_geom:
         errors.append(f"Geometry type mismatch: model={sorted(model_geom)}, dataset={sorted(dataset_geom)}")
 
     chips_assets = dataset_chips_assets(base_model_item, dataset_item)

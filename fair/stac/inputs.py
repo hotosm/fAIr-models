@@ -12,6 +12,11 @@ SINGLE_CHIPS_ASSET = "chips"
 IMAGE_INPUT = "image"
 # Input names become asset keys and storage paths, so they are restricted to slugs.
 INPUT_NAME_PATTERN = re.compile(r"[a-z0-9][a-z0-9_-]*")
+HOT_IMAGERY_STAC_URL = "https://api.imagery.hotosm.org/stac"
+HOT_IMAGERY_TILE_PATTERN = re.compile(
+    r"https://(?:api|tiles)\.imagery\.hotosm\.org/raster/collections/([\w-]+)/"
+    r"(?:items/([\w-]+)/|tiles/[^?]*\?(?:.*&)?ids=([\w-]+)(?:&|$))"
+)
 
 
 def input_names(model_item: pystac.Item) -> list[str]:
@@ -41,6 +46,12 @@ def require_imagery_for_inputs(model_item: pystac.Item, imagery_names: Iterable[
 
 def input_chips_asset(input_name: str) -> str:
     return f"{INPUT_CHIPS_ASSET_PREFIX}{input_name}"
+
+
+def imagery_item_href(tile_url: str) -> str | None:
+    """The STAC item of a HOT imagery (OpenAerialMap) tile URL, with the imagery's provider, date and license."""
+    match = HOT_IMAGERY_TILE_PATTERN.match(tile_url)
+    return f"{HOT_IMAGERY_STAC_URL}/collections/{match[1]}/items/{match[2] or match[3]}" if match else None
 
 
 def input_imagery_title(input_name: str) -> str:

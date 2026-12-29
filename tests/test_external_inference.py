@@ -62,6 +62,7 @@ def test_generic_step_calls_the_entrypoint_with_local_chips(monkeypatch, tmp_pat
     )
     monkeypatch.setitem(sys.modules, "author_models", author)
     monkeypatch.setattr(serve_base, "load_session", lambda uri: f"session:{uri}")
+    (tmp_path / "OAM-1-1-19.tif").write_bytes(b"")
     monkeypatch.setattr(data_utils, "resolve_directory", lambda href: tmp_path if href == "s3://b/chips" else None)
 
     result = steps.run_inference.entrypoint(

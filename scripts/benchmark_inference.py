@@ -1,4 +1,4 @@
-"""Time predict on 25 sample chips in the inference image (time); report time, parameters and FLOPs (report)."""
+"""Time predict on the tiles a try-now request sends, in the inference image (time); report time, parameters, FLOPs."""
 
 import argparse
 import contextlib
@@ -14,47 +14,43 @@ from pathlib import Path
 from typing import Any
 from urllib.request import urlopen
 
-TILES = 25
+GRID = 5  # try-now predicts on a 5 x 5 tile grid (fAIr frontend TRY_FAIR_GRID_SIZE)
 REPEATS = 3
-LIMIT_SECONDS = 120  # reported, not enforced, until every model meets it
+LIMIT_SECONDS = 60
 
 
-def chips_dir(sample: Path, input_name: str) -> Path:
-    from fair.stac.inputs import IMAGE_INPUT, SINGLE_CHIPS_ASSET, input_chips_asset
+def preview_tiles(item: dict[str, Any], out_dir: Path) -> tuple[dict[str, str], list[float]]:
+    """Download the GRID x GRID tiles try-now sends at the fair:preview centre and minimum zoom, per input."""
+    import asyncio
+    import copy
 
-    if input_name == IMAGE_INPUT and (sample / SINGLE_CHIPS_ASSET).is_dir():
-        return sample / SINGLE_CHIPS_ASSET
-    return sample / input_chips_asset(input_name)
+    from geomltoolkits.downloader.tms import download_tiles
 
+    from fair.datasets import preview_sample
 
-def central_chips(sample: Path, input_names: list[str], out_dir: Path) -> list[float]:
-    """Link the TILES sample chips nearest the sample's centre into out_dir/<input>; return their bbox."""
-    import rasterio
-    from rasterio.warp import transform_bounds
+    slowest = copy.deepcopy(item)
+    zoom = slowest["properties"]["fair:preview"]["zoom"]
+    zoom["recommended"] = zoom["min"]
+    sample = preview_sample(slowest, GRID)
+    ring = sample.aoi["coordinates"][0]
+    bbox = [ring[0][0], ring[0][1], ring[2][0], ring[2][1]]
 
-    bounds = {}
-    for chip in chips_dir(sample, input_names[0]).glob("*.tif"):
-        with rasterio.open(chip) as source:
-            bounds[chip.name] = transform_bounds(source.crs, "EPSG:4326", *source.bounds)
-    if len(bounds) < TILES:
-        raise RuntimeError(
-            f"{chips_dir(sample, input_names[0])} holds {len(bounds)} chips; the benchmark needs {TILES}"
+    async def download() -> list[str]:
+        return await asyncio.gather(
+            *(
+                download_tiles(
+                    tms=url, zoom=sample.zoom, out=str(out_dir / name), bbox=bbox, georeference=True, max_failures=0
+                )
+                for name, url in sample.tms_urls.items()
+            )
         )
-    west, south, east, north = zip(*bounds.values(), strict=True)
-    centre = ((min(west) + max(east)) / 2, (min(south) + max(north)) / 2)
-    nearest = sorted(
-        bounds, key=lambda n: math.dist(centre, ((bounds[n][0] + bounds[n][2]) / 2, (bounds[n][1] + bounds[n][3]) / 2))
-    )
-    names = nearest[:TILES]
-    for input_name in input_names:
-        (out_dir / input_name).mkdir()
-        for name in names:
-            chip = chips_dir(sample, input_name) / name
-            if not chip.is_file():
-                raise RuntimeError(f"{chip} is missing; every input needs the same chip names")
-            (out_dir / input_name / name).symlink_to(chip.resolve())
-    chosen = [bounds[name] for name in names]
-    return [min(b[0] for b in chosen), min(b[1] for b in chosen), max(b[2] for b in chosen), max(b[3] for b in chosen)]
+
+    chips = dict(zip(sample.tms_urls, asyncio.run(download()), strict=True))
+    for name, chips_dir in chips.items():
+        count = len(list(Path(chips_dir).glob("*.tif")))
+        if count != GRID * GRID:
+            raise RuntimeError(f"input {name}: got {count} of {GRID * GRID} preview tiles at zoom {sample.zoom}")
+    return chips, bbox
 
 
 class RecordingSession:
@@ -78,13 +74,11 @@ def time_predict(args: argparse.Namespace) -> None:
 
     item = json.loads(Path(args.stac_item).read_text())
     params = inference_params(item["properties"]["mlm:hyperparameters"])
-    input_names = [entry["name"] for entry in item["properties"]["mlm:input"]]
     pipeline = importlib.import_module(args.model_module)
     session = RecordingSession(load_session(args.model_uri))
 
     with tempfile.TemporaryDirectory() as tmp:
-        bbox = central_chips(Path(args.sample), input_names, Path(tmp))
-        chips = {name: str(Path(tmp) / name) for name in input_names}
+        chips, bbox = preview_tiles(item, Path(tmp))
         kwargs = {"bbox": bbox} if "bbox" in inspect.signature(pipeline.predict).parameters else {}
         pipeline.predict(session, chips, params, **kwargs)
         seconds = []
@@ -165,13 +159,13 @@ def report(args: argparse.Namespace) -> None:
         "fair:flops": count_flops(model, result["first_pass"]),
     }
     print("| | |\n|---|---|")
-    print(f"| Predict on {TILES} sample chips, median of {len(seconds)} | {median:.2f} s |")
+    print(f"| Try-now predict, {GRID} x {GRID} tiles at the minimum zoom, median of {len(seconds)} | {median:.2f} s |")
     print(f"| Forward passes | {result['forward_passes']} |")
     print(f"| Parameters | {measured['mlm:total_parameters'] / 1e6:.2f} M |")
     print(f"| FLOPs per forward pass at {result['first_pass']} | {measured['fair:flops'] / 1e9:.1f} G |")
-    if median > LIMIT_SECONDS:
-        print(f"\nOver budget: predict took {median:.1f} s on {TILES} chips; the budget is {LIMIT_SECONDS} s.")
     errors = item_mismatches(json.loads(Path(args.stac_item).read_text())["properties"], measured)
+    if median > LIMIT_SECONDS:
+        errors.append(f"try-now predict took {median:.1f} s; it must return within {LIMIT_SECONDS} s")
     if errors:
         raise SystemExit("\n".join(errors))
 
@@ -184,7 +178,6 @@ def main() -> None:
     timing.add_argument("--model-module", required=True)
     timing.add_argument("--model-uri", required=True)
     timing.add_argument("--stac-item", required=True)
-    timing.add_argument("--sample", required=True, help="the model's sample, unpacked by fair.sample.unpack_sample")
     timing.add_argument("--output", required=True)
     timing.set_defaults(func=time_predict)
 

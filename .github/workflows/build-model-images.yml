@@ -19,7 +19,11 @@ on:
   workflow_dispatch:
     inputs:
       fair_py_ops_version:
-        description: "fair-py-ops release to build and test every model with, without pushing images (empty: each Dockerfile's pin)"
+        description: "fair-py-ops release to build and test every model with, without pushing images unless pr is set (empty: each Dockerfile's pin)"
+        required: false
+        type: string
+      pr:
+        description: "Pull request number, forks included, whose changed models are built and pushed as pr-<N> images"
         required: false
         type: string
 
@@ -27,15 +31,18 @@ env:
   REGISTRY: ghcr.io
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.pr }}
   cancel-in-progress: true
 
 jobs:
   detect:
     runs-on: ubuntu-latest
     # timeout-minutes: 5
+    permissions:
+      contents: read
     outputs:
       matrix: ${{ steps.models.outputs.matrix }}
+      pr_head: ${{ steps.pr.outputs.head }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,6 +50,17 @@ jobs:
       - name: Fetch base ref
         if: github.event_name == 'pull_request'
         run: git fetch origin ${{ github.event.pull_request.base.ref }}
+      - name: Use the pull request's models
+        id: pr
+        if: inputs.pr
+        env:
+          PR: ${{ inputs.pr }}
+        run: |
+          [[ "$PR" =~ ^[0-9]+$ ]]
+          git fetch origin "pull/$PR/head"
+          git checkout --no-overlay FETCH_HEAD -- models/
+          echo "base=$(git merge-base HEAD FETCH_HEAD)" >> "$GITHUB_OUTPUT"
+          echo "head=$(git rev-parse FETCH_HEAD)" >> "$GITHUB_OUTPUT"
       - uses: astral-sh/setup-uv@v8.0.0
         with:
           python-version: "3.13"
@@ -52,10 +70,10 @@ jobs:
         run: echo "matrix=$(uv run python .github/scripts/detect_models.py)" >>
           $GITHUB_OUTPUT
         env:
-          EVENT_NAME: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          EVENT_NAME: ${{ inputs.pr && 'pull_request' || github.event_name }}
+          BASE_SHA: ${{ steps.pr.outputs.base || github.event.pull_request.base.sha }}
           BEFORE_SHA: ${{ github.event.before }}
-          HEAD_SHA: ${{ github.sha }}
+          HEAD_SHA: ${{ steps.pr.outputs.head || github.sha }}
 
   build:
     needs: detect
@@ -70,6 +88,20 @@ jobs:
       matrix: ${{ fromJson(needs.detect.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Use the pull request's models
+        if: inputs.pr
+        env:
+          HEAD_SHA: ${{ needs.detect.outputs.pr_head }}
+          NAME: ${{ matrix.name }}
+          VERSION: ${{ matrix.version }}
+        run: |
+          [[ "$NAME" =~ ^[a-z0-9_]+$ && "$VERSION" =~ ^[0-9]+(\.[0-9]+)*$ ]]
+          git fetch --depth=1 origin "$HEAD_SHA"
+          git checkout --no-overlay FETCH_HEAD -- models/
+          # A symlink could make the host steps read files outside the checkout.
+          test -z "$(find models -type l)"
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         with:
@@ -84,10 +116,12 @@ jobs:
             matrix.name }}
           tags: |
             type=raw,value=dev,enable=${{ github.event_name == 'pull_request' }}
-            type=raw,value=v${{ matrix.version }},enable={{is_default_branch}}
-            type=raw,value=latest,enable={{is_default_branch}}
+            type=raw,value=pr-${{ inputs.pr }},enable=${{ inputs.pr != '' }}
+            type=raw,value=v${{ matrix.version }},enable=${{ !inputs.pr && github.ref_name == github.event.repository.default_branch }}
+            type=raw,value=latest,enable=${{ !inputs.pr && github.ref_name == github.event.repository.default_branch }}
 
       - name: Build test image
+        if: ${{ !inputs.pr }}
         uses: docker/build-push-action@v7
         with:
           context: .
@@ -99,6 +133,7 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.name }}
 
       - name: Run step tests
+        if: ${{ !inputs.pr }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -111,7 +146,7 @@ jobs:
             python -m pytest -o addopts='' models/${{ matrix.name }}/tests/ -v --tb=short --model-dir=models/${{ matrix.name }}
 
       - name: Run integration test
-        if: matrix.trainable
+        if: ${{ matrix.trainable && !inputs.pr }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -137,10 +172,10 @@ jobs:
           tags: ${{ matrix.name }}:runtime
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=${{ matrix.name }}
-          cache-to: ${{ !inputs.fair_py_ops_version && format('type=gha,mode=max,scope={0}', matrix.name) || '' }}
+          cache-to: ${{ !inputs.fair_py_ops_version && !inputs.pr && format('type=gha,mode=max,scope={0}', matrix.name) || '' }}
 
       - name: Check the training image ships CUDA
-        if: matrix.trainable
+        if: ${{ matrix.trainable && !inputs.pr }}
         run: |
           accelerator=$(jq -r '.assets["mlm:training"]["mlm:accelerator"] // .properties["mlm:accelerator"] // empty' "${{ matrix.path }}/stac-item.json")
           if [[ "$accelerator" != "cuda" ]]; then
@@ -151,7 +186,7 @@ jobs:
             "import torch; assert torch.version.cuda, f'mlm:training declares cuda but torch {torch.__version__} is CPU-only'; print('torch', torch.__version__, 'CUDA', torch.version.cuda)"
 
       - name: Push runtime image
-        if: ${{ !github.event.pull_request.head.repo.fork && !inputs.fair_py_ops_version }}
+        if: ${{ !github.event.pull_request.head.repo.fork && (!inputs.fair_py_ops_version || inputs.pr) }}
         run: |
           while IFS= read -r tag; do
             [[ -n "$tag" ]] || continue
@@ -166,8 +201,9 @@ jobs:
             matrix.name }}
           tags: |
             type=raw,value=dev-inference,enable=${{ github.event_name == 'pull_request' }}
-            type=raw,value=v${{ matrix.version }}-inference,enable={{is_default_branch}}
-            type=raw,value=latest-inference,enable={{is_default_branch}}
+            type=raw,value=pr-${{ inputs.pr }}-inference,enable=${{ inputs.pr != '' }}
+            type=raw,value=v${{ matrix.version }}-inference,enable=${{ !inputs.pr && github.ref_name == github.event.repository.default_branch }}
+            type=raw,value=latest-inference,enable=${{ !inputs.pr && github.ref_name == github.event.repository.default_branch }}
 
       - name: Build inference image
         uses: docker/build-push-action@v7
@@ -180,61 +216,51 @@ jobs:
           tags: ${{ matrix.name }}:inference
           labels: ${{ steps.inference-meta.outputs.labels }}
           cache-from: type=gha,scope=${{ matrix.name }}-inference
-          cache-to: ${{ !inputs.fair_py_ops_version && format('type=gha,mode=max,scope={0}-inference', matrix.name) || '' }}
+          cache-to: ${{ !inputs.fair_py_ops_version && !inputs.pr && format('type=gha,mode=max,scope={0}-inference', matrix.name) || '' }}
+
+      - uses: astral-sh/setup-uv@v8.0.0
+        if: ${{ !inputs.pr }}
 
       - name: Smoke test inference image (baseline ONNX, one-shot)
+        if: ${{ !inputs.pr }}
         run: |
           BASELINE_URI=$(python3 scripts/stac_asset.py "${{ matrix.path }}/stac-item.json" model)
 
-          python3 scripts/smoke_test_inference_image.py \
+          uv run --no-project --python 3.13 --with . python scripts/smoke_test_inference_image.py \
             --image "${{ matrix.name }}:inference" \
             --model-module "models.${{ matrix.name }}.predict" \
             --model-uri "$BASELINE_URI" \
             --stac-item "${{ matrix.path }}/stac-item.json" \
             --predict-timeout 18000 \
-            --image-uri "https://tiles.openaerialmap.org/62d85d11d8499800053796c1/0/62d85d11d8499800053796c2/{z}/{x}/{y}" \
-            --bbox "85.5162048339844,27.6312238466813,85.5244445800781,27.6385236142719" \
-            --zoom 18 \
             --container-name "${{ matrix.name }}-smoke-base" \
             --output "$PWD/ci-artifacts/${{ matrix.name }}-predictions-base.geojson"
 
       - name: Smoke test inference image (finetuned ONNX)
-        if: matrix.trainable
+        if: ${{ matrix.trainable && !inputs.pr }}
         run: |
-          python3 scripts/smoke_test_inference_image.py \
+          uv run --no-project --python 3.13 --with . python scripts/smoke_test_inference_image.py \
             --image "${{ matrix.name }}:inference" \
             --model-module "models.${{ matrix.name }}.predict" \
             --model-uri "/workspace/ci-artifacts/${{ matrix.name }}.onnx" \
             --stac-item "${{ matrix.path }}/stac-item.json" \
-            --image-uri "https://tiles.openaerialmap.org/62d85d11d8499800053796c1/0/62d85d11d8499800053796c2/{z}/{x}/{y}" \
-            --bbox "85.5162048339844,27.6312238466813,85.5244445800781,27.6385236142719" \
-            --zoom 18 \
             --predict-timeout 18000 \
             --container-name "${{ matrix.name }}-smoke-finetuned" \
             --output "$PWD/ci-artifacts/${{ matrix.name }}-predictions-finetuned.geojson"
 
-      - uses: astral-sh/setup-uv@v8.0.0
-        if: matrix.trainable
-
-      - name: Benchmark inference image on 25 sample chips at serving limits
-        if: matrix.trainable
+      - name: Benchmark try-now on 2 CPUs and 3 GiB
+        if: ${{ matrix.trainable && !inputs.pr }}
         shell: bash
         run: |
           ITEM="${{ matrix.path }}/stac-item.json"
           MODEL_URI=$(python3 scripts/stac_asset.py "$ITEM" model)
           RESULT="ci-artifacts/${{ matrix.name }}-benchmark.json"
-          SAMPLE="ci-artifacts/${{ matrix.name }}-sample"
-          uv run --extra bundle python -c 'import sys; from pathlib import Path; from fair.sample import unpack_sample; unpack_sample(Path(sys.argv[1]), Path(sys.argv[2]))' \
-            "${{ matrix.path }}/sample/stac-item.json" "$SAMPLE"
-          # Defaults from fair/infra/knative-service.yaml; docker takes CPUs, not millicores, and reads 3G as 3 GiB.
-          CPUS=$(jq -r '.properties["fair:cpu_limit"] // "2" | if endswith("m") then .[:-1] | tonumber / 1000 | tostring else . end' "$ITEM")
-          MEMORY=$(jq -r '.properties["fair:memory_limit"] // "3Gi" | sub("i$"; "")' "$ITEM")
           mkdir -p ci-artifacts
-          docker run --rm --cpus "$CPUS" --memory "$MEMORY" --user "$(id -u):$(id -g)" -e HOME=/tmp \
+          # docker reads 3g as 3 GiB.
+          docker run --rm --cpus 2 --memory 3g --user "$(id -u):$(id -g)" -e HOME=/tmp \
             -v "$PWD:/workspace" -w /workspace --entrypoint /app/.venv/bin/python "${{ matrix.name }}:inference" \
             scripts/benchmark_inference.py time --model-module "models.${{ matrix.name }}.predict" \
-            --model-uri "$MODEL_URI" --stac-item "$ITEM" --sample "$SAMPLE" --output "$RESULT"
-          echo "### ${{ matrix.name }} inference benchmark ($CPUS CPU, $MEMORY)" >> "$GITHUB_STEP_SUMMARY"
+            --model-uri "$MODEL_URI" --stac-item "$ITEM" --output "$RESULT"
+          echo "### ${{ matrix.name }} try-now benchmark (2 CPU, 3 GiB)" >> "$GITHUB_STEP_SUMMARY"
           uv run --no-project --python 3.13 \
             --with "onnx-opcounter[runtime]==0.1.0" --with onnx==1.23.2 --with onnxruntime==1.32.0 --with onnxsim==0.8.1 \
             python scripts/benchmark_inference.py report "$RESULT" --model-uri "$MODEL_URI" --stac-item "$ITEM" \
@@ -252,7 +278,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Push inference image
-        if: ${{ !github.event.pull_request.head.repo.fork && !inputs.fair_py_ops_version }}
+        if: ${{ !github.event.pull_request.head.repo.fork && (!inputs.fair_py_ops_version || inputs.pr) }}
         run: |
           while IFS= read -r tag; do
             [[ -n "$tag" ]] || continue

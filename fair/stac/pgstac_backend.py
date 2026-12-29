@@ -13,6 +13,7 @@ from fair.stac.collections import (
     create_base_models_collection,
     create_datasets_collection,
     create_local_models_collection,
+    create_predictions_collection,
 )
 from fair.stac.versioning import normalize_version_link_hrefs, prepare_api_links
 
@@ -43,6 +44,7 @@ class PgStacBackend:
             create_base_models_collection(),
             create_local_models_collection(),
             create_datasets_collection(),
+            create_predictions_collection(),
         ]
         with self._get_db() as db:
             loader = Loader(db)

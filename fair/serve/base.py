@@ -32,7 +32,7 @@ logger = logging.getLogger(__name__)
 MODEL_MODULE_ENV = "MODEL_MODULE"
 _ONNX_CACHE_SIZE = 8
 _MIN_ZOOM = 14
-_MAX_ZOOM = 22
+_MAX_ZOOM = 24
 _DISCONNECT_POLL_SECONDS = 0.5
 _CLIENT_CLOSED_REQUEST = 499
 # Response bodies of recent predictions, per pod and lost on scale to zero; the TTL bounds staleness when the

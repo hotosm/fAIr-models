@@ -1,4 +1,4 @@
-ARG FAIR_PY_OPS_VERSION=0.8.0
+ARG FAIR_PY_OPS_VERSION=0.8.3
 
 # Builder stage: training and batch prediction dependencies (GPU torch).
 # PyTorch wheels bundle the CUDA runtime, so a plain python base works on GPU nodes

@@ -193,3 +193,9 @@ def test_preprocess_rejects_a_chip_the_model_cannot_take(tmp_path: Path) -> None
 
     with pytest.raises(ValueError, match="128x128"):
         preprocess(chip)
+
+
+def test_run_inference_predicts_a_large_area_block_by_block(block_tile_counts) -> None:
+    from models.unet_solar_pv import pipeline
+
+    assert block_tile_counts(pipeline, "image") == [256, 96, 96, 36]

@@ -218,40 +218,34 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.name }}-inference
           cache-to: ${{ !inputs.fair_py_ops_version && !inputs.pr && format('type=gha,mode=max,scope={0}-inference', matrix.name) || '' }}
 
+      - uses: astral-sh/setup-uv@v8.0.0
+        if: ${{ !inputs.pr }}
+
       - name: Smoke test inference image (baseline ONNX, one-shot)
         if: ${{ !inputs.pr }}
         run: |
           BASELINE_URI=$(python3 scripts/stac_asset.py "${{ matrix.path }}/stac-item.json" model)
 
-          python3 scripts/smoke_test_inference_image.py \
+          uv run --no-project --python 3.13 --with . python scripts/smoke_test_inference_image.py \
             --image "${{ matrix.name }}:inference" \
             --model-module "models.${{ matrix.name }}.predict" \
             --model-uri "$BASELINE_URI" \
             --stac-item "${{ matrix.path }}/stac-item.json" \
             --predict-timeout 18000 \
-            --image-uri "https://tiles.openaerialmap.org/62d85d11d8499800053796c1/0/62d85d11d8499800053796c2/{z}/{x}/{y}" \
-            --bbox "85.5162048339844,27.6312238466813,85.5244445800781,27.6385236142719" \
-            --zoom 18 \
             --container-name "${{ matrix.name }}-smoke-base" \
             --output "$PWD/ci-artifacts/${{ matrix.name }}-predictions-base.geojson"
 
       - name: Smoke test inference image (finetuned ONNX)
         if: ${{ matrix.trainable && !inputs.pr }}
         run: |
-          python3 scripts/smoke_test_inference_image.py \
+          uv run --no-project --python 3.13 --with . python scripts/smoke_test_inference_image.py \
             --image "${{ matrix.name }}:inference" \
             --model-module "models.${{ matrix.name }}.predict" \
             --model-uri "/workspace/ci-artifacts/${{ matrix.name }}.onnx" \
             --stac-item "${{ matrix.path }}/stac-item.json" \
-            --image-uri "https://tiles.openaerialmap.org/62d85d11d8499800053796c1/0/62d85d11d8499800053796c2/{z}/{x}/{y}" \
-            --bbox "85.5162048339844,27.6312238466813,85.5244445800781,27.6385236142719" \
-            --zoom 18 \
             --predict-timeout 18000 \
             --container-name "${{ matrix.name }}-smoke-finetuned" \
             --output "$PWD/ci-artifacts/${{ matrix.name }}-predictions-finetuned.geojson"
-
-      - uses: astral-sh/setup-uv@v8.0.0
-        if: ${{ matrix.trainable && !inputs.pr }}
 
       - name: Benchmark try-now on 2 CPUs and 3 GiB
         if: ${{ matrix.trainable && !inputs.pr }}

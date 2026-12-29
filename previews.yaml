@@ -2,6 +2,11 @@
   "backend": {
     "previewModels": [
       {
+        "pr": 77,
+        "sha": "8fe3c2089a265dc69d0edd82c4f536e657db215a",
+        "name": "unet_solar_pv"
+      },
+      {
         "pr": 123,
         "sha": "54b738e288da95fabd70a06938ba7d813b60a6c5",
         "name": "floodlens"

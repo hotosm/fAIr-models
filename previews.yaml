@@ -15,6 +15,11 @@
         "pr": 123,
         "sha": "54b738e288da95fabd70a06938ba7d813b60a6c5",
         "name": "floodlens"
+      },
+      {
+        "pr": 125,
+        "sha": "8616f6eec96f4f23a600a92dc4a81a000b562a8a",
+        "name": "ltdetr_pothole"
       }
     ]
   }

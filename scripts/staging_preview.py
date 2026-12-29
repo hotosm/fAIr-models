@@ -22,6 +22,7 @@ from pathlib import Path
 from fair_client import FairApi, StepError, require, run, wait_for_http
 
 STAGING = "https://stage.ai.hotosm.org"
+COMMENT = Path("preview-comment.md")  # the workflow posts it on the pull request
 TRY = Path(__file__).with_name("try.py")
 
 
@@ -78,7 +79,7 @@ class StagingPreview:
     def register(self) -> bool:
         if not staging(timeout_seconds=300):
             return True
-        passed = True
+        passed, log, ready = True, [], []
         for name in self.models:
             note(f"### models/{name} on {STAGING}\n```")
             command = ["uv", "run", str(TRY), str(self.pr), "--model", name, "--remote", self.sha, "--api", STAGING]
@@ -86,8 +87,24 @@ class StagingPreview:
                 assert process.stdout is not None
                 for line in process.stdout:
                     note(line.rstrip("\n"))
+                    log.append(line.rstrip("\n"))
+                    ready += re.findall(r"^\s+base model (\S+) active", line)
             note("```")
             passed &= process.returncode == 0
+        links = [
+            f"[`{model}`]({STAGING}/try-fair?mappingMode=advanced&model={model}&selectedModelId={model})"
+            for model in ready
+        ]
+        run_url = "{GITHUB_SERVER_URL}/{GITHUB_REPOSITORY}/actions/runs/{GITHUB_RUN_ID}".format_map(os.environ)
+        if passed:
+            lines = [f"Staging preview of {self.sha[:7]} is ready to test: {', '.join(links)}"]
+        else:
+            lines = [f"Staging preview of {self.sha[:7]} failed. See the [run]({run_url}) for the error."]
+            lines += [f"Registered: {', '.join(links)}"] if links else []
+        if links:
+            lines += ["", f"Sign in on {STAGING} before opening a link. The models show only in Advanced mode."]
+        lines += ["", "<details><summary>Run log</summary>", "", "```", *log, "```", "", "</details>"]
+        COMMENT.write_text("\n".join(lines) + "\n")
         return passed
 
     def deprecate(self) -> None:
@@ -99,6 +116,7 @@ class StagingPreview:
                 api.post(f"/base-models/{model['id']}/deprecate/")
                 api.post(f"/base-models/{model['id']}/release-service/")
                 note(f"Deprecated base model {model['name']} and released its service.")
+        COMMENT.write_text("This pull request's models are no longer on staging.\n")
 
 
 def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:

@@ -80,15 +80,14 @@ def create_toy_data(root: Path) -> dict[str, Any]:
     bbox = [*to_lonlat(west, south), *to_lonlat(east, north)]
     stac_path = root / "dataset-stac-item.json"
     stac_path.write_text(json.dumps(_build_dataset_stac_item(chips_dir, labels_dir, bbox), indent=2))
-    # The integration test predicts on the sample when it exists: synthetic chips need not look like water to the model.
-    sample_dir = Path(__file__).parents[1] / "sample"
-    predict_dir = sample_dir if any(sample_dir.glob("*.tif")) else chips_dir
+    # Predict on the toy 256 px chips: the packed sample/image.tif is a 1536 px mosaic, while this model reads one
+    # 256 x 256 chip per file. The integration test sets confidence_threshold=0 so every chip yields features.
     return {
         "chips": chips_dir,
         "labels": labels_dir,
         "dataset_stac_item": stac_path,
         "bbox": bbox,
-        "predict_images": {"image": str(predict_dir)},
+        "predict_images": {"image": str(chips_dir)},
     }
 
 

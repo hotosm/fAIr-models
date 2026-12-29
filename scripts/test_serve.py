@@ -1,6 +1,6 @@
 """End-to-end test: build a model's inference container, load the latest trained
-ONNX from PgStac, POST /predict against OAM TMS over the benchmark test AOI,
-print response.
+ONNX from PgStac, POST /predict on the model's fair:preview imagery, area and
+zoom, print response.
 
 Usage: test_serve.py <model-dir-name>   (e.g. test_serve.py dinov3_convnext_buildings)
 """
@@ -12,11 +12,12 @@ import time
 from pathlib import Path
 from urllib.request import Request, urlopen
 
+from benchmark_inference import GRID
+
+from fair.datasets import preview_sample
+
 STAC_API = "http://localhost:8082"
 PORT = 8090
-OAM_TMS = "https://tiles.openaerialmap.org/62d85d11d8499800053796c1/0/62d85d11d8499800053796c2/{z}/{x}/{y}"
-BANEPA_BBOX = [85.5162048339844, 27.6312238466813, 85.5244445800781, 27.6385236142719]
-ZOOM = 18
 
 
 def latest_local_model(base_id: str) -> str:
@@ -27,10 +28,6 @@ def latest_local_model(base_id: str) -> str:
         if f["properties"].get("fair:base_model_id") == base_id:
             return f["assets"]["model"]["href"]
     sys.exit(f"no local-model with fair:base_model_id={base_id}; run 'just example <task>' first")
-
-
-def input_names(stac_item: Path) -> list[str]:
-    return [entry["name"] for entry in json.loads(stac_item.read_text())["properties"]["mlm:input"]]
 
 
 def inference_params(stac_item: Path) -> dict:
@@ -105,11 +102,13 @@ def main() -> int:
 
     try:
         wait_for_health(args.port)
+        sample = preview_sample(item, GRID)
+        ring = sample.aoi["coordinates"][0]
         payload = {
             "model_uri": model_uri,
-            "imagery": dict.fromkeys(input_names(stac_item), OAM_TMS),
-            "bbox": BANEPA_BBOX,
-            "zoom": ZOOM,
+            "imagery": sample.tms_urls,
+            "bbox": [ring[0][0], ring[0][1], ring[2][0], ring[2][1]],
+            "zoom": sample.zoom,
             "params": inference_params(stac_item),
         }
         print("POSTing /predict ...")

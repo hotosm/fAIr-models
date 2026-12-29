@@ -57,7 +57,7 @@
   ],
   "assets": {
     "labels": {
-      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/ltdetr_pothole/finetune-labels.geojson",
+      "href": "https://huggingface.co/ashmeera/pothole-detr/resolve/3be9f34b541ff2195c06e92c9b8ac24dd5d8470c/finetune-labels.geojson",
       "type": "application/geo+json",
       "roles": ["labels", "labels-vector"]
     }

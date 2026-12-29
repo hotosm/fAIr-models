@@ -67,15 +67,15 @@ SWAG does not identify waste material types, trace exact pile boundaries, or est
 
 - Results depend on image quality, ground sampling distance, illumination, occlusion, and whether local waste appearance resembles the OAM training scenes. Local fine-tuning is recommended before operational use in a new geography or sensor setting.
 - The fixed grid trades boundary detail for consistent area coverage. A positive cell can include both waste and non-waste land, and small piles can be missed when they do not cover the configured threshold of a cell.
-- Tile zoom is not a fixed ground resolution: metres per pixel vary with latitude, and an OAM service can resample imagery beyond its native resolution. The serving runtime accepts zoom 14 to 22. Check the source imagery's native ground sampling distance and the number of native pixels per cell before relying on a prediction.
+- Tile zoom is not a fixed ground resolution: metres per pixel vary with latitude, and an OAM service can resample imagery beyond its native resolution. The serving runtime accepts zoom 14 to 24. Check the source imagery's native ground sampling distance and the number of native pixels per cell before relying on a prediction.
 - Grouping cells by source polygon reduces leakage between splits, but it is not an independent field campaign. Reported accuracy should not be interpreted as a guarantee of performance in another area.
 - Predictions should be reviewed by a domain expert before publication, enforcement, or resource-allocation decisions.
 
 ## Usage
 
-### Zoom Level
+### Zoom level
 
-The model was trained on imagery of about 0.04 m per pixel (`gsd` 0.037), which is zoom 22 near the equator. At coarser zooms it flags rooftops and streets as waste: at the Old Fadama preview, the base model marks about 44% of cells as waste at zoom 19 and mostly the scrap yard at zoom 22. Use the finest zoom the imagery supports. The preview opens at zoom 22 and allows zoom 14 to 22.
+The model was trained on imagery of about 0.04 m per pixel (`gsd` 0.037), which is zoom 22 near the equator. At coarser zooms it flags rooftops and streets as waste: at the Old Fadama preview, the base model marks about 44% of cells as waste at zoom 19 and mostly the scrap yard at zoom 22. Use the finest zoom the imagery supports. The try-now preview opens at zoom 22 and allows zoom 21 to 22. Each zoom level down covers four times the ground per request, and so four times the cells. On 2 CPUs at the default 5 m cell size, the model takes about 6 s on a try-now request at zoom 22 and 15 to 30 s at zoom 21. Zoom 20 takes 52 to 91 s, so the preview leaves it out.
 
 ### Training parameters
 
@@ -92,10 +92,10 @@ The model was trained on imagery of about 0.04 m per pixel (`gsd` 0.037), which 
 
 ### Inference parameters
 
-| Parameter              | Default | Use                                                                                                                       |
-| ---------------------- | ------: | ------------------------------------------------------------------------------------------------------------------------- |
-| `confidence_threshold` |   `0.7` | Required threshold for assigning `waste`: raise it to reduce false positives, or lower it to find more candidate cells.   |
-| `cell_size_m`          |   `5.0` | Inference-grid edge length in metres, from 3 to 10. Smaller cells give a denser output grid and require more model calls. |
+| Parameter              | Default | Use                                                                                                                     |
+| ---------------------- | ------: | ----------------------------------------------------------------------------------------------------------------------- |
+| `confidence_threshold` |   `0.7` | Required threshold for assigning `waste`: raise it to reduce false positives, or lower it to find more candidate cells. |
+| `cell_size_m`          |   `5.0` | Edge length of an inference grid cell in metres, from 5 to 10. Larger cells need fewer model calls.                     |
 
 ## Citation
 

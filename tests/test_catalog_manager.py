@@ -97,7 +97,7 @@ def test_initialize_catalog_idempotent(tmp_path):
     cat1 = initialize_catalog(path)
     cat2 = initialize_catalog(path)
     assert cat2.id == cat1.id
-    assert len(list(cat2.get_children())) == 3
+    assert len(list(cat2.get_children())) == 4
 
 
 def test_invalid_collection_raises(cm):

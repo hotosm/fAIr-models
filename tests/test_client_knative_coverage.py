@@ -18,7 +18,7 @@ import fair.infra.knative as knative_module
 from fair.client import FairClient, FairClientError
 from fair.stac.catalog_manager import StacCatalogManager
 from fair.stac.collections import initialize_catalog
-from fair.stac.constants import BASE_MODELS_COLLECTION, DATASETS_COLLECTION, LOCAL_MODELS_COLLECTION
+from fair.stac.constants import BASE_MODELS_COLLECTION, DATASETS_COLLECTION, LOCAL_MODELS_COLLECTION, PROJECTION_SCHEMA
 
 
 class DummyBackend:
@@ -1129,6 +1129,51 @@ def test_register_dataset_from_params_describes_the_chip_grid_at_the_given_chip_
     assert item.extra_fields["asset_templates"]["chips-image"]["href"] == (
         f"{chips}/OAM-{{TileCol}}-{{TileRow}}-{{TileMatrix}}.tif"
     )
+
+
+@pytest.mark.parametrize(
+    ("given", "bundle", "size", "has_grid"),
+    [(512, None, 512, True), (None, {"labels_parquet": "labels.parquet"}, 256, False)],
+)
+def test_register_dataset_from_params_records_the_given_or_measured_chip_size(
+    monkeypatch, tmp_path, given, bundle, size, has_grid
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    chips = tmp_path / "chips"
+    chips.mkdir()
+    for x in (233651, 233652):
+        (chips / f"OAM-{x}-{2**18}-19.tif").write_bytes(b"x")
+    point = {"type": "Feature", "geometry": {"type": "Point", "coordinates": [85.5, 27.6]}, "properties": {}}
+    (tmp_path / "labels.geojson").write_text(json.dumps({"type": "FeatureCollection", "features": [point]}))
+    backend = DummyBackend()
+    client = FairClient(catalog_path="catalog.json")
+    monkeypatch.setattr(client, "_get_backend", lambda: backend)
+    monkeypatch.setattr(client, "_upload_assets_if_remote", lambda *args, **kwargs: None)
+    monkeypatch.setattr(client_module, "find_previous_active_item", lambda *args, **kwargs: None)
+    monkeypatch.setattr(client_module, "validate_item", lambda _: [])
+    monkeypatch.setattr(client_module, "first_chip_width", lambda _: 256)
+    monkeypatch.setattr(client_module, "create_dataset_archive", lambda **kwargs: None)
+
+    params = client_module.DatasetItemParams(
+        label_type="vector",
+        label_tasks=["segmentation"],
+        label_classes=[{"name": "building", "classes": ["building"]}],
+        keywords=["building"],
+        chips_hrefs={"image": str(chips)},
+        labels_href=str(tmp_path / "labels.geojson"),
+        title="Buildings",
+        description="demo",
+        user_id="tester",
+        providers=[{"name": "provider", "roles": ["producer"]}],
+        chip_size=given,
+        bundle_hrefs=bundle,
+    )
+    client._register_dataset_from_params(params, user_id="tester")
+
+    item = backend.published[0][1]
+    assert item.assets["chips-image"].extra_fields["proj:shape"] == [size, size]
+    assert PROJECTION_SCHEMA in item.stac_extensions
+    assert ("tiles:tile_matrix_set" in item.properties) is has_grid
 
 
 def _client_with_catalog(monkeypatch, tmp_path, backend: DummyBackend) -> FairClient:

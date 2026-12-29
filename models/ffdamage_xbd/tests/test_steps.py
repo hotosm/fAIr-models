@@ -415,3 +415,29 @@ def test_predict_module_imports_no_zenml() -> None:
         m for m in names if m.split(".")[0] in {"zenml", "mlflow"} or m.startswith(("fair.zenml", "fair.client"))
     }
     assert pipeline.predict is serving.predict
+
+
+def test_run_inference_predicts_a_large_area_block_by_block(block_tile_counts) -> None:
+    from models.ffdamage_xbd import pipeline
+
+    assert block_tile_counts(pipeline, "image") == [256, 96, 96, 36]
+
+
+def test_run_inference_sends_raw_frames_to_predict_in_one_call(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import json
+
+    from models.ffdamage_xbd import pipeline
+
+    (tmp_path / "images.json").write_text(json.dumps({"frame.jpg": {"gsd_m": 0.1}}))
+    (tmp_path / "frame.jpg").write_bytes(b"")
+    calls: list[dict[str, str]] = []
+    monkeypatch.setattr("fair.serve.base.load_session", lambda _uri: None)
+    monkeypatch.setattr(
+        pipeline,
+        "predict",
+        lambda _session, images, _params: calls.append(images) or {"type": "FeatureCollection", "features": []},
+    )
+
+    pipeline.run_inference.entrypoint("model.onnx", {"image": str(tmp_path)}, {})
+
+    assert calls == [{"image": str(tmp_path)}]

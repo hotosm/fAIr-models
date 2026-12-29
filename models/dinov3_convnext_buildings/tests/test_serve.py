@@ -113,3 +113,25 @@ def test_perimeter_joins_the_building_only_next_to_its_interior() -> None:
     found = outlines.instance_map(maps, **settings.flow())
     assert found[19, 20:35].all() and not found[5].any()
     assert int((found > 0).sum()) == alone + 15
+
+
+@pytest.mark.parametrize("shift", [(0, 6), (6, 0)])  # its middle in both blocks, and in neither
+def test_a_building_on_a_seam_comes_out_once(shift: tuple[int, int], monkeypatch: pytest.MonkeyPatch) -> None:
+    """The blocks on both sides of a seam outline the building a few px apart; it comes out once."""
+    from affine import Affine
+
+    from models.dinov3_convnext_buildings import post
+
+    def vectorise(_maps: np.ndarray, transform: Affine, _settings: post.Settings) -> list[tuple[Any, float]]:
+        x = post.BLOCK - 23 + shift[transform.c > 0]
+        return [(shapely.box(x, 10, x + 40, 50), 0.9), (shapely.box(x + 40, 10, x + 80, 40), 0.8)]
+
+    monkeypatch.setattr(post, "predict_maps", lambda *_: np.zeros((4, 1, 1), np.uint8))
+    monkeypatch.setattr(post, "vectorise", vectorise)
+    image = data.Image(np.zeros((64, post.BLOCK + 256, 3), np.uint8), Affine.identity(), data.WGS84)
+    monkeypatch.setattr(post, "transform_geom", lambda _src, _dst, geometry: geometry)
+
+    found = [shapely.geometry.shape(f["geometry"]) for f in post.predict_image(lambda x: x, image, post.Settings())]
+
+    assert len(found) == 2 and found[0].intersection(found[1]).area == 0
+    assert all(p.area > 1000 for p in found)

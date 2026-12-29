@@ -11,6 +11,8 @@ from fair.datasets import (
     _aoi_geometry_and_bbox,
     _require_geomltoolkits,
     label_classes_of,
+    label_geometry_types,
+    label_overviews_of,
     materialize_dataset,
     model_osm_tags,
     osm_filters,
@@ -87,6 +89,13 @@ def test_label_classes_of_lists_values_per_property() -> None:
     ]
 
 
+def test_label_overviews_of_counts_each_value_most_common_first() -> None:
+    features = [{"properties": {"class": name}} for name in ("tree", "tree_group", "tree", None)]
+    assert label_overviews_of(features, ["class", "natural"]) == [
+        {"property_key": "class", "counts": [{"name": "tree", "count": 2}, {"name": "tree_group", "count": 1}]}
+    ]
+
+
 def test_require_geomltoolkits_fails_loud_without_extra(monkeypatch) -> None:
     for name in ("geomltoolkits", "geomltoolkits.downloader", "geomltoolkits.downloader.tms"):
         monkeypatch.setitem(sys.modules, name, None)
@@ -101,11 +110,12 @@ def _fake_toolkits(monkeypatch, osm_features: list[dict] | None = None) -> None:
         (nested / "OAM-1-2-19.tif").write_bytes(b"tif")
         return str(nested)
 
-    def fake_fetch_osm(engine, tags, geometry_type, area, target, **kwargs):
+    def fake_fetch_osm(engine, tags, geometry_types, area, target, **kwargs):
         if osm_features is None:
             raise AssertionError("own labels must not query OSM")
         assert shape(area).equals(box(0.0, 0.0, 1.0, 1.0)), "OSM is queried over the chips, not the dataset area"
-        join_or = osm_filters(tags, geometry_type)["tags"]["polygon"]["join_or"]
+        assert geometry_types == ["polygon"]
+        join_or = osm_filters(tags, "polygon")["tags"]["polygon"]["join_or"]
         kept = [feat for feat in osm_features if _matches_join_or(feat["properties"]["tags"], join_or)]
         target.write_text(json.dumps({"features": kept}))
         return target
@@ -135,7 +145,7 @@ def test_materialize_dataset_keeps_osm_tags_and_reports_label_classes(tmp_path, 
         aoi={"type": "Feature", "geometry": {"type": "Polygon", "coordinates": _SQUARE}},
         zoom=19,
         out_dir=str(tmp_path / "out"),
-        geometry_type="polygon",
+        geometry_types=["polygon"],
         osm_tags={"building": ["*"]},
         osm_api_url="https://osm",
     )
@@ -166,7 +176,7 @@ def test_materialize_dataset_drops_osm_values_outside_the_requested_tags(tmp_pat
         aoi={"type": "Polygon", "coordinates": _SQUARE},
         zoom=19,
         out_dir=str(tmp_path / "out"),
-        geometry_type="polygon",
+        geometry_types=["polygon"],
         osm_tags={"roof:material": ["metal_sheet", "thatch"]},
         osm_api_url="https://osm",
     )
@@ -183,10 +193,11 @@ def test_materialize_dataset_uses_own_labels_without_calling_osm(tmp_path, monke
         aoi={"type": "Polygon", "coordinates": _SQUARE},
         zoom=18,
         out_dir=str(tmp_path / "out"),
-        geometry_type="polygon",
+        geometry_types=["point", "polygon"],
         labels=own,
     )
 
+    assert built.geometry_types == ["polygon"]
     assert sorted(built.chips_dirs) == ["post", "pre"]
     assert [feat["properties"] for feat in json.loads(Path(built.labels_file).read_text())["features"]] == [
         {"class": "waste"}
@@ -202,7 +213,7 @@ def test_materialize_dataset_needs_osm_tags_without_own_labels(tmp_path, monkeyp
             aoi={"type": "Polygon", "coordinates": _SQUARE},
             zoom=18,
             out_dir=str(tmp_path / "out"),
-            geometry_type="polygon",
+            geometry_types=["polygon"],
             osm_api_url="https://osm",
         )
 
@@ -280,7 +291,7 @@ def test_select_labels_keeps_features_inside_the_area_with_only_the_class() -> N
     inside = _feature("Point", [0.5, 0.5], {"class": "major", "id": 3})
     outside = _feature("Point", [5.0, 5.0], {"class": "minor"})
 
-    assert select_labels({"features": [inside, outside]}, _AREA, "point", ["class"]) == [
+    assert select_labels({"features": [inside, outside]}, _AREA, ["point"], ["class"]) == [
         _feature("Point", [0.5, 0.5], {"class": "major"})
     ]
 
@@ -289,27 +300,37 @@ def test_select_labels_keeps_each_features_own_class_property() -> None:
     standing = _feature("Point", [0.5, 0.5], {"building": "yes", "name": "a"})
     destroyed = _feature("Point", [0.4, 0.4], {"destroyed:building": "yes"})
 
-    assert select_labels({"features": [standing, destroyed]}, _AREA, "point", ["building", "destroyed:building"]) == [
+    assert select_labels({"features": [standing, destroyed]}, _AREA, ["point"], ["building", "destroyed:building"]) == [
         _feature("Point", [0.5, 0.5], {"building": "yes"}),
         _feature("Point", [0.4, 0.4], {"destroyed:building": "yes"}),
     ]
 
 
+def test_select_labels_keeps_points_and_polygons_when_both_are_asked_for() -> None:
+    tree = _feature("Point", [0.5, 0.5], {"class": "tree"})
+    group = _feature("Polygon", [[[0.1, 0.1], [0.3, 0.1], [0.3, 0.3], [0.1, 0.1]]], {"class": "tree_group"})
+
+    assert select_labels({"features": [tree, group]}, _AREA, ["point", "polygon"], ["class"]) == [tree, group]
+    assert label_geometry_types([tree, group]) == ["polygon", "point"]
+    with pytest.raises(ValueError, match="is not one of"):
+        select_labels({"features": [tree, group]}, _AREA, ["point"], ["class"])
+
+
 @pytest.mark.parametrize(
     ("feature", "message"),
     [
-        (_feature("LineString", [[0.1, 0.1], [0.9, 0.9]], {"class": "major"}), "is not a point"),
+        (_feature("LineString", [[0.1, 0.1], [0.9, 0.9]], {"class": "major"}), "is not one of"),
         (_feature("Point", [0.5, 0.5], {"kind": "major"}), "none of the properties"),
     ],
 )
 def test_select_labels_rejects_wrong_geometry_or_missing_class(feature, message) -> None:
     with pytest.raises(ValueError, match=message):
-        select_labels({"features": [feature]}, _AREA, "point", ["class"])
+        select_labels({"features": [feature]}, _AREA, ["point"], ["class"])
 
 
 def test_select_labels_fails_when_nothing_is_inside_the_area() -> None:
     with pytest.raises(ValueError, match="no label inside"):
-        select_labels({"features": [_feature("Point", [5.0, 5.0], {"class": "a"})]}, _AREA, "point", ["class"])
+        select_labels({"features": [_feature("Point", [5.0, 5.0], {"class": "a"})]}, _AREA, ["point"], ["class"])
 
 
 def test_materialize_dataset_declares_only_the_requested_values_of_each_key(tmp_path, monkeypatch) -> None:
@@ -324,7 +345,7 @@ def test_materialize_dataset_declares_only_the_requested_values_of_each_key(tmp_
         aoi={"type": "Polygon", "coordinates": _SQUARE},
         zoom=19,
         out_dir=str(tmp_path / "out"),
-        geometry_type="polygon",
+        geometry_types=["polygon"],
         osm_tags={"natural": ["tree"], "landuse": ["forest"]},
         osm_api_url="https://osm",
     )

@@ -12,6 +12,8 @@ from typing import Annotated, Any
 from zenml import pipeline, step
 from zenml.client import Client
 
+from fair.inference import predict_in_blocks
+
 
 @step
 def load_model(
@@ -44,7 +46,7 @@ def run_inference(
     module, _, function = entrypoint.partition(":")
     predict = getattr(importlib.import_module(module), function)
     chips = {name: str(resolve_directory(href)) for name, href in input_images.items()}
-    return predict(load_session(model_uri), chips, inference_params)
+    return predict_in_blocks(predict, load_session(model_uri), chips, inference_params)
 
 
 @pipeline

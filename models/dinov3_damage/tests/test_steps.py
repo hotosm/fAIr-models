@@ -287,3 +287,54 @@ def test_export_onnx(pretrained_weights: str) -> None:
     graph = onnx.load_from_string(onnx_bytes).graph
     assert [node.name for node in graph.input] == ["post", "pre"]
     assert [node.name for node in graph.output] == ["damage_logits"]
+
+
+def test_run_inference_predicts_a_large_area_block_by_block(block_tile_counts) -> None:
+    from models.dinov3_damage import pipeline
+
+    assert block_tile_counts(pipeline, "post") == [256, 96, 96, 36]
+
+
+def test_run_inference_downloads_the_footprints_once_for_every_block(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import urllib.request
+
+    from models.dinov3_damage import pipeline
+
+    for x in range(17):
+        (tmp_path / f"OAM-{x}-0-19.tif").write_bytes(b"")
+    uri = "https://example.org/buildings.geojson"
+    opened: list[str] = []
+    footprints: list[bytes] = []
+    monkeypatch.setattr("fair.serve.base.load_session", lambda _uri: None)
+    monkeypatch.setattr(urllib.request, "urlopen", lambda url, timeout: opened.append(url) or io.BytesIO(b"{}"))
+
+    def record(_session: Any, _images: dict[str, str], _params: dict[str, Any], buildings_path: Path | None = None):
+        assert buildings_path is not None
+        footprints.append(buildings_path.read_bytes())
+        return {"type": "FeatureCollection", "features": []}
+
+    monkeypatch.setattr(pipeline, "predict", record)
+
+    pipeline.run_inference.entrypoint("model.onnx", {"post": str(tmp_path)}, {"buildings_geojson_uri": uri})
+
+    assert opened == [uri]
+    assert footprints == [b"{}", b"{}"]
+
+
+@pytest.mark.parametrize("uri", ["http://example.org/buildings.geojson", "s3://bucket/buildings.geojson"])
+def test_run_inference_rejects_a_footprints_uri_before_downloading_it(
+    uri: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import urllib.request
+
+    from models.dinov3_damage import pipeline
+
+    opened: list[str] = []
+    monkeypatch.setattr("fair.serve.base.load_session", lambda _uri: None)
+    monkeypatch.setattr(urllib.request, "urlopen", lambda url, timeout: opened.append(url))
+
+    with pytest.raises(ValueError, match="https://"):
+        pipeline.run_inference.entrypoint("model.onnx", {"post": str(tmp_path)}, {"buildings_geojson_uri": uri})
+    assert opened == []

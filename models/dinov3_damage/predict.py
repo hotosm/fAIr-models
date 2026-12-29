@@ -25,27 +25,35 @@ def dda_config() -> Any:
     return load_config(None, ["radiometric_normalize=false"])
 
 
-def predict(session: Any, input_images: dict[str, str], params: dict[str, Any]) -> dict[str, Any]:
+def buildings_geojson_uri(params: dict[str, Any]) -> str | None:
+    """The `buildings_geojson_uri` parameter, or None when it is empty; raises ValueError unless it is https://."""
+    uri = params.get("buildings_geojson_uri") or None
+    if uri is not None:
+        parsed = urlparse(uri)
+        if parsed.scheme != "https" or not parsed.netloc:
+            raise ValueError(f"buildings_geojson_uri must be an https:// URL, got {uri!r}")
+    return uri
+
+
+def predict(
+    session: Any, input_images: dict[str, str], params: dict[str, Any], buildings_path: Path | None = None
+) -> dict[str, Any]:
     """Damage per building footprint over the area the post-event chips cover, compared with the pre-event
-    chips when given; the footprints come from `buildings_geojson_uri`, or from OpenStreetMap when it is empty."""
+    chips when given; the footprints come from `buildings_path`, else `buildings_geojson_uri`, else OpenStreetMap."""
     from dda.onnx_infer import predict_damage_onnx
     from dda.pipeline.chip_windows import area_inputs
     from dda.pool import filter_by_confidence
 
     if POST_INPUT not in input_images:
         raise ValueError(f"imagery for input {POST_INPUT!r} is required")
-    buildings_uri = params.get("buildings_geojson_uri") or None
-    if buildings_uri is not None:
-        parsed = urlparse(buildings_uri)
-        if parsed.scheme != "https" or not parsed.netloc:
-            raise ValueError(f"buildings_geojson_uri must be an https:// URL, got {buildings_uri!r}")
+    buildings_uri = buildings_geojson_uri(params)
     config = dda_config()
     config.osm_tag_families = OSM_FOOTPRINT_FAMILIES
     with tempfile.TemporaryDirectory() as work_dir:
         post_raster, pre_raster, buildings = area_inputs(
             resolve_directory(input_images[POST_INPUT], "*.tif*"),
             resolve_directory(input_images[PRE_INPUT], "*.tif*") if PRE_INPUT in input_images else None,
-            buildings_uri,
+            str(buildings_path) if buildings_path is not None else buildings_uri,
             Path(work_dir),
             config,
         )

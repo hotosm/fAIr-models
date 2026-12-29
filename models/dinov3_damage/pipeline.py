@@ -1,21 +1,25 @@
 """dinov3-damage: frozen DINOv3 ViT-S/16 siamese model that grades building damage from post-event imagery,
 compared with pre-event imagery when given, delegating training and inference to the `dda` package."""
 
+import shutil
 import tempfile
+import urllib.request
 from collections import defaultdict
 from collections.abc import Iterator
 from contextlib import contextmanager
+from functools import partial
 from pathlib import Path
 from typing import Annotated, Any
 
 from zenml import log_metadata, pipeline, step
 
+from fair.inference import predict_in_blocks
 from fair.utils.data import resolve_directory, resolve_path
 from fair.zenml.instrumentation import log_evaluation_results, mlflow_training_context
 from fair.zenml.materializers import CheckpointBytesMaterializer, ONNXMaterializer
 from fair.zenml.metrics import log_baseline_metrics, log_loss_history
 
-from .predict import POST_INPUT, PRE_INPUT, dda_config
+from .predict import POST_INPUT, PRE_INPUT, buildings_geojson_uri, dda_config
 from .predict import postprocess as postprocess
 from .predict import predict as predict
 from .predict import preprocess as preprocess
@@ -212,7 +216,18 @@ def run_inference(
 ) -> Annotated[dict[str, Any], "predictions"]:
     from fair.serve.base import load_session
 
-    return predict(load_session(model_uri), input_images, inference_params)
+    buildings_uri = buildings_geojson_uri(inference_params)
+    session = load_session(model_uri)
+    if buildings_uri is None:
+        return predict_in_blocks(predict, session, input_images, inference_params)
+    # Fetched once: each block would otherwise download the file again.
+    with tempfile.TemporaryDirectory() as work_dir:
+        buildings_path = Path(work_dir) / "buildings.geojson"
+        with urllib.request.urlopen(buildings_uri, timeout=300) as response, buildings_path.open("wb") as target:
+            shutil.copyfileobj(response, target)
+        return predict_in_blocks(
+            partial(predict, buildings_path=buildings_path), session, input_images, inference_params
+        )
 
 
 @step(output_materializers={"onnx_model": ONNXMaterializer})

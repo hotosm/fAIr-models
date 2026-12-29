@@ -324,7 +324,11 @@ folder of that input's chips. Three paths call it:
 | Tests                                     | `predict` with a stubbed ONNX session                                                                                                                                         | `test`                 |
 
 `inference_pipeline` has one step, `run_inference`, that loads the session with
-`fair.serve.base.load_session(model_uri)` and returns `predict(session, input_images, inference_params)`.
+`fair.serve.base.load_session(model_uri)` and returns
+`fair.inference.predict_in_blocks(predict, session, input_images, inference_params)`, which calls `predict`
+on overlapping blocks of `OAM-x-y-z.tif` tiles and merges the features so each comes back once. When
+none of the inputs holds such tiles, for example a folder with one GeoTIFF, `predict` gets one call with the
+original inputs.
 
 Live serving also passes `bbox`, the requested area, when `predict` takes a `bbox` keyword. The
 `inference.` keys in `mlm:hyperparameters` declare the `params` it accepts. Admins deploy the
@@ -517,9 +521,8 @@ The folder holds `stac-item.json`, one Cloud Optimized GeoTIFF per input named a
 (`image.tif`, or `pre.tif` and `post.tif`) and `labels.parquet`. Fill in `description` and
 `label:description` in the item, then commit the folder with the model.
 
-`just validate` fails when the sample is missing, is over 5 MiB, holds fewer than 25 chips per
-input, fails STAC validation, doesn't match the model's inputs, or has labels outside the model's
-classes.
+`just validate` fails when the sample is missing, is over 5 MiB, fails STAC validation, doesn't
+match the model's inputs, or has labels outside the model's classes.
 
 ## Testing
 
@@ -637,6 +640,7 @@ Fill in the
 - [ ] `evaluate_model` scores the test split, or val when there is none, and logs the base model's scores on it
 - [ ] Classes trained from OSM labels declare `fair:osm_tags`
 - [ ] Weights and all other assets and links outside this repository are pinned to a commit where the host allows
+- [ ] Try-now returns within 60 seconds, cold start excluded, at every zoom and parameter value it allows, on 2 CPUs and 3 GiB; CI times only the minimum zoom with the default parameters
 - [ ] A trainable model's fine-tune beats the base model on its fine-tune example ([`just try`](#trying-a-model-in-fair), View details)
 
 ## CI checks
@@ -650,13 +654,13 @@ Four workflows run on a model pull request.
 | [`build-model-images.yml`](https://github.com/hotosm/fAIr-models/blob/develop/.github/workflows/build-model-images.yml) | the model's tests, the image builds and a smoke test of the inference image                           | a test, an image build or the smoke test fails                                                                                                                                                                                                |
 | [`test-model.yml`](https://github.com/hotosm/fAIr-models/blob/develop/.github/workflows/test-model.yml)                 | `just example` and `scripts/test_serve.py` on a kind cluster, for a trainable model                   | either fails; the PR changes more than one model directory, or only files directly under `models/`; the model directory lacks `Dockerfile`, `pipeline.py` or `stac-item.json`; or `mlm:training` isn't the model's `:latest` image on ghcr.io |
 
-The smoke test predicts on OpenAerialMap imagery of Banepa with the base model's ONNX file. For a
-trainable model, `build-model-images.yml` also:
+The smoke test predicts with the base model's ONNX file on the 5 x 5 tiles of a try-now request at the
+`fair:preview` center and recommended zoom, on the preview imagery. For a trainable model, `build-model-images.yml` also:
 
 - runs `models/test_integration.py`, and smoke-tests the fine-tuned ONNX file it exports
-- times `predict` on the 25 chips nearest the center of `sample/`, in a container capped at
-  `fair:cpu_limit` and `fair:memory_limit` (2 CPUs and 3Gi when unset), and flags a median of 3
-  runs over 120 s in the job summary without failing
+- times `predict` with the default parameters on the 5 x 5 tiles of a try-now request at the `fair:preview` center and
+  minimum zoom, on 2 CPUs and 3 GiB, and fails when the median of 3 runs after a warm-up is over
+  60 seconds
 - fails when `mlm:training` declares `mlm:accelerator: cuda` and the training image's torch is CPU-only
 - fails when onnx-opcounter can't count the model's FLOPs, or when `mlm:total_parameters` or
   `fair:flops` is missing or differs from the measured value

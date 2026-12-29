@@ -19,6 +19,7 @@ from zenml.client import Client
 from zenml.config import DockerSettings
 from zenml.enums import StackComponentType
 
+from fair.bundle import first_chip_width
 from fair.infra import knative, registry
 from fair.params import inference_params
 from fair.stac.api_backend import StacApiBackend
@@ -31,10 +32,11 @@ from fair.stac.builders import (
 )
 from fair.stac.catalog_manager import StacCatalogManager
 from fair.stac.collections import initialize_catalog
-from fair.stac.constants import BASE_MODELS_COLLECTION, DATASETS_COLLECTION, LOCAL_MODELS_COLLECTION
+from fair.stac.constants import BASE_MODELS_COLLECTION, DATASETS_COLLECTION, LOCAL_MODELS_COLLECTION, PROJECTION_SCHEMA
 from fair.stac.inputs import (
     IMAGE_INPUT,
     chips_hrefs_by_input,
+    input_chips_asset,
     input_imagery_title,
     require_imagery_for_inputs,
 )
@@ -444,6 +446,9 @@ class FairClient:
 
         chip_count = count_chips(next(iter(params.chips_hrefs.values())))
         grid = chips_tile_grid(next(iter(params.chips_hrefs.values()))) if chip_count > 0 else None
+        chip_size = params.chip_size
+        if grid and params.bundle_hrefs:
+            chip_size = chip_size or first_chip_width(next(iter(params.chips_hrefs.values())))
         prev = find_previous_active_item(cat, DATASETS_COLLECTION, "title", title)
         version = str(int(prev.properties["version"]) + 1) if prev else "1"
         predecessor_href = cat.item_href(DATASETS_COLLECTION, prev.id) if prev else None
@@ -457,7 +462,7 @@ class FairClient:
         fields.update(
             user_id=user_id,
             chip_count=chip_count if chip_count > 0 else None,
-            gsd=chips_gsd(grid[0], params.chip_size) if grid and params.chip_size else None,
+            gsd=chips_gsd(grid[0], chip_size) if grid and chip_size else None,
             chips_zoom=grid[0].z if grid else None,
             chip_name_template=grid[1] if grid else None,
             version=version,
@@ -465,6 +470,10 @@ class FairClient:
             download_href=str(archive_path),
         )
         dataset_item = build_dataset_item(**fields)
+        if chip_size:
+            chips_asset = dataset_item.assets[input_chips_asset(next(iter(params.chips_hrefs)))]
+            chips_asset.extra_fields["proj:shape"] = [chip_size, chip_size]
+            dataset_item.stac_extensions.append(PROJECTION_SCHEMA)
 
         if errs := validate_item(dataset_item):
             raise FairClientError(f"Schema validation failed: {errs}")

@@ -90,6 +90,23 @@ def test_predict_clips_grid_to_bbox(toy_chips: Path) -> None:
     assert max_longitude(clipped) < max_longitude(full)
 
 
+def test_predict_on_part_of_the_area_returns_cells_of_the_whole_area(toy_chips: Path, tmp_path: Path) -> None:
+    """Offline prediction runs block by block, so cells from a block line up with those of the whole area."""
+    from models.yolo_swag_waste_grid_segmentation.predict import predict
+
+    for chip in toy_chips.glob("OAM-*.tif"):
+        if not chip.stem.endswith("-00"):
+            (tmp_path / chip.name).symlink_to(chip)
+    session = _StubSession(_probabilities_for_waste_confidence(0.9))
+    params = {"confidence_threshold": 0.5}
+
+    whole = {json.dumps(f["geometry"]) for f in predict(session, {"image": str(toy_chips)}, params)["features"]}
+    part = {json.dumps(f["geometry"]) for f in predict(session, {"image": str(tmp_path)}, params)["features"]}
+
+    assert part
+    assert part <= whole
+
+
 def test_predict_requires_a_confidence_threshold(toy_chips: Path) -> None:
     """Inference rejects an ambiguous request without a confidence threshold."""
     from models.yolo_swag_waste_grid_segmentation.predict import predict

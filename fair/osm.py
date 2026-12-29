@@ -69,7 +69,7 @@ def chips_area(chip_bounds: Iterable[Bounds]) -> dict[str, Any]:
 def fetch_osm(
     engine: Engine,
     tags: Mapping[str, Sequence[str]],
-    geometry_type: str,
+    geometry_types: list[str],
     area: dict[str, Any],
     target: Path,
     *,
@@ -88,7 +88,7 @@ def fetch_osm(
         source="postpass" if engine == "postpass" else "rawdata",
         api_url=postpass_api_url if engine == "postpass" else raw_data_api_url,
         tags=rules,
-        geometry_types=[geometry_type],
+        geometry_types=geometry_types,
         use_st_within=False,
         max_wait_seconds=int(timeout_s),
     )

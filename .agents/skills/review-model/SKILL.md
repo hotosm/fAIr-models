@@ -49,8 +49,9 @@ Write each finding with the file and line, what is wrong, the evidence, and the 
    Docker socket).
 2. Look at the base model's predictions at the `fair:preview` location. Would a mapper trust
    them at first sight: clean shapes, sensible classes, nothing over clouds or empty land?
-3. Time a try-now prediction and report it. CI flags a `predict` median over 120 s on 25 sample
-   chips.
+3. Skip the first try-now prediction, which includes the cold start. Then time one at the preview's
+   minimum zoom, on an area not predicted before, and report it. It must return within 60 seconds.
+   CI times `predict` on the tiles at the `fair:preview` center, at the same zoom.
 
 ## 5. Image size
 

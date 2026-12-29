@@ -13,6 +13,7 @@ from fair.stac.constants import (
     DATASETS_COLLECTION,
     LOCAL_MODEL_EXTENSIONS,
     LOCAL_MODELS_COLLECTION,
+    PREDICTIONS_COLLECTION,
 )
 
 
@@ -58,8 +59,21 @@ def create_datasets_collection() -> pystac.Collection:
     )
 
 
+def create_predictions_collection() -> pystac.Collection:
+    """predictions: published prediction results."""
+    return pystac.Collection(
+        id=PREDICTIONS_COLLECTION,
+        description="Features detected by fAIr models and published by their owners. Not training data.",
+        extent=pystac.Extent(
+            spatial=pystac.SpatialExtent(bboxes=[[-180, -90, 180, 90]]),
+            temporal=pystac.TemporalExtent(intervals=[[datetime(2026, 1, 1, tzinfo=UTC), None]]),
+        ),
+        license="various",
+    )
+
+
 def initialize_catalog(catalog_path: str) -> pystac.Catalog:
-    """Create catalog.json + 3 empty collections. Saves to disk.
+    """Create catalog.json + 4 empty collections. Saves to disk.
 
     returns existing catalog if already present.
     """
@@ -74,6 +88,7 @@ def initialize_catalog(catalog_path: str) -> pystac.Catalog:
     catalog.add_child(create_base_models_collection())
     catalog.add_child(create_local_models_collection())
     catalog.add_child(create_datasets_collection())
+    catalog.add_child(create_predictions_collection())
 
     catalog_dir = os.path.dirname(catalog_path) or "."
     catalog.normalize_hrefs(catalog_dir)

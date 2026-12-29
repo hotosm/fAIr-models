@@ -12,6 +12,51 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - add ZenML integration for model promotion and STAC catalog synchronization
 - implement STAC catalog management and builders for datasets and models
 
+## v0.10.1 (2026-12-28)
+
+### Fix
+
+- **datasets**: fixes support for point and polygon
+- **runtime**: fixes runtime to be fixed by 60s
+- **yolo_swag_waste_grid_segmentation**: keep try-now within 60 s with zoom 21 and 5 m cells
+
+## v0.10.0 (2026-12-26)
+
+### Feat
+
+- add a thumbnail, image size and location to datasets
+
+### Fix
+
+- update a STAC collection that another client just created
+
+## v0.9.0 (2026-12-25)
+
+### Feat
+
+- write dataset COGs from the existing WebP tiles
+- add COG imagery, label counts and citation to dataset items
+
+## v0.8.3 (2026-12-25)
+
+### Fix
+
+- run predict once on inputs without OAM tiles
+- run offline inference block by block for every model
+
+## v0.8.2 (2026-12-22)
+
+### Fix
+
+- **dinov3_convnext_buildings**: fix ty type error
+- **dinov3_convnext_buildings**: square jagged outlines and simplify the seam handling
+- **dinov3_convnext_buildings**: fill tiny holes and drop duplicate buildings at block seams
+- keep the damage points preview URL in the form the app recognises
+- request PNG tiles for the damage points preview imagery
+- credit the VITA lab as producer of the damage points model
+- **cache**: fixes cache in try now page
+- point sample preview imagery at HOT imagery catalog items
+
 ## v0.8.1 (2026-12-21)
 
 ### Fix

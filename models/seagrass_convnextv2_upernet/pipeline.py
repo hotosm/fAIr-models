@@ -22,7 +22,6 @@ from .predict import postprocess as postprocess
 from .predict import predict as predict
 from .predict import preprocess as preprocess
 
-METRIC_KEYS = ("iou", "f1", "precision", "recall")
 # Training settings the pipeline fixes; users change only the ones `fair:hyperparameters_spec` declares.
 FIXED_TRAINING = {
     "unfreeze_from": "none",
@@ -31,6 +30,9 @@ FIXED_TRAINING = {
     "max_grad_norm": 1.0,
     "early_stop_patience": 5,
 }
+# Confidence thresholds `tune_postprocess` tries on the train chips: fine steps at the low end, where a model fine-tuned
+# on a few chips can stay under-confident, then every 0.05.
+THRESHOLD_SWEEP = (0.01, 0.02, 0.03, 0.04, *(round(0.05 * i, 2) for i in range(1, 20)))
 
 
 def _labels_path(href: str) -> Path:
@@ -105,7 +107,7 @@ def train_model(
     if num_classes != 2:
         raise ValueError(f"Expected two classes (background and seagrass), got {num_classes}")
     chips = _chips_dir(dataset_chips["image"])
-    cfg = parse_train_params({**FIXED_TRAINING, **hyperparameters, "device": _device()})
+    cfg = parse_train_params({**hyperparameters, **FIXED_TRAINING, "device": _device()})
 
     def log_epoch(epoch: int, metrics: dict[str, float]) -> None:
         for key, value in metrics.items():
@@ -131,6 +133,51 @@ def train_model(
 
 
 @step
+def tune_postprocess(
+    trained_model: bytes,
+    dataset_chips: dict[str, str],
+    dataset_labels: str,
+    hyperparameters: dict[str, Any],
+    split_info: dict[str, Any],
+) -> Annotated[dict[str, Any], "recommended_inference_params"]:
+    """The `confidence_threshold` fitted to the user's data, which promotion makes the fine-tuned model's default.
+
+    1. Score the train chips at every threshold of `THRESHOLD_SWEEP` (0.01 to 0.95) in one pass; keep the best IoU.
+    2. Score the val chips at that threshold and at the current default (`confidence_threshold`, 0.1 unless set).
+    3. Return the fitted threshold when it beats the default on val, otherwise the default.
+    """
+    from ss_hot.dataset import load_label_source
+    from ss_hot.evaluate import best_threshold, score_model
+    from ss_hot.export import build_model
+    from ss_hot.params import PostprocessParams
+
+    default = float(hyperparameters.get("confidence_threshold", PostprocessParams.threshold))
+    chips = _chips_dir(dataset_chips["image"])
+    labels = load_label_source(_labels_path(dataset_labels))
+    model = build_model(weights=io.BytesIO(trained_model)).to(_device())
+    train = score_model(
+        model, images_dir=chips, labels=labels, names=split_info["train_chip_names"], thresholds=THRESHOLD_SWEEP
+    )
+    fitted, _ = best_threshold(train, metric="iou")
+    val = score_model(
+        model, images_dir=chips, labels=labels, names=split_info["val_chip_names"], thresholds=tuple({default, fitted})
+    )
+    chosen = fitted if val[fitted]["iou"] > val[default]["iou"] else default
+    log_metadata(
+        metadata={
+            "fair/tune_postprocess": {
+                "default": default,
+                "fitted_on_train": fitted,
+                "val_iou_default": float(val[default]["iou"]),
+                "val_iou_fitted": float(val[fitted]["iou"]),
+                "confidence_threshold": chosen,
+            }
+        }
+    )
+    return {"confidence_threshold": chosen}
+
+
+@step
 def evaluate_model(
     trained_model: bytes,
     dataset_chips: dict[str, str],
@@ -138,28 +185,31 @@ def evaluate_model(
     hyperparameters: dict[str, Any],
     split_info: dict[str, Any],
     base_model_weights: str,
-    num_classes: int = 2,
-    class_names: list[str] | None = None,
+    recommended_inference_params: dict[str, Any] | None = None,
+    class_names: list[str] | None = None,  # fAIr's training config passes it to this step
 ) -> Annotated[dict[str, Any], "metrics"]:
+    """Seagrass pixel metrics on the test split (validation when there is none): the fine-tuned model at the threshold
+    `tune_postprocess` chose, the base model at its default."""
     from ss_hot.dataset import load_label_source
     from ss_hot.evaluate import score_model
     from ss_hot.export import build_model
     from ss_hot.params import PostprocessParams
 
-    threshold = float(hyperparameters.get("confidence_threshold", PostprocessParams.threshold))
+    default = float(hyperparameters.get("confidence_threshold", PostprocessParams.threshold))
+    tuned = float((recommended_inference_params or {}).get("confidence_threshold", default))
     chips = _chips_dir(dataset_chips["image"])
     labels = load_label_source(_labels_path(dataset_labels))
     device = _device()
     names = split_info.get("test_chip_names") or split_info["val_chip_names"]  # the test split when there is one
 
-    def score(weights: Any) -> dict[str, float]:
+    def score(weights: Any, threshold: float) -> dict[str, float]:
         model = build_model(weights=weights).to(device)
         results = score_model(model, images_dir=chips, labels=labels, names=names, thresholds=(threshold,))
-        return {f"seagrass_{key}": float(results[threshold][key]) for key in METRIC_KEYS}
+        return {f"seagrass_{key}": float(results[threshold][key]) for key in ("iou", "f1", "precision", "recall")}
 
-    metrics = score(io.BytesIO(trained_model))
+    metrics = score(io.BytesIO(trained_model), tuned)
     log_evaluation_results(metrics)
-    log_baseline_metrics(score(resolve_path(base_model_weights)))
+    log_baseline_metrics(score(resolve_path(base_model_weights), default))
     return metrics
 
 
@@ -198,6 +248,13 @@ def training_pipeline(
         split_info=info,
         num_classes=num_classes,
     )
+    tuned = tune_postprocess(
+        trained_model=trained,
+        dataset_chips=dataset_chips,
+        dataset_labels=dataset_labels,
+        hyperparameters=hyperparameters,
+        split_info=info,
+    )
     evaluate_model(
         trained_model=trained,
         dataset_chips=dataset_chips,
@@ -205,6 +262,7 @@ def training_pipeline(
         hyperparameters=hyperparameters,
         split_info=info,
         base_model_weights=base_model_weights,
+        recommended_inference_params=tuned,
     )
     export_onnx(trained_model=trained)
 

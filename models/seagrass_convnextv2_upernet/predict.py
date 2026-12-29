@@ -27,7 +27,17 @@ def chips_dir(href: str) -> Path:
 
 
 def preprocess(image_path: Any) -> Any:
-    """One chip -> `(N, 3, 256, 256)` float32 windows in [0, 1] at the model resolution."""
+    """One chip -> `(N, 3, 256, 256)` float32 windows in [0, 1] at the model resolution.
+
+    1. Read bands 1-3 of the chip as RGB uint8, with its affine transform and CRS.
+    2. Get the scale from the tile name `OAM-x-y-z`: the ground size of a chip pixel at that zoom and latitude over the
+       model's 1.84 cm (1 at zoom 23 near the equator, then about 2 at zoom 22 and 4 at zoom 21).
+    3. Divide by 255 and, when the scale is not 1, upscale once (bilinear).
+    4. Pad the bottom and right edges with a reflection of the image to whole 256 px windows and cut them; a zoom-23
+       chip is exactly one window.
+
+    ImageNet normalisation is inside the ONNX graph, so it is not done here.
+    """
     from ss_hot.preprocess import preprocess_chip
 
     windows, _ = preprocess_chip(image_path)
@@ -35,7 +45,17 @@ def preprocess(image_path: Any) -> Any:
 
 
 def postprocess(raw_output: Any, params: dict[str, Any] | None = None) -> dict[str, Any]:
-    """`predict_session` output (probability per chip) -> EPSG:4326 seagrass polygons as a FeatureCollection."""
+    """`predict_session` output (probability per chip) -> EPSG:4326 seagrass polygons as a FeatureCollection.
+
+    For each chip, with `params` (`confidence_threshold`, `min_area_m2`, `simplify_m`) turned into model pixels:
+
+    1. Keep the pixels whose seagrass probability is at least `confidence_threshold`.
+    2. Clean the mask: an opening (3 cm radius) removes specks, then a closing (6 cm) fills narrow gaps.
+    3. Trace the outlines with their holes, drop polygons smaller than `min_area_m2`, fill holes under 0.25 m2 and
+       simplify the rings with a Douglas-Peucker tolerance of `simplify_m`.
+    4. Map the outlines from model pixels to chip pixels, then with the chip's transform to EPSG:4326.
+    5. Give each polygon `class` (1), `confidence` (its mean probability) and `area_m2` (geodesic).
+    """
     from ss_hot.postprocess import postprocess_outputs
 
     return postprocess_outputs(raw_output, params)

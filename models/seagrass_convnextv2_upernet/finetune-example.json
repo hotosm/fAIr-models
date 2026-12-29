@@ -10,22 +10,22 @@
     "type": "Polygon",
     "coordinates": [
       [
-        [125.69445133209229, -8.532981826160832],
-        [125.69445133209229, -8.531284210478114],
-        [125.69273471832275, -8.531284210478114],
-        [125.69273471832275, -8.532981826160832],
-        [125.69445133209229, -8.532981826160832]
+        [125.694408417, -8.531963258],
+        [125.694408417, -8.531453972],
+        [125.693721771, -8.531453972],
+        [125.693721771, -8.531963258],
+        [125.694408417, -8.531963258]
       ]
     ]
   },
-  "bbox": [125.69273471832275, -8.532981826160832, 125.69445133209229, -8.531284210478114],
+  "bbox": [125.693721771, -8.531963258, 125.694408417, -8.531453972],
   "properties": {
-    "title": "Hera seagrass fine-tune example (Tasking Manager project 55910)",
-    "description": "Seagrass meadows mapped in Tasking Manager project 55910 near Hera, Timor-Leste, on OpenAerialMap drone imagery 'Avenida Hera_30-04-2026' (CC BY 4.0). The labels of fAIr-guru-td-seagrass v0.1.1, with the polygon kept from 6 GeometryCollection features (OSM ids 38310, 38126, 17313, 17315, 11611 and 22363). The base model didn't train on this area.",
+    "title": "Hera seagrass fine-tune example (part of Tasking Manager project 55910)",
+    "description": "Seagrass meadows mapped in Tasking Manager project 55910 near Hera, Timor-Leste, on OpenAerialMap drone imagery 'Avenida Hera_30-04-2026' (CC BY 4.0): a block of 16 x 12 zoom-23 tiles (192 chips, about 76 x 57 m) about half covered by seagrass, with the labels of fAIr-guru-td-seagrass v0.1.1 on those tiles. The base model didn't train on this area.",
     "datetime": "2026-10-26T10:53:43.335160Z",
     "license": "ODbL-1.0",
     "dataset:zoom": 23,
-    "dataset:labels": 8788,
+    "dataset:labels": 1555,
     "label:description": "OSM Sandbox `seamark:type` labels from Tasking Manager project 55910.",
     "label:type": "vector",
     "label:properties": ["class"],
@@ -43,7 +43,7 @@
         "counts": [
           {
             "name": "seagrass",
-            "count": 8788
+            "count": 1555
           }
         ]
       }
@@ -70,7 +70,7 @@
   ],
   "assets": {
     "labels": {
-      "href": "https://huggingface.co/mariiamehab62/fair-seagrass-convnextv2-upernet/resolve/a794bec417e6a1a6436f40739ad6b7c1f8c3bbf1/finetune-example/labels-project-55910.geojson",
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/seagrass_convnextv2_upernet/finetune-labels.geojson",
       "type": "application/geo+json",
       "roles": ["labels", "labels-vector"]
     }

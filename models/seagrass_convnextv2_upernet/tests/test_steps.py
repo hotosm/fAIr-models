@@ -10,6 +10,7 @@ import onnxruntime
 import pytest
 import torch
 from ss_hot.dataset import spatial_split
+from ss_hot.evaluate import score_model
 from ss_hot.export import INPUT_NAME, OUTPUT_NAME, build_model
 from ss_hot.params import MODEL_GSD_M
 from ss_hot.tiles import chip_scale
@@ -111,6 +112,37 @@ def test_evaluate_model(trained, toy_chips, toy_labels, split, base_weights, mon
     assert set(baseline[0]) == METRICS
 
 
+def test_tune_postprocess(trained, toy_chips, toy_labels, split, monkeypatch):
+    logged = []
+    monkeypatch.setattr(pipeline, "log_metadata", lambda metadata: logged.append(metadata))
+    params = pipeline.tune_postprocess.entrypoint(trained, {"image": str(toy_chips)}, str(toy_labels), {}, split)
+    # promotion writes each key as `inference.<key>`, so only keys the item's mlm:hyperparameters declares
+    assert set(params) == {"confidence_threshold"}
+    tune = logged[0]["fair/tune_postprocess"]
+    assert params["confidence_threshold"] in {tune["default"], tune["fitted_on_train"]}
+    assert tune["fitted_on_train"] in pipeline.THRESHOLD_SWEEP
+    # the fitted threshold is kept only when it beats the default on val
+    if params["confidence_threshold"] != tune["default"]:
+        assert tune["val_iou_fitted"] > tune["val_iou_default"]
+
+
+def test_evaluate_model_scores_at_the_tuned_threshold(trained, toy_chips, toy_labels, split, base_weights, monkeypatch):
+    thresholds = []
+
+    def recording(*args, **kwargs):
+        thresholds.append(kwargs["thresholds"])
+        return score_model(*args, **kwargs)
+
+    monkeypatch.setattr("ss_hot.evaluate.score_model", recording)
+    monkeypatch.setattr(pipeline, "log_baseline_metrics", lambda metrics: None)
+    monkeypatch.setattr(pipeline, "log_evaluation_results", lambda metrics: None)
+    tuned = {"confidence_threshold": 0.35}
+    pipeline.evaluate_model.entrypoint(
+        trained, {"image": str(toy_chips)}, str(toy_labels), {}, split, base_weights, recommended_inference_params=tuned
+    )
+    assert thresholds == [(0.35,), (0.1,)]  # the fine-tuned model at the tuned threshold, the base at its default
+
+
 def test_export_onnx(trained):
     options = onnxruntime.SessionOptions()  # ty: ignore[possibly-missing-attribute]
     options.intra_op_num_threads = 1
@@ -165,7 +197,7 @@ def test_too_coarse_zoom_predicts_nothing(tmp_path, toy_chips):
 
 def test_coarser_zoom_is_upscaled():
     assert chip_scale("OAM-7123196-4393840-23.tif", 256, MODEL_GSD_M) == 1.0
-    assert chip_scale("OAM-3561598-2196920-22.tif", 256, MODEL_GSD_M) == pytest.approx(2.0, rel=0.01)
+    assert chip_scale("OAM-3561598-2196920-22.tif", 256, MODEL_GSD_M) == 2.0  # x 2.006, rounded: 4 windows, not 9
     with pytest.raises(ValueError, match="too coarse"):
         chip_scale("OAM-890399-549230-20.tif", 256, MODEL_GSD_M)
 

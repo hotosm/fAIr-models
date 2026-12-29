@@ -1,51 +1,157 @@
 # Seagrass UPerNet (ConvNeXt V2-Tiny)
 
-This model maps seagrass meadows in shallow, clear water from RGB drone imagery. It outputs WGS84 polygons that mappers review before they are added to OpenStreetMap. The released weights were trained only on the MASSIMAL hyperspectral drone dataset from Norway, rebuilt as RGB, and have not seen fAIr imagery: they are a starting point to fine-tune on a site's own labels. It is a binary model: everything that is not seagrass, such as sand, rock, coral, algae or deep water, is background.
+## Overview
+
+The model maps seagrass meadows in shallow, clear water from RGB drone imagery. Seagrass stores carbon, shelters fish
+and protects coasts, yet most meadows are missing from maps, including OpenStreetMap. The model helps mappers trace them:
+it outputs seagrass polygons that a mapper reviews before adding them to OpenStreetMap as `seamark:type=seagrass`.
+
+It is a binary model. Everything that is not seagrass, such as sand, rock, coral, algae or deep water, is background.
+The released weights learnt seagrass from drone surveys of the Norwegian coast and have not seen fAIr imagery. They are a
+starting point: fine-tune them on labels from the site you want to map, and the fine-tuned model then maps the rest of
+that site.
+
+## Summary
+
+|           |                                                                                                               |
+| --------- | ------------------------------------------------------------------------------------------------------------- |
+| Task      | Seagrass segmentation (semantic segmentation, one class)                                                      |
+| Input     | 3-band RGB drone chips at zoom 21 to 23, used at 1.84 cm per pixel (zoom 23 near the equator)                 |
+| Output    | GeoJSON `FeatureCollection` of `Polygon` features in EPSG:4326, each with `class`, `confidence` and `area_m2` |
+| Coverage  | Trained on temperate eelgrass in Norway; fine-tune before mapping elsewhere                                   |
+| Use cases | Mapping seagrass meadows from OpenAerialMap drone imagery for OpenStreetMap                                   |
+| License   | Weights under CC-BY-NC-4.0                                                                                    |
 
 ## Architecture
 
-The model has a UPerNet decoder on a ConvNeXt V2-Tiny encoder (timm `convnextv2_tiny.fcmae_ft_in22k_in1k`), with 37.1 M parameters. The pyramid pooling scales are 1, 2, 4 and 8, so the graph exports to ONNX for a fixed 256 × 256 window. The ONNX graph takes RGB windows in [0, 1] and returns one seagrass probability per pixel. ImageNet normalisation and the sigmoid are inside the graph.
+The model is a UPerNet decoder on a ConvNeXt V2-Tiny encoder, 37.1 M parameters in all. It reads RGB windows of
+256 × 256 pixels and returns the probability that each pixel is seagrass.
 
-The model code (preprocessing, the network, training, evaluation, ONNX export and the postprocess) is in the `ss-hot` package of the Omdena seagrass team, [OmdenaAI/HOTOSM-fAIr-Seagrass](https://github.com/OmdenaAI/HOTOSM-fAIr-Seagrass/tree/v0.2.0), which the Dockerfile installs pinned to its release tag `v0.2.0`. This folder holds the fAIr pipeline, `predict` and the STAC item.
+The model works at one ground resolution, 1.84 cm per pixel. A zoom-23 chip is used as it is, and a zoom-22 or zoom-21
+chip is enlarged to that resolution first. At zoom 20 and coarser the seagrass texture is lost, so the model returns no
+polygons there.
 
-The model works at one ground resolution, 1.84 cm per pixel, which is a zoom-23 tile at the latitude of Timor-Leste. A zoom-23 chip is used as it is. A zoom-22 or zoom-21 chip is upscaled to 1.84 cm and cut into 256 px windows, and the window probabilities are stitched back together. Seagrass texture is lost at zoom 20 and coarser: training refuses those chips, and a prediction there returns no polygons. Live prediction (try-now) uses the finest zoom the fAIr service allows: zoom-23 tiles are used as they are, and zoom-22 tiles are upscaled by two.
+The pixels at or above the confidence threshold become seagrass. Their outlines are cleaned of specks and small holes,
+polygons under the minimum area are dropped, and the outlines are simplified. Each polygon carries its class (1, seagrass),
+a confidence (the mean seagrass probability inside it) and its area in square metres. Polygons are traced per chip, so a
+meadow that crosses a chip border comes back as two polygons.
 
-The postprocess thresholds the probability (0.1 by default, see below). It removes specks and fills small gaps with an opening and a closing, traces the pixel edges, drops polygons under 0.25 m², fills holes under 0.25 m² and simplifies the outlines. Each polygon carries its class (1), a confidence (the mean seagrass probability over the polygon) and its geodesic area in square metres. Polygons are traced per chip, so a meadow that crosses a chip border comes back as two polygons.
+## Pretrained source
 
-## Training data and results
+The weights were trained on [MASSIMAL](https://doi.org/10.11582/2025.00041), hyperspectral drone imagery of the Norwegian
+coast with annotated habitat classes, under CC BY 4.0. Four surveys with eelgrass were used: Olbergholmen 2021 and 2023
+(Larvik), Juvika 2022 and Sandsund 2021 (Bodø), seen by the model as RGB at 1.85 cm per pixel. Seagrass is the target, and
+the other annotated classes (sand, rockweed, other algae, mussels, deep water) are background. The encoder starts from the
+ConvNeXt V2 ImageNet weights. No fAIr image or label was used to train the released weights. The training and validation
+images were split by image, and images of one site overlap, so the validation images share much of their ground with
+training. Validation was used only to choose the training epoch; the scores under Accuracy come from separate fAIr test chips.
 
-The weights were trained on [MASSIMAL](https://doi.org/10.11582/2025.00041), hyperspectral drone imagery of the Norwegian coast with annotated habitat classes. Four surveys with seagrass (eelgrass) were used: Olbergholmen 2021 and 2023 (Larvik), Juvika 2022 and Sandsund 2021 (Bodø). Each image was turned into RGB from the radiance bands nearest 640, 550 and 460 nm, resampled to 1.8455 cm and cut into 256 px tiles. Each tile's colour was standardised per channel and given the mean and spread of a fAIr training chip, because the absolute colours of the two sources do not match; no fAIr image or label was used otherwise. Seagrass is class 1, the other annotated classes (sand, rockweed, other algae, mussels, deep water) are background, and unannotated pixels and the generic `Algae` class are ignored. The tiles were split by source image: 1,193 training and 376 validation tiles. Images of one site were flown over much the same ground, so the training and validation areas overlap and the MASSIMAL validation IoU below is optimistic; the Hera test chips behind `fair:metrics` are separate from both. Training started from the ImageNet encoder weights, trained the whole network with a batch of 16 and AdamW, and kept the epoch with the best MASSIMAL validation IoU (epoch 12, IoU 0.701 at 0.5).
+The `splits` asset maps the MASSIMAL training and validation images in Norway and the fAIr test chips near Hera,
+Timor-Leste.
 
-The model was then scored, without any fAIr training, on the zoom-23 build of [hotosm/vhr-seagrass-segmentation](https://huggingface.co/datasets/hotosm/vhr-seagrass-segmentation): drone chips from three flights near Hera, Timor-Leste (fAIr projects 55908, 55910 and 55911), with 363 validation and 409 test chips. The threshold was chosen on those validation chips from 0.1 to 0.9 in steps of 0.1. The best was 0.1 (F1 0.712, IoU 0.552), the lowest value tried, so a lower one may be slightly better. At 0.1 on the test chips, pixel precision is 0.629, recall 0.678, F1 0.652 and IoU 0.484. At 0.5 they are 0.734, 0.232, 0.352 and 0.214. The test chips are 60.3% seagrass, so calling every pixel seagrass would already give F1 0.753. The model therefore carries a weak seagrass signal to Timor-Leste, but it is not usable there without fine-tuning. For reference, the same network trained from ImageNet on the 2,217 fAIr training chips reaches test F1 0.856, and MASSIMAL then the fAIr chips reaches 0.855.
+## Accuracy
 
-With fAIr's default settings (frozen encoder, 10 epochs), fine-tuning on 100 fAIr chips raised test F1 from 0.652 to 0.80–0.82. Training the whole network instead (`freeze_encoder: false`, `learning_rate: 5e-5`, up to 60 epochs; the best epochs were 23 and 28) gave 0.83–0.84, but takes longer. These are two runs each, on two different sets of 100 training chips, with the threshold chosen on the validation chips. After fine-tuning, raise `confidence_threshold`: a fine-tuned model is much more confident, and 0.2 to 0.4 worked better than the 0.1 default.
+All scores are seagrass pixel scores on zoom-23 drone imagery (about 1.84 cm per pixel) near Hera, Timor-Leste, from
+fAIr projects 55908, 55910 and 55911 in
+[hotosm/vhr-seagrass-segmentation](https://huggingface.co/datasets/hotosm/vhr-seagrass-segmentation). None of these chips
+was used to train the released weights or to select them.
 
-The base model's scores in the STAC item (`fair:metrics`) are these zero-shot test scores at threshold 0.1, on chips kept out of training and of model selection. The `splits` asset maps the MASSIMAL train and validation images in Norway and the fAIr test chips near Hera. The fine-tune example (`finetune-example.json`) is Tasking Manager project 55910 from [hotosm/fAIr-guru-td-seagrass](https://huggingface.co/datasets/hotosm/fAIr-guru-td-seagrass) v0.1.1, a Hera flight outside the base model's training data. Six of its features are GeometryCollections of a polygon and a stray line, so the example links a copy of the labels that keeps only their polygons.
+**Base model, without fine-tuning.** On the 409 test chips, at the default confidence threshold of 0.1, precision is
+0.629, recall 0.678, F1 0.652 and IoU 0.484. These are the `fair:metrics` of the STAC item. The test chips are 60%
+seagrass, so the base model carries only a weak seagrass signal to Timor-Leste. Fine-tune it before mapping a new site.
 
-Fine-tuning in fAIr freezes the encoder by default and trains only the decoder. This keeps what the encoder has learnt when a new site has few labels. Set `freeze_encoder` to false to train the whole network. Users can also change `epochs`, `batch_size`, `learning_rate` and `val_ratio`; the pipeline fixes the other training settings (50 warm-up steps, a cosine schedule, gradient clipping at 1.0 and early stopping after 5 epochs without a better validation IoU). The training split holds out whole blocks of 4 × 4 OAM tiles, so a dataset needs chips in at least two blocks. Evaluation reports seagrass pixel IoU, F1, precision and recall at the confidence threshold, on the test split when there is one and otherwise on validation, for both the fine-tuned and the base model.
+**Fine-tuned on 100 fAIr chips.** With fAIr's default settings (frozen encoder, 10 epochs), test F1 rose from 0.652 to
+0.80–0.82. Training the whole network gave 0.83–0.84, at the cost of longer training. These are two runs each, on two
+different sets of 100 training chips.
 
-## Labels
+**Fine-tuned on project 55910.** A model fine-tuned on the whole of project 55910 (about 1,450 chips) was scored on the
+108 chips of project 55911, which it never saw. fAIr's threshold step, which picks the confidence threshold from the
+training chips after fine-tuning, chooses 0.55 for this model. At 0.55, seagrass IoU is 0.751 and background IoU 0.429, against 0.754 and 0.156 at
+the base default of 0.1. The tuned threshold keeps almost all the seagrass and leaves the sand patches out.
 
-OpenStreetMap has few seagrass polygons, and none in Timor-Leste at the time of writing. A fine-tuning dataset therefore usually comes with its own labels: polygons whose `class` property is `seagrass`, or that carry `seamark:type=seagrass`. Label every meadow inside the chips, because unlabelled seagrass counts as background. The committed sample covers 25 zoom-23 chips near Hera that are fully inside the fAIr labels; the released weights never trained on them.
+## Compute footprint
+
+|                                             |                          |
+| ------------------------------------------- | -----------------------: |
+| Parameters                                  |                   37.1 M |
+| FLOPs per batch of four 256 px windows      |                  154.5 G |
+| ONNX model / checkpoint size                |             ~148 MB each |
+| Try-now, 5 × 5 tiles at zoom 22 near Hera   | 17 s on 2 CPUs and 3 GiB |
+| CPU time per window at the model resolution |     ~0.17 s (2 threads) |
+
+A zoom-23 tile near the equator is one window. A zoom-22 tile is enlarged to four windows, and a zoom-21 tile to sixteen,
+so coarser zooms cost more per tile. Try-now runs at zoom 22. Fine-tuning runs on a CPU, and a CUDA GPU makes it much
+faster.
 
 ## Limitations
 
-The released weights have seen only Norwegian temperate eelgrass, imaged by a hyperspectral camera whose RGB was rebuilt, not an RGB drone photo. Without fine-tuning they miss most seagrass on Timor-Leste imagery (recall 0.232 at threshold 0.5), so fine-tune on labels from the site before mapping. MASSIMAL labels are coarse, and seagrass there is hard to tell from other vegetation. Expect lower accuracy in turbid or deep water, under sun glint and waves, and where dense algae or dark rock look like seagrass. Satellite imagery is far too coarse for this model. Mappers should review every polygon before adding it to OpenStreetMap.
+- **Training area**: the released weights have seen only Norwegian temperate eelgrass, from a hyperspectral camera rebuilt
+  as RGB. Without fine-tuning they miss much of the seagrass on tropical imagery.
+- **Resolution**: the model needs drone imagery at zoom 21 or finer. Satellite imagery is far too coarse.
+- **Water and light**: expect lower accuracy in turbid or deep water, under sun glint and waves, and where dense algae or
+  dark rock look like seagrass.
+- **Labels**: MASSIMAL labels are coarse, and seagrass there is hard to tell from other vegetation.
+- **Chip borders**: a meadow that crosses a chip border comes back as separate polygons.
+- **Small datasets**: a fine-tune on a few dozen chips learns little, and the threshold fitted to so few chips can be
+  unreliable.
+- **Review**: mappers should check every polygon before adding it to OpenStreetMap.
 
 ## Usage
 
-Follow the [fAIr contribution guide](https://hotosm.github.io/fAIr-models/contributing/model/) for the commands to build, fine-tune, serve and try the model. The inference parameters are `confidence_threshold`, `min_area_m2` and `simplify_m`.
+**Try it.** Open the model's try-now page in fAIr to see its predictions on drone imagery near Hera. The base model has
+not seen this area, so expect a rough first result.
 
-## Licensing
+**Prepare labels.** OpenStreetMap has few seagrass polygons, so a fine-tuning dataset usually brings its own: polygons with
+`class` set to `seagrass`, or tagged `seamark:type=seagrass`. Label every meadow inside the chosen area, because unlabelled
+seagrass counts as background. Use zoom-23 drone imagery when you can.
 
-The weights are released under CC-BY-NC-4.0, because the ConvNeXt V2 ImageNet weights they start from are CC-BY-NC-4.0. The code in this folder is part of fAIr-models and uses AGPL-3.0-only; the `ss-hot` package it installs uses MIT. The training data, MASSIMAL, is CC BY 4.0. The evaluation and sample imagery is CC BY 4.0 (OpenAerialMap) and its labels are ODbL-1.0.
+**Fine-tune.** By default fAIr trains the decoder and keeps the encoder frozen, which suits a new site with few labels.
+Set `freeze_encoder` to false to train the whole network when you have more labels and time. You can also change
+`epochs`, `batch_size`, `learning_rate` and `val_ratio`. fAIr holds out whole blocks of 4 × 4 tiles for validation, so a
+dataset needs chips in at least two blocks. After training, fAIr picks the confidence threshold that works best on your
+training chips and keeps it if it also beats the default on the validation chips. It then reports seagrass IoU, F1,
+precision and recall for the fine-tuned and the base model.
 
-Inference uses ONNX Runtime (MIT), NumPy, Pillow, pyproj and Rasterio (BSD-style licences). Training adds PyTorch (BSD-3-Clause), timm (Apache-2.0) and ONNX (Apache-2.0).
+**Predict.** Three inference parameters shape the polygons:
+
+| Parameter              | Default | Range     | Meaning                                                               |
+| ---------------------- | ------: | --------- | --------------------------------------------------------------------- |
+| `confidence_threshold` |     0.1 | 0 to 1    | Seagrass probability from which a pixel is seagrass                   |
+| `min_area_m2`          |    0.25 | 0 to 10   | Smallest polygon kept, in square metres                               |
+| `simplify_m`           |    0.06 | 0 to 0.25 | How far a simplified outline may move from the pixel edges, in metres |
+
+A fine-tuned model's default `confidence_threshold` is the one fAIr picked after training.
 
 ## Citation
 
-Sanghyun Woo, Shoubhik Debnath, Ronghang Hu, Xinlei Chen, Zhuang Liu, In So Kweon and Saining Xie. [ConvNeXt V2: Co-designing and Scaling ConvNets with Masked Autoencoders](https://arxiv.org/abs/2301.00808), CVPR 2023.
+```bibtex
+@inproceedings{woo2023convnextv2,
+  title     = {{ConvNeXt V2}: Co-designing and Scaling ConvNets with Masked Autoencoders},
+  author    = {Woo, Sanghyun and Debnath, Shoubhik and Hu, Ronghang and Chen, Xinlei and Liu, Zhuang and Kweon, In So and Xie, Saining},
+  booktitle = {Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)},
+  year      = {2023}
+}
 
-Tete Xiao, Yingcheng Liu, Bolei Zhou, Yuning Jiang and Jian Sun. [Unified Perceptual Parsing for Scene Understanding](https://arxiv.org/abs/1807.10221), ECCV 2018.
+@inproceedings{xiao2018upernet,
+  title     = {Unified Perceptual Parsing for Scene Understanding},
+  author    = {Xiao, Tete and Liu, Yingcheng and Zhou, Bolei and Jiang, Yuning and Sun, Jian},
+  booktitle = {Proceedings of the European Conference on Computer Vision (ECCV)},
+  year      = {2018}
+}
 
-M. H. Skjelvareid et al. MASSIMAL hyperspectral and annotation dataset. NIRD Research Data Archive, [doi:10.11582/2025.00041](https://doi.org/10.11582/2025.00041), CC BY 4.0.
+@misc{massimal2025,
+  title     = {{MASSIMAL} hyperspectral and annotation dataset},
+  author    = {Skjelvareid, M. H. and others},
+  publisher = {NIRD Research Data Archive},
+  year      = {2025},
+  doi       = {10.11582/2025.00041}
+}
+```
+
+## License
+
+The weights are released under CC-BY-NC-4.0, the `license` of the STAC item, because the ConvNeXt V2 ImageNet weights
+they start from are CC-BY-NC-4.0. The code in this folder is part of fAIr-models and uses AGPL-3.0-only. It installs the
+model code from the `ss-hot` package of [OmdenaAI/HOTOSM-fAIr-Seagrass](https://github.com/OmdenaAI/HOTOSM-fAIr-Seagrass/tree/v0.2.1),
+under MIT. The training data, MASSIMAL, is CC BY 4.0. The evaluation and sample imagery is CC BY 4.0 (OpenAerialMap), and
+its labels are ODbL-1.0.

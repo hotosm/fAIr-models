@@ -12,18 +12,60 @@
   ],
   "id": "seagrass-convnextv2-upernet",
   "geometry": {
-    "type": "Polygon",
+    "type": "MultiPolygon",
     "coordinates": [
       [
-        [-180, -90],
-        [180, -90],
-        [180, 90],
-        [-180, 90],
-        [-180, -90]
+        [
+          [125.696, -8.5304],
+          [125.696, -8.533],
+          [125.6928, -8.533],
+          [125.6928, -8.5304],
+          [125.696, -8.5304]
+        ]
+      ],
+      [
+        [
+          [10.1342, 59.0049],
+          [10.1338, 59.0049],
+          [10.1338, 59.0043],
+          [10.131, 59.0043],
+          [10.131, 59.0078],
+          [10.1338, 59.0078],
+          [10.1338, 59.0077],
+          [10.1338, 59.0071],
+          [10.1342, 59.0071],
+          [10.1342, 59.0049]
+        ]
+      ],
+      [
+        [
+          [14.9497, 67.2076],
+          [14.9497, 67.2094],
+          [14.9571, 67.2094],
+          [14.9571, 67.2076],
+          [14.9565, 67.2076],
+          [14.9565, 67.2074],
+          [14.9503, 67.2074],
+          [14.9503, 67.2076],
+          [14.9497, 67.2076]
+        ]
+      ],
+      [
+        [
+          [15.0059, 67.2151],
+          [15.0047, 67.2151],
+          [15.0047, 67.2158],
+          [15.0064, 67.2158],
+          [15.0064, 67.2154],
+          [15.011, 67.2154],
+          [15.011, 67.2131],
+          [15.0059, 67.2131],
+          [15.0059, 67.2151]
+        ]
       ]
     ]
   },
-  "bbox": [-180, -90, 180, 90],
+  "bbox": [10.131, -8.533, 125.696, 67.2158],
   "properties": {
     "datetime": "2026-12-14T00:00:00Z",
     "created": "2026-12-14T00:00:00Z",
@@ -101,7 +143,7 @@
         "type": "float",
         "default": 0.06,
         "min": 0.0,
-        "max": 1.0
+        "max": 0.25
       },
       {
         "key": "epochs",
@@ -124,7 +166,7 @@
         "type": "float",
         "default": 0.0001,
         "min": 1e-6,
-        "max": 0.01,
+        "max": 0.001,
         "description": "AdamW learning rate of the decoder."
       },
       {
@@ -290,22 +332,22 @@
       {
         "key": "seagrass_iou",
         "name": "Seagrass IoU",
-        "description": "Seagrass pixel IoU on the held-out split (the test split when there is one, otherwise validation) at the confidence threshold: true positive pixels divided by true positive, false positive and false negative pixels summed over all chips, at the model resolution."
+        "description": "Seagrass pixel IoU on the held-out split (the test split when there is one, otherwise validation), with the pixels thresholded at the model's `confidence_threshold`: true positive pixels divided by true positive, false positive and false negative pixels, summed over all chips at the model resolution."
       },
       {
         "key": "seagrass_f1",
         "name": "Seagrass F1",
-        "description": "Seagrass pixel F1 (harmonic mean of precision and recall) on the held-out split (the test split when there is one, otherwise validation) at the confidence threshold, pixels summed over all chips."
+        "description": "Seagrass pixel F1 (harmonic mean of precision and recall) on the held-out split (the test split when there is one, otherwise validation), with the pixels thresholded at the model's `confidence_threshold`, pixels summed over all chips."
       },
       {
         "key": "seagrass_precision",
         "name": "Seagrass precision",
-        "description": "Fraction of the pixels predicted as seagrass that are labelled seagrass, on the held-out split (the test split when there is one, otherwise validation)."
+        "description": "Fraction of the pixels predicted as seagrass that are labelled seagrass, on the held-out split (the test split when there is one, otherwise validation), with the pixels thresholded at the model's `confidence_threshold`."
       },
       {
         "key": "seagrass_recall",
         "name": "Seagrass recall",
-        "description": "Fraction of the labelled seagrass pixels that are predicted as seagrass, on the held-out split (the test split when there is one, otherwise validation)."
+        "description": "Fraction of the labelled seagrass pixels that are predicted as seagrass, on the held-out split (the test split when there is one, otherwise validation), with the pixels thresholded at the model's `confidence_threshold`."
       }
     ],
     "fair:metrics": {

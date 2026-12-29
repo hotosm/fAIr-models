@@ -1,0 +1,61 @@
+name: Staging Preview
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: "Pull request number"
+        required: true
+        type: string
+      sha:
+        description: "Commit whose models staging loads and registers; empty removes the pull request from staging"
+        type: string
+        default: ""
+      models:
+        description: "JSON list of the model folders to load"
+        type: string
+        default: "[]"
+
+jobs:
+  staging:
+    runs-on: ubuntu-latest
+    # Each preview restarts the staging backend and every run writes previews.yaml, so runs go one at a time.
+    concurrency:
+      group: staging-previews
+      queue: max
+    permissions:
+      contents: write
+      pull-requests: read
+    env:
+      PR: ${{ inputs.pr }}
+      SHA: ${{ inputs.sha }}
+      MODELS: ${{ inputs.models }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: staging-previews
+          path: previews
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@cec208311dfd045dd5311c1add060b2062131d57 # v8.0.0
+      - name: Update previews.yaml
+        id: update
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          action=$(uv run scripts/staging_preview.py update "$PR" --previews previews/previews.yaml --sha "$SHA" --models "$MODELS")
+          echo "action=$action" >> "$GITHUB_OUTPUT"
+          if ! git -C previews diff --quiet; then
+            git -C previews -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -qam "chore: update staging previews for PR $PR"
+            git -C previews push -q "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" HEAD:staging-previews
+          fi
+      - name: Register or deprecate the pull request's models on staging
+        if: steps.update.outputs.action != 'skip'
+        env:
+          FAIR_TOKEN: ${{ secrets.STAGING_FAIR_TOKEN }}
+          ACTION: ${{ steps.update.outputs.action }}
+        run: uv run scripts/staging_preview.py "$ACTION" "$PR" --sha "$SHA" --models "$MODELS"

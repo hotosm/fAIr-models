@@ -14,6 +14,25 @@ assert _spec is not None and _spec.loader is not None
 try_script = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(try_script)
 
+
+class FakeApi:
+    base_url = "https://fair.example"
+
+    def __init__(self, results: list | None = None, record: dict | None = None) -> None:
+        self.results, self.record, self.posted, self.paths = results or [], record or {}, {}, []
+
+    def get(self, path: str) -> dict:
+        return {"results": self.results}
+
+    def post(self, path: str, payload: dict | None = None) -> dict:
+        self.posted.update(payload or {})
+        self.paths.append(path)
+        return {"id": 1}
+
+    def wait(self, *args: object) -> dict:
+        return self.record
+
+
 TITILER = "https://titiler.example/cog/tiles/WebMercatorQuad/{z}/{x}/{y}@1x?url=https%3A%2F%2Fexample%2Fpost.tif"
 
 
@@ -123,20 +142,10 @@ def test_finetune_example_gives_its_imagery_and_downloaded_labels(tmp_path: Path
 def test_fine_tune_sends_the_example_class_map(tmp_path: Path) -> None:
     trial = _trial("dinov3_convnext_buildings", overrides=None, train_timeout=1)
     trial.base_model_id, trial.dataset_id, trial.class_map = "base", "dataset", {"class=yes": "building"}
-    posted = {}
-
-    class Api:
-        def post(self, path: str, payload: dict) -> dict:
-            posted.update(payload)
-            return {"id": 1}
-
-        def wait(self, *args: object) -> dict:
-            return {"status": "completed"}
-
-    trial.api = Api()
+    trial.api = FakeApi(record={"status": "completed"})
     trial.fine_tune()
 
-    assert posted["class_map"] == {"class=yes": "building"}
+    assert trial.api.posted["class_map"] == {"class=yes": "building"}
 
 
 def test_finetune_example_reads_develop_urls_into_this_repository_from_the_checkout(
@@ -205,42 +214,14 @@ def test_training_data_without_a_finetune_example_stops(tmp_path: Path) -> None:
 def test_remote_registration_names_the_model_after_the_pr_and_falls_back_to_other() -> None:
     trial = _trial("dinov3_damage", remote=True, commit="c" * 40, target="123", category=None)
     trial.images, trial.endpoint = {"mlm:inference": "ghcr.io/hotosm/fair-models/dinov3_damage@sha256:1"}, ""
-    posted = {}
-
-    class Api:
-        def get(self, path: str) -> dict:
-            return {"results": [{"slug": "other"}]}
-
-        def post(self, path: str, payload: dict) -> dict:
-            posted.update(payload)
-            return {"id": 1}
-
-        def wait(self, *args: object) -> dict:
-            return {"status": "active", "stac_item_id": "item", "error": ""}
-
-    trial.api = Api()
+    trial.api = FakeApi([{"slug": "other"}], {"status": "active", "stac_item_id": "item", "error": ""})
     trial.register_base_model()
 
+    posted = trial.api.posted
     properties = posted["stac_item"]["properties"]
     assert (posted["stac_item"]["id"], properties["mlm:name"]) == ("dinov3-damage-pr-123", "dinov3-damage-pr-123")
     assert posted["category"] == "other"
     assert "inference_endpoint" not in posted
-
-
-@pytest.mark.parametrize(
-    ("status", "body", "expected"),
-    [
-        (200, {"fair_models_revisions": ["a", "b"]}, True),
-        (200, {"fair_models_revisions": ["a"]}, False),
-        (503, {"fair_models_revisions": ["b"]}, False),
-    ],
-)
-def test_remote_waits_until_fair_lists_the_pr_commit(monkeypatch, status, body, expected) -> None:
-    trial = _trial("dinov3_damage")
-    trial.api = try_script.FairApi("https://fair.example", "token")
-    monkeypatch.setattr(try_script.httpx, "get", lambda *args, **kwargs: try_script.httpx.Response(status, json=body))
-
-    assert trial.has_loaded("b") is expected
 
 
 @pytest.mark.parametrize("failure", ["unreachable", 502])
@@ -262,27 +243,29 @@ def test_waiting_keeps_polling_through_a_restarting_fair(monkeypatch, failure) -
     assert api.wait("/base-models/1/", {"active", "failed"}, 60) == {"status": "active"}
 
 
-def test_remote_refuses_a_pr_that_moved_after_ci_built_it(monkeypatch) -> None:
+def _connect(monkeypatch, head: str, answers: list[dict]) -> Any:
     trial = _trial("dinov3_damage", remote=True, commit="a" * 40, target="123", api="https://fair.example")
     monkeypatch.setenv("FAIR_TOKEN", "token")
-    monkeypatch.setattr(try_script, "run", lambda *command, **kwargs: "b" * 40)
-    monkeypatch.setattr(trial, "has_loaded", lambda commit: True)
+    monkeypatch.setattr(try_script, "run", lambda *command, **kwargs: head)
+    monkeypatch.setattr(try_script.FairApi, "poll", lambda api, path: answers.pop(0))
+    monkeypatch.setattr(try_script.time, "sleep", lambda seconds: None)
+    return trial
 
-    with pytest.raises(try_script.StepError, match="moved"):
-        trial.connect()
+
+def test_remote_waits_until_fair_lists_the_pr_commit(monkeypatch) -> None:
+    answers = [{"status": "unreachable"}, {"fair_models_revisions": ["b"]}, {"fair_models_revisions": ["b", "a" * 40]}]
+    trial = _connect(monkeypatch, "a" * 40, answers)
+
+    assert trial.connect() == f"https://fair.example runs {'a' * 40}"
+    assert answers == []
     assert trial.api.survives_restarts
 
 
-def test_remote_keeps_waiting_while_fair_is_unreachable(monkeypatch) -> None:
-    trial = _trial("dinov3_damage")
-    trial.api = try_script.FairApi("https://fair.example", "token")
+def test_remote_refuses_a_pr_that_moved_after_ci_built_it(monkeypatch) -> None:
+    trial = _connect(monkeypatch, "b" * 40, [])
 
-    def refused(*args: object, **kwargs: object) -> None:
-        raise try_script.httpx.ConnectError("refused")
-
-    monkeypatch.setattr(try_script.httpx, "get", refused)
-
-    assert trial.has_loaded("b") is False
+    with pytest.raises(try_script.StepError, match="moved"):
+        trial.connect()
 
 
 def test_local_waiting_stops_at_the_first_server_error(monkeypatch) -> None:
@@ -303,15 +286,7 @@ def test_local_waiting_stops_at_the_first_server_error(monkeypatch) -> None:
 )
 def test_scores_stop_without_a_listed_model_or_its_baseline(results, expected) -> None:
     trial = _trial("dinov3_damage")
-    trial.local_model_id = "local"
-
-    class Api:
-        base_url = "https://fair.example"
-
-        def get(self, path: str) -> dict:
-            return {"results": results}
-
-    trial.api = Api()
+    trial.local_model_id, trial.api = "local", FakeApi(results)
 
     with pytest.raises(try_script.StepError, match=expected):
         trial.scores()
@@ -319,18 +294,87 @@ def test_scores_stop_without_a_listed_model_or_its_baseline(results, expected) -
 
 def test_scores_compare_each_fine_tuned_metric_with_the_base_model() -> None:
     trial = _trial("dinov3_damage")
-    trial.local_model_id = "local"
     properties = {"fair:metrics": {"f1": 0.7, "iou": 0.6}, "fair:baseline_metrics": {"f1": 0.5}}
-
-    class Api:
-        base_url = "https://fair.example"
-
-        def get(self, path: str) -> dict:
-            return {"results": [{"stac": {"properties": properties}}]}
-
-    trial.api = Api()
+    trial.local_model_id, trial.api = "local", FakeApi([{"stac": {"properties": properties}}])
 
     assert trial.scores() == "f1: base 0.5, fine-tuned 0.7\n    iou: base None, fine-tuned 0.6"
+
+
+def _git(repo: Path, *command: str) -> str:
+    return try_script.run("git", "-C", str(repo), *command)
+
+
+@pytest.fixture
+def checkout(tmp_path: Path) -> Path:
+    (tmp_path / "models" / "my_model").mkdir(parents=True)
+    (tmp_path / "models" / "my_model" / "predict.py").write_text("v1")
+    (tmp_path / "models" / "other.py").write_text("v1")
+    _git(tmp_path, "init", "-q")
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "v1")
+    return tmp_path
+
+
+@pytest.mark.parametrize(
+    ("change", "pulled"),
+    [
+        (None, True),
+        (("other.py", "v2"), True),
+        (("my_model/predict.py", "v2"), False),
+        (("my_model/new.py", "v1"), False),
+    ],
+)
+def test_a_ci_image_is_used_only_when_built_from_the_same_model_files(monkeypatch, checkout, change, pulled) -> None:
+    revision = _git(checkout, "rev-parse", "HEAD")
+    if change:
+        (checkout / "models" / change[0]).write_text(change[1])
+    trial = _trial("dinov3_damage")
+    trial.source = try_script.ModelSource(checkout, "my_model", "test")
+    monkeypatch.setattr(try_script, "inspect_image", lambda reference: ("sha256:1", revision))
+
+    expected = "ghcr.io/hotosm/fair-models/my_model@sha256:1" if pulled else None
+    assert trial.published("ghcr.io/hotosm/fair-models/my_model:latest") == expected
+
+
+def test_a_ci_image_from_a_commit_this_clone_lacks_is_not_used(monkeypatch, checkout) -> None:
+    trial = _trial("dinov3_damage")
+    trial.source = try_script.ModelSource(checkout, "my_model", "test")
+    monkeypatch.setattr(try_script, "inspect_image", lambda reference: ("sha256:1", "f" * 40))
+
+    assert trial.published("ghcr.io/hotosm/fair-models/my_model:latest") is None
+
+
+@pytest.mark.parametrize(
+    ("args", "published", "expected"),
+    [
+        ({"target": "dinov3_damage"}, "ghcr@sha256:1", "ghcr@sha256:1"),
+        ({"target": "dinov3_damage"}, None, "built"),
+        ({"target": "dinov3_damage", "build": True}, "ghcr@sha256:1", "built"),
+        ({"target": "123", "remote": True}, "ghcr@sha256:1", "ghcr@sha256:1"),
+    ],
+)
+def test_images_come_from_ci_when_they_match_and_are_built_otherwise(monkeypatch, args, published, expected) -> None:
+    trial = _trial("dinov3_damage", **{"build": False, "remote": False, "commit": "a" * 40} | args)
+    trial.images = {}
+    references = []
+    monkeypatch.setattr(trial, "published", lambda reference: references.append(reference) or published)
+    monkeypatch.setattr(trial, "build_image", lambda target: "built")
+
+    trial.resolve_images()
+
+    assert set(trial.images.values()) == {expected}
+    assert bool(references) != args.get("build", False)
+    tag = "pr-123" if args["target"] == "123" else "latest"
+    assert all(reference.endswith((f":{tag}", f":{tag}-inference")) for reference in references)
+
+
+def test_remote_stops_when_the_ci_images_are_not_built_from_its_commit(monkeypatch) -> None:
+    trial = _trial("dinov3_damage", target="123", remote=True, build=False, commit="a" * 40)
+    trial.images = {}
+    monkeypatch.setattr(trial, "published", lambda reference: None)
+
+    with pytest.raises(try_script.StepError, match="isn't built from"):
+        trial.resolve_images()
 
 
 @pytest.mark.parametrize(
@@ -338,7 +382,7 @@ def test_scores_compare_each_fine_tuned_metric_with_the_base_model() -> None:
 )
 def test_read_href_refuses_files_outside_the_repository(tmp_path: Path, href: str) -> None:
     repo = tmp_path / "repo"
-    model = repo / "models" / "floodlens"
+    model = repo / "models" / "my_model"
     model.mkdir(parents=True)
     (tmp_path / "secret.txt").write_text("secret")
     (model / "link.txt").symlink_to(tmp_path / "secret.txt")
@@ -349,7 +393,7 @@ def test_read_href_refuses_files_outside_the_repository(tmp_path: Path, href: st
 
 def test_read_href_reads_files_inside_the_repository(tmp_path: Path) -> None:
     repo = tmp_path / "repo"
-    model = repo / "models" / "floodlens"
+    model = repo / "models" / "my_model"
     (model / "example").mkdir(parents=True)
     (model / "example" / "labels.geojson").write_text("model")
     (repo / "README.md").write_text("repo")

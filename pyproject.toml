@@ -160,6 +160,7 @@ select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "fair/serve/tests"]
+pythonpath = ["scripts"]
 addopts = "--cov=fair --cov-report=term-missing"
 markers = ["slow: marks tests as slow (deselect with '-m \"not slow\"')"]
 

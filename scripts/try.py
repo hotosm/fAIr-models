@@ -3,7 +3,7 @@
 # requires-python = ">=3.12"
 # dependencies = ["httpx>=0.27", "rasterio>=1.4"]
 # ///
-"""Put one model, base and fine-tuned, into a local fAIr try-now page run from fAIr's published images.
+"""Put one model, base and fine-tuned, into a fAIr try-now page: a local fAIr, or with --remote a running one.
 
     just try 86                                   # a pull request
     just try dinov3_convnext_buildings            # a model in this checkout
@@ -31,6 +31,7 @@ from typing import Any
 
 import httpx
 import rasterio
+from fair_client import FairApi, StepError, require, run, wait_for_http
 
 MODELS_ROOT = Path(__file__).resolve().parent.parent
 CACHE = Path.home() / ".cache" / "fair-try"
@@ -47,33 +48,17 @@ FINETUNE_EXAMPLE_REL = "fair:finetune-example"
 REPO_RAW = "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/"
 
 
-class StepError(Exception):
-    pass
-
-
-def require(condition: object, message: str) -> None:
-    if not condition:
-        raise StepError(message)
-
-
-def run(*command: str, cwd: Path | None = None) -> str:
-    result = subprocess.run(command, cwd=cwd, text=True, capture_output=True)
-    if result.returncode != 0:
-        detail = result.stderr.strip()[-600:]
-        raise StepError(f"`{' '.join(command[:4])} ...` exited {result.returncode}: {detail}")
-    return result.stdout.strip()
-
-
-def wait_for_http(url: str, timeout_seconds: int) -> None:
-    deadline = time.monotonic() + timeout_seconds
-    while time.monotonic() < deadline:
-        try:
-            if httpx.get(url, timeout=5).status_code == 200:
-                return
-        except httpx.TransportError:  # the container is still starting; retry until the deadline
-            pass
-        time.sleep(5)
-    raise StepError(f"{url} did not answer 200 within {timeout_seconds}s")
+def inspect_image(reference: str) -> tuple[str, str] | None:
+    """The digest and the commit CI built a published image from; None when it isn't published or lacks the commit."""
+    labels = '{{.Manifest.Digest}} {{index .Image.Config.Labels "org.opencontainers.image.revision"}}'
+    result = subprocess.run(
+        ["docker", "buildx", "imagetools", "inspect", reference, "--format", labels], text=True, capture_output=True
+    )
+    require(
+        result.returncode == 0 or "not found" in result.stderr, f"{reference}: {result.stderr.strip()}; or pass --build"
+    )
+    digest, _, revision = result.stdout.strip().partition(" ")
+    return (digest, revision) if re.fullmatch(r"[0-9a-f]{40}", revision) else None
 
 
 def read_env(path: Path) -> dict[str, str]:
@@ -133,46 +118,6 @@ class FairStack:
         run(
             "docker", "compose", "-p", "fair", "-f", "docker-compose.yml", "-f", str(override), *arguments, cwd=FAIR_DIR
         )
-
-
-class FairApi:
-    def __init__(self, base_url: str, token: str, survives_restarts: bool = False) -> None:
-        self.base_url = base_url.rstrip("/")
-        self.survives_restarts = survives_restarts
-        self.http = httpx.Client(
-            base_url=f"{self.base_url}/api/v1",
-            headers={"Authorization": f"Bearer {token}"},
-            timeout=120.0,
-        )
-
-    def get(self, path: str) -> Any:
-        return self._json(self.http.get(path))
-
-    def post(self, path: str, payload: dict | None = None, **kwargs: Any) -> Any:
-        return self._json(self.http.post(path, json=payload, **kwargs))
-
-    def wait(self, path: str, finished: set[str], timeout_seconds: int) -> dict:
-        deadline = time.monotonic() + timeout_seconds
-        while (record := self.poll(path) if self.survives_restarts else self.get(path))["status"] not in finished:
-            require(time.monotonic() < deadline, f"{path} still {record['status']}")
-            time.sleep(10)
-        return record
-
-    def poll(self, path: str) -> dict:
-        try:
-            response = self.http.get(path)
-        except httpx.TransportError:  # the server restarts; keep polling until the deadline
-            return {"status": "unreachable"}
-        # A shared fAIr answers 5xx while another change restarts its backend.
-        if response.status_code >= 500:
-            return {"status": f"HTTP {response.status_code}"}
-        return self._json(response)
-
-    @staticmethod
-    def _json(response: httpx.Response) -> Any:
-        if response.is_error:
-            raise StepError(f"HTTP {response.status_code} {response.url}: {response.text[:300]}")
-        return response.json()
 
 
 @dataclass(frozen=True)
@@ -397,26 +342,17 @@ class Trial:
         self.local_model_title = ""
 
     def steps(self) -> list[tuple[str, Callable[[], str]]]:
-        if self.args.remote:
-            return [
-                ("resolve model", self.resolve_model),
-                ("wait for the PR's code on fAIr", self.connect),
-                ("resolve images", self.pull_request_images),
-                ("register base model", self.register_base_model),
-                ("build dataset", self.trainable(self.build_dataset)),
-                ("fine-tune", self.trainable(self.fine_tune)),
-                ("publish local model", self.trainable(self.publish)),
-                ("compare scores", self.trainable(self.scores)),
-            ]
+        remote = self.args.remote
         return [
             ("resolve model", self.resolve_model),
-            ("start fAIr", self.start_stack),
-            ("build images", self.build_images),
-            ("serve model", self.serve_model),
+            ("wait for the PR's code on fAIr", self.connect) if remote else ("start fAIr", self.start_stack),
+            ("resolve images", self.resolve_images),
+            *([] if remote else [("serve model", self.serve_model)]),
             ("register base model", self.register_base_model),
-            ("build dataset", self.build_dataset),
-            ("fine-tune", self.fine_tune),
-            ("publish local model", self.publish),
+            ("build dataset", self.trainable(self.build_dataset)),
+            ("fine-tune", self.trainable(self.fine_tune)),
+            ("publish local model", self.trainable(self.publish)),
+            ("compare scores", self.trainable(self.scores)),
         ]
 
     def resolve_model(self) -> str:
@@ -440,32 +376,39 @@ class Trial:
         commit = run("git", "-C", str(self.source.root), "rev-parse", "HEAD")
         require(
             commit == self.args.commit,
-            f"PR {self.args.target} moved to {commit} after CI built {self.args.commit}; label it again",
+            f"PR {self.args.target} moved to {commit} after CI built {self.args.commit}; remove and re-add the label",
         )
         # ArgoCD polls Git every 3 minutes, then the backend pod restarts.
         deadline = time.monotonic() + 1800
-        while not self.has_loaded(commit):
+        while commit not in self.api.poll(f"{self.api.base_url}/api/").get("fair_models_revisions", []):
             require(time.monotonic() < deadline, f"{self.api.base_url} hasn't loaded {commit}")
             time.sleep(30)
         return f"{self.api.base_url} runs {commit}"
 
-    def has_loaded(self, commit: str) -> bool:
-        try:
-            response = httpx.get(f"{self.api.base_url}/api/", timeout=30)
-        except httpx.TransportError:  # the backend restarts; keep waiting until the deadline
-            return False
-        # The ingress answers 5xx while the backend pod restarts.
-        return response.is_success and commit in response.json().get("fair_models_revisions", [])
-
-    def pull_request_images(self) -> str:
-        for asset, suffix in (("mlm:training", ""), ("mlm:inference", "-inference")):
+    def resolve_images(self) -> str:
+        tag = f"pr-{self.args.target}" if self.args.target.isdigit() else "latest"
+        for asset, target, suffix in (("mlm:training", "runtime", ""), ("mlm:inference", "inference", "-inference")):
             if asset not in self.source.item["assets"]:
                 continue
-            repository = f"{GHCR}/{self.source.name}"
-            reference = f"{repository}:pr-{self.args.target}{suffix}"
-            digest = run("docker", "buildx", "imagetools", "inspect", reference, "--format", "{{.Manifest.Digest}}")
-            self.images[asset] = f"{repository}@{digest}"
+            reference = f"{GHCR}/{self.source.name}:{tag}{suffix}"
+            published = None if self.args.build else self.published(reference)
+            require(published or not self.args.remote, f"{reference} isn't built from {self.args.commit}")
+            self.images[asset] = published or self.build_image(target)
         return ", ".join(self.images.values())
+
+    def published(self, reference: str) -> str | None:
+        found = inspect_image(reference)
+        if not found:
+            return None
+        digest, revision = found
+        paths = [f"models/{self.source.name}", "models/__init__.py", "models/conftest.py", "models/test_integration.py"]
+        git = ["git", "-C", str(self.source.root)]
+        unchanged = (
+            subprocess.run([*git, "diff", "--quiet", revision, "--", *paths], capture_output=True).returncode == 0
+        )
+        if not unchanged or run(*git, "ls-files", "--others", "--exclude-standard", "--", *paths):
+            return None
+        return f"{reference.rsplit(':', 1)[0]}@{digest}"
 
     def start_stack(self) -> str:
         self.token = self.stack.fetch(self.args.fair_ref, self.args.env_file)
@@ -497,33 +440,27 @@ class Trial:
                 REGISTRY_IMAGE,
             )
 
-    def build_images(self) -> str:
+    def build_image(self, target: str) -> str:
         self.ensure_registry()
-        dockerfile = str(self.source.directory / "Dockerfile")
-        for asset, target in (("mlm:training", "runtime"), ("mlm:inference", "inference")):
-            if asset not in self.source.item["assets"]:
-                continue
-            reference = f"{REGISTRY}/fair-try/{self.source.name}:{target}"
-            if not self.args.skip_build:
-                # Host networking uses the host resolver; some routers refuse DNS from the bridge.
-                run(
-                    "docker",
-                    "build",
-                    "-q",
-                    "--network",
-                    "host",
-                    "-f",
-                    dockerfile,
-                    "--target",
-                    target,
-                    "-t",
-                    reference,
-                    str(self.source.root),
-                )
-                run("docker", "push", "-q", reference)
-            digests = run("docker", "inspect", "--format", "{{range .RepoDigests}}{{println .}}{{end}}", reference)
-            self.images[asset] = next(d for d in digests.split() if d.startswith(f"{REGISTRY}/"))
-        return ", ".join(self.images.values())
+        reference = f"{REGISTRY}/fair-try/{self.source.name}:{target}"
+        # Host networking uses the host resolver; some routers refuse DNS from the bridge.
+        run(
+            "docker",
+            "build",
+            "-q",
+            "--network",
+            "host",
+            "-f",
+            str(self.source.directory / "Dockerfile"),
+            "--target",
+            target,
+            "-t",
+            reference,
+            str(self.source.root),
+        )
+        run("docker", "push", "-q", reference)
+        digests = run("docker", "inspect", "--format", "{{range .RepoDigests}}{{println .}}{{end}}", reference)
+        return next(d for d in digests.split() if d.startswith(f"{REGISTRY}/"))
 
     def serve_model(self) -> str:
         require("mlm:inference" in self.images, f"{self.source.name} has no mlm:inference image to serve")
@@ -705,7 +642,9 @@ def parse_arguments() -> argparse.Namespace:
         type=json.loads,
         help="training hyperparameters as JSON, e.g. '{\"epochs\": 2}'",
     )
-    parser.add_argument("--skip-build", action="store_true", help="reuse images from the last run")
+    parser.add_argument(
+        "--build", action="store_true", help="build the images here even when the CI images match the model's files"
+    )
     parser.add_argument(
         "--fair-py-ops", action="store_true", help="run fAIr's api and worker on this checkout's fair package"
     )
@@ -724,6 +663,8 @@ def parse_arguments() -> argparse.Namespace:
     args.remote = args.commit is not None
     if args.remote and not (args.target.isdigit() and os.environ.get("FAIR_TOKEN")):
         parser.error("--remote needs a PR number and FAIR_TOKEN")
+    if args.remote and args.build:
+        parser.error("--remote uses the CI images; --build applies to the local fAIr")
     if bool(args.labels) != bool(args.imagery):
         parser.error("--labels and --imagery go together")
     if not args.labels and (args.zoom or args.class_property):

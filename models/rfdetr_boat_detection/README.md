@@ -130,10 +130,21 @@ threshold), the 95% intervals of the AP50 and F1 differences include zero.
 The model is prediction-only, so there is no fine-tuning, `sample/` or fine-tune example.
 
 - Try-now: pick the model in fAIr, open it at its Pemba Island preview, and map at the High
-  resolution preset (zoom 20). Lower `confidence_threshold` to find more boats, at the cost of more
-  false alarms.
+  resolution preset (zoom 20), the only zoom `fair:preview` allows. The default
+  `confidence_threshold` falls between the Confidence presets, so try-now opens on the nearest one,
+  0.5. Lower it to find more boats, at the cost of more false alarms.
 - Offline prediction over a large area: fAIr's offline prediction runs `inference_pipeline` in the
   `batch-inference` image, block by block over the OpenAerialMap tiles of the area.
+
+### Try-now time
+
+Try-now returns in about 6 s, cold start excluded, at zoom 20 and at each Confidence preset (0.25,
+0.5 and 0.75), on 2 CPUs and 3 GiB: well within the 60 s limit. This was measured in the
+`inference` container capped at 2 CPUs and 3 GiB on a host with 4 CPUs, on the 5 x 5 zoom 20 tiles
+of a try-now request at the Pemba Island preview: 9 model windows of 1 x 3 x 560 x 560, 87.0 GFLOPs
+each. A warm container took 6.2 to 6.6 s per request, tile download included; a fresh container
+took 10.3 to 11.2 s, ONNX session load included; `predict` alone took 5.2 to 5.9 s. The threshold
+doesn't change the number of windows. Peak memory stayed under 790 MiB.
 
 ## Citation
 

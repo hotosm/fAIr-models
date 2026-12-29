@@ -1,5 +1,11 @@
 {
   "backend": {
-    "previewModels": []
+    "previewModels": [
+      {
+        "pr": 123,
+        "sha": "54b738e288da95fabd70a06938ba7d813b60a6c5",
+        "name": "floodlens"
+      }
+    ]
   }
 }

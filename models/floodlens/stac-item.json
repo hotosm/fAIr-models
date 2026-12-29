@@ -503,7 +503,7 @@
         "max": 19
       },
       "imagery": {
-        "url": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/floodlens/preview/{z}/{x}/{y}.png",
+        "url": "https://huggingface.co/datasets/cearthintelligence/FloodLens-Examples/resolve/60725ef988439a69a6a2f29d219995ec17142a96/preview/{z}/{x}/{y}.png",
         "type": "tms",
         "name": "Hurricane Ian | Florida, USA | 30 September 2022",
         "attribution": "Maxar Open Data Program, 105001002F19B100, 30 September 2022. Cropped, reprojected and tiled by C-Earth Intelligence. CC BY-NC 4.0 https://creativecommons.org/licenses/by-nc/4.0/"
@@ -609,3 +609,4 @@
     32.538754194420335
   ]
 }
+

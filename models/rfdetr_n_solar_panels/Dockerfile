@@ -1,7 +1,7 @@
 # One fair-solar release for every stage: training, the ONNX export and serving must share the library's
 # preprocessing and decoding. FAIR_SOLAR_REF is a tag of the library repository.
-ARG FAIR_SOLAR_REF=v0.1.0
-ARG FAIR_PY_OPS_VERSION=0.6.0
+ARG FAIR_SOLAR_REF=v0.1.1
+ARG FAIR_PY_OPS_VERSION=0.8.3
 
 # Builder stage: training + batch dependencies.
 # CUDA torch wheels bundle the runtime, so the image fine-tunes on GPU nodes (the driver comes from the device

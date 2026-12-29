@@ -52,6 +52,7 @@ def _no_telemetry() -> Generator[None]:
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(pipeline, "log_metadata", lambda **kwargs: None)
         patch.setattr(pipeline, "mlflow_training_context", lambda *args, **kwargs: nullcontext())
+        patch.setattr(pipeline, "log_loss_history", lambda *args: None)
         yield
 
 

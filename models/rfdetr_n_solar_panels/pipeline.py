@@ -10,11 +10,12 @@ from typing import Annotated, Any
 
 from zenml import log_metadata, pipeline, step
 
+from fair.inference import predict_in_blocks
 from fair.stac.inputs import IMAGE_INPUT
 from fair.utils.data import resolve_directory, resolve_path
 from fair.zenml.instrumentation import log_evaluation_results, mlflow_training_context
 from fair.zenml.materializers import CheckpointBytesMaterializer, ONNXMaterializer
-from fair.zenml.metrics import log_baseline_metrics
+from fair.zenml.metrics import log_baseline_metrics, log_loss_history
 
 from .predict import postprocess as postprocess
 from .predict import predict as predict
@@ -117,7 +118,7 @@ def train_model(
     """Fine-tune RF-DETR-N on the train split with `fair_solar.training.train_rfdetr`; returns the best checkpoint
     (rfdetr format) as bytes."""
     from fair_solar.params import parse_split_params, parse_train_params
-    from fair_solar.training import checkpoint_bytes, labels_for_chips, train_rfdetr, write_coco_dataset
+    from fair_solar.training import checkpoint_bytes, labels_for_chips, loss_history, train_rfdetr, write_coco_dataset
 
     if num_classes != 1:
         raise ValueError(f"rfdetr-n-solar-panels is a single-class detector, got num_classes={num_classes}")
@@ -143,6 +144,8 @@ def train_model(
         dataset_dir = write_coco_dataset(chips_dir, boxes, train_names, val_names, work / "dataset")
         with mlflow_training_context(hyperparameters, model_name, base_model_id, dataset_id):
             best = train_rfdetr(resolve_path(base_model_weights), dataset_dir, work / "run", params, seed, _device())
+        train_losses, val_losses = loss_history(work / "run" / "metrics.csv")
+        log_loss_history(train_losses, val_losses)
         return checkpoint_bytes(best)
     finally:
         shutil.rmtree(work, ignore_errors=True)
@@ -214,7 +217,7 @@ def run_inference(
 ) -> Annotated[dict[str, Any], "predictions"]:
     from fair.serve.base import load_session
 
-    return predict(load_session(model_uri), input_images, inference_params)
+    return predict_in_blocks(predict, load_session(model_uri), input_images, inference_params)
 
 
 @pipeline

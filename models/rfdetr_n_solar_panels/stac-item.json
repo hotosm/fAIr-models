@@ -427,13 +427,19 @@
       "title": "Model README"
     },
     "splits": {
-      "href": "https://huggingface.co/HeidiAhmed/rfdetr-n-solar-panels/resolve/main/splits/freetown_splits.geojson",
+      "href": "https://huggingface.co/HeidiAhmed/rfdetr-n-solar-panels/resolve/8047e6734a62a6bb7d9d369aed86d6bf51b9f6d4/splits/freetown_splits.geojson",
       "type": "application/geo+json",
       "title": "Freetown train, validation and test tiles of hotosm/fAIr-guru-td-solar at zoom 21, one feature per split",
       "roles": ["metadata"]
     }
   },
   "links": [
+    {
+      "rel": "fair:finetune-example",
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/rfdetr_n_solar_panels/finetune-example.json",
+      "type": "application/geo+json",
+      "title": "Kakuma rooftop solar panel fine-tune example"
+    },
     {
       "rel": "license",
       "href": "https://www.apache.org/licenses/LICENSE-2.0",

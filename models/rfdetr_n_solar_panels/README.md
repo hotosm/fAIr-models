@@ -22,7 +22,7 @@ above `confidence_threshold`, boxes clipped to the chip and georeferenced throug
 DETR queries don't produce duplicate boxes, so there is no non-maximum suppression. `predict.py` holds `predict`,
 `preprocess` and `postprocess` and imports nothing from ZenML; `pipeline.py` imports them from it and adds the steps.
 Both container images install `fair_solar` from GitHub at one release tag, the `FAIR_SOLAR_REF` argument of the
-Dockerfile (`v0.1.0`).
+Dockerfile (`v0.1.1`).
 
 ## Pretrained source
 
@@ -46,6 +46,7 @@ produced the base weights. Unlabelled chips stay in both splits, where they coun
 by validation AP50 is returned. `evaluate_model` reports box precision, recall and F1 at IoU 0.5 with the inference
 confidence threshold, counts pooled over the validation chips (micro-averaged), plus AP50 of the single class,
 measured through the exported ONNX; it scores the base checkpoint the same way and logs it as the baseline.
+The training step also logs per-epoch train and validation losses from RF-DETR's metrics file for the loss chart.
 
 The item declares ten hyperparameters with defaults and ranges: epochs 10, batch size 4, learning rate 2e-5
 (encoder 1.5x), validation ratio 0.2, split block 4 tiles, no early stopping, `samples_per_epoch` 0 (every train
@@ -109,7 +110,7 @@ don't fit the imagery trains on noise.
 
 ## Usage
 
-`just try` runs the model in a local fAIr: it registers the base model, builds the sample dataset, fine-tunes and
+`just try` runs the model in a local fAIr: it registers the base model, fine-tunes on the linked Kakuma example and
 publishes the local model for try-now:
 
 ```bash
@@ -117,9 +118,9 @@ just try rfdetr_n_solar_panels
 ```
 
 It needs Docker and is tested on Linux only. When it finishes, open http://localhost:8000/try-fair, switch to
-Advanced mode and pick the base or the fine-tuned model over the Freetown imagery. A fine-tune on the 64-chip sample
-on CPU only proves the pipeline runs; pass `--labels` and `--imagery` with a few hundred labelled tiles of your own
-area for a real one. `just try --help` lists the other options.
+Advanced mode and pick the base or the fine-tuned model. The preview opens over Freetown; move the map to Kakuma to
+compare the two models on the example imagery. Use `--sample` to fine-tune on the 64-chip Freetown sample as a pipeline
+smoke test, or pass `--labels` and `--imagery` for another area. `just try --help` lists the other options.
 
 ## Citation
 

@@ -1,0 +1,9 @@
+*
+!models/__init__.py
+!models/dinov3_vits16_natural_water/
+!models/conftest.py
+!models/test_integration.py
+models/dinov3_vits16_natural_water/artifacts/
+models/dinov3_vits16_natural_water/weights/
+models/dinov3_vits16_natural_water/**/__pycache__/
+models/dinov3_vits16_natural_water/sample/

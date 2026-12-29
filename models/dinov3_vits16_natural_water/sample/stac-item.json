@@ -1,0 +1,124 @@
+{
+  "type": "Feature",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://stac-extensions.github.io/label/v1.0.1/schema.json",
+    "https://stac-extensions.github.io/file/v2.1.0/schema.json",
+    "https://stac-extensions.github.io/version/v1.2.0/schema.json",
+    "https://hotosm.github.io/fAIr-models/schemas/v1.0.0/dataset/schema.json"
+  ],
+  "id": "dinov3_vits16_natural_water-sample",
+  "geometry": {
+    "type": "MultiPolygon",
+    "coordinates": [
+      [
+        [
+          [
+            38.222815704345706,
+            56.086603136044914
+          ],
+          [
+            38.22692184448242,
+            56.086603136044914
+          ],
+          [
+            38.22692184448242,
+            56.088887973496625
+          ],
+          [
+            38.222815704345706,
+            56.088887973496625
+          ],
+          [
+            38.222815704345706,
+            56.086603136044914
+          ]
+        ]
+      ]
+    ]
+  },
+  "bbox": [
+    38.222815704345706,
+    56.086603136044914,
+    38.22692184448242,
+    56.088887973496625
+  ],
+  "properties": {
+    "title": "dinov3_vits16_natural_water-sample",
+    "description": "Sample data for the dinov3_vits16_natural_water pipeline: 6 x 6 zoom 19 tiles of OpenAerialMap imagery (2017-09-27_petrovskoe, Russia (Yaroslavl), acquired 2017-09-26, 0.07 m, CC-BY-4.0) with water polygons from the dataset masks and, on tiles without one, OSM. The area is in the model's held-out test split, so the model never trained on it.",
+    "label:type": "vector",
+    "label:tasks": [
+      "semantic-segmentation"
+    ],
+    "label:classes": [
+      {
+        "name": "natural",
+        "classes": [
+          "water"
+        ]
+      }
+    ],
+    "label:properties": [
+      "natural"
+    ],
+    "keywords": [
+      "water",
+      "natural-water",
+      "lake",
+      "river",
+      "pond",
+      "semantic-segmentation",
+      "WASH",
+      "polygon"
+    ],
+    "fair:user_id": "anonymous",
+    "version": "1",
+    "deprecated": false,
+    "providers": [
+      {
+        "name": "anonymous",
+        "roles": [
+          "producer"
+        ]
+      }
+    ],
+    "fair:source_imagery": "https://tiles.openaerialmap.org/59cc013423c8440011d7b233/0/6157caf3-3876-4b2a-9cc0-1e739bb6917f/{z}/{x}/{y}.png",
+    "fair:geometry_type": "polygon",
+    "license": "ODbL-1.0",
+    "label:description": "Water polygons traced from the dataset's water masks; OpenStreetMap water on tiles without a mask.",
+    "created": "2026-12-21T06:14:32.540536+00:00",
+    "updated": "2026-12-21T06:14:32.540536+00:00",
+    "datetime": "2026-12-21T06:14:32.540536Z"
+  },
+  "links": [
+    {
+      "rel": "source",
+      "href": "https://tiles.openaerialmap.org/59cc013423c8440011d7b233/0/6157caf3-3876-4b2a-9cc0-1e739bb6917f/{z}/{x}/{y}.png",
+      "title": "Imagery for input image"
+    },
+    {
+      "rel": "license",
+      "href": "https://creativecommons.org/licenses/by/4.0/",
+      "type": "text/html",
+      "title": "Imagery: CC-BY-4.0, OpenAerialMap"
+    }
+  ],
+  "assets": {
+    "chips-image": {
+      "href": "image.tif",
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+      "title": "Chips for input image",
+      "roles": [
+        "data"
+      ]
+    },
+    "labels": {
+      "href": "labels.parquet",
+      "type": "application/vnd.apache.parquet",
+      "title": "Training labels",
+      "roles": [
+        "labels"
+      ]
+    }
+  }
+}

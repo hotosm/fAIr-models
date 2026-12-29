@@ -7,6 +7,11 @@
         "name": "unet_solar_pv"
       },
       {
+        "pr": 114,
+        "sha": "1c156916852fb4940b60569b3325ffdf874becd7",
+        "name": "yolo_rooftop_tank_detection"
+      },
+      {
         "pr": 123,
         "sha": "54b738e288da95fabd70a06938ba7d813b60a6c5",
         "name": "floodlens"

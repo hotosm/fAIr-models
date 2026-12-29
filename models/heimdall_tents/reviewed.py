@@ -70,7 +70,11 @@ def matches(paths):
     return False
 
 
-def profile(hp):
+# A separate reproduction, never a replacement for the historical evaluation.
+DELIVERY_150 = "572c132fac541ac36bf3846808afd67b0512c586e3049907addc7f8ed052c9ad"
+
+
+def profile(hp, delivery=None):
     registry()
     path = ROOT / "finetune-profile.json"
     require(filehash(path) == NIJMEGEN, "unrecognized linked profile")
@@ -89,18 +93,35 @@ def profile(hp):
         split_seed=42,
     )
     require(stable(hp) == stable(expected_hp), "linked profile requires exact stock defaults")
+    if delivery is not None:
+        require(delivery == DELIVERY_150, "unknown linked delivery")
+        variants = ROOT / "finetune-delivery-150.json"
+        require(filehash(variants) == delivery, "delivery manifest drift")
+        pins = json.loads(variants.read_bytes())
+        require(set(pins) == set(p["chips"]), "delivery roster drift")
+        for name, pair in pins.items():
+            require(set(pair) == {"file", "rgb"}, "only JPEG bytes and decoded RGB may differ")
+            p["chips"][name].update(pair)
     return p
 
 
 def plan(paths, labels, hp):
     p = profile(hp)
-    result = inspect_plan(paths, labels, hp, p)
+    files = {path.name: filehash(path) for path in paths}
+    require(len(paths) == len(files) and set(files) == set(p["chips"]), "exact delivered roster")
+    delivery = None
+    if any(files[name] != row["file"] for name, row in p["chips"].items()):
+        delivery = DELIVERY_150
+        p = profile(hp, delivery)
     for path in paths:
         row = p["chips"][path.name]
         require(
-            filehash(path) == row["file"] and filehash(Path(str(path) + ".aux.xml")) == row["aux"],
+            files[path.name] == row["file"] and filehash(Path(str(path) + ".aux.xml")) == row["aux"],
             "unverified stock JPEG delivery",
         )
+    result = inspect_plan(paths, labels, hp, p)
+    if delivery is not None:
+        result["delivery_sha256"] = delivery
     result.update(coverage_registry=REGISTRY, linked_recipe=p["recipe"])
     return result
 

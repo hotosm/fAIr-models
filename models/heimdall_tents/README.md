@@ -62,6 +62,8 @@ Promotion requires all three pixel metrics for both models. The linked example a
 
 The linked method freezes both branches. A 1,873-parameter correction uses normalized RGB and both probability maps at the original resolution. The training procedure gives equal weight to each tent region and the vehicle region. AdamW takes 24 updates at a learning rate of 0.003 with seed 42. The original development comparison selected this endpoint by a strict increase in pooled polygon F1. Subsequent runs reproduce that fixed endpoint and report the observed scores, including any regression. They do not choose a checkpoint from the western block again. The base checkpoint and ONNX files remain the starting model.
 
+The original delivery used Rasterio 1.4.4. A second delivery from a macOS arm64 replay, recorded in [finetune-delivery-150.json](finetune-delivery-150.json), uses the same PDOK source JPEGs georeferenced with Rasterio 1.5.0 / GDAL 3.12.1, then read locally with the training image’s pinned Rasterio 1.4.4. The recompressed JPEGs and decoded RGB values differ. The model accepts only an entire recognized set of eight files with the original sidecars, geometry, coverage, masks and split. The second set adds its manifest digest to the split and training provenance. The Nijmegen scores below describe only the original delivery. Any evaluation on the second delivery must be reported separately.
+
 ## Accuracy and limitations
 
 The adapted model matched 9 of 12 tents at an independent site in Biddinghuizen, compared with 6 for the base. These local comparisons measure segmentation quality. They do not establish that an end-to-end fAIr deployment has reproduced the results.

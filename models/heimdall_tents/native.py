@@ -141,7 +141,7 @@ def run(model, paths, info, hp, seal):
     require(info.get("profile_sha256") == NIJMEGEN, "linked identity required")
     validate_scope(info, hp)
     winner = FIXED_EPOCH
-    p = profile(hp)
+    p = profile(hp, info.get("delivery_sha256"))
     require(info.get("linked_recipe") == p["recipe"], "recipe changed")
     hp = p["recipe"]
     require(

@@ -674,6 +674,6 @@ hand with the model name and the PR number.
 A maintainer's `under-review` label builds a pull request's `pr-<N>` images. The `preview` label
 also registers its models on [staging](https://stage.ai.hotosm.org) as `<id>-pr-<N>`, fine-tunes
 them, and prints the scores in the `staging-preview.yml` run. A bot comment on the pull request
-links each model on staging and includes the run log. Staging runs the pull request's model
-code, so read the diff first. Removing the `preview` label or closing the pull request takes it off
-staging.
+links each model on staging and includes the run log. The pull request also shows a `staging`
+deployment that links to the run. Staging runs the pull request's model code, so read the diff
+first. Removing the `preview` label or closing the pull request takes it off staging.

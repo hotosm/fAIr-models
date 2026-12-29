@@ -25,11 +25,13 @@ jobs:
       queue: max
     permissions:
       contents: write
+      deployments: write
       pull-requests: write
     env:
       PR: ${{ inputs.pr }}
       SHA: ${{ inputs.sha }}
       MODELS: ${{ inputs.models }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -53,12 +55,46 @@ jobs:
               commit -qam "chore: update staging previews for PR $PR"
             git -C previews push -q "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" HEAD:staging-previews
           fi
+      - name: Start the staging deployment on the pull request's commit
+        id: deployment
+        if: steps.update.outputs.action == 'register'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          id=$(jq -n --arg sha "$SHA" --arg pr "$PR" '{ref: $sha, environment: "staging", auto_merge: false, required_contexts: [], payload: {pr: $pr}, description: "Staging preview of PR \($pr)"}' \
+            | gh api "repos/$GITHUB_REPOSITORY/deployments" --input - --jq .id)
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+          gh api --silent "repos/$GITHUB_REPOSITORY/deployments/$id/statuses" -f state=in_progress -f log_url="$RUN_URL"
       - name: Register or deprecate the pull request's models on staging
-        if: steps.update.outputs.action != 'skip'
+        id: staging
+        # A failed deployment call leaves the job red but doesn't hold back staging.
+        if: ${{ !cancelled() && steps.update.outcome == 'success' && steps.update.outputs.action != 'skip' }}
         env:
           FAIR_TOKEN: ${{ secrets.STAGING_FAIR_TOKEN }}
           ACTION: ${{ steps.update.outputs.action }}
         run: uv run scripts/staging_preview.py "$ACTION" "$PR" --sha "$SHA" --models "$MODELS"
+      - name: Finish the staging deployment
+        if: always() && steps.deployment.outputs.id
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ID: ${{ steps.deployment.outputs.id }}
+          # The script writes preview-comment.md only when it reached staging.
+          STATE: ${{ steps.staging.outcome == 'success' && hashFiles('preview-comment.md') != '' && 'success' || 'failure' }}
+        run: |
+          gh api --silent "repos/$GITHUB_REPOSITORY/deployments/$ID/statuses" -f state="$STATE" -f log_url="$RUN_URL" \
+            -f environment_url="https://stage.ai.hotosm.org/try-fair?mappingMode=advanced" -F auto_inactive=false
+      - name: Mark the pull request's earlier staging deployments inactive
+        if: >-
+          always() && hashFiles('preview-comment.md') != ''
+          && (steps.update.outputs.action == 'deprecate' || steps.staging.outcome == 'success' && steps.deployment.outputs.id)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ID: ${{ steps.deployment.outputs.id }}
+        run: |
+          ids=$(gh api "repos/$GITHUB_REPOSITORY/deployments?environment=staging" --paginate --jq '.[] | select(.payload.pr == env.PR and (.id | tostring) != env.ID) | .id')
+          for id in $ids; do
+            gh api --silent "repos/$GITHUB_REPOSITORY/deployments/$id/statuses" -f state=inactive
+          done
       - name: Comment on the pull request
         if: always() && hashFiles('preview-comment.md') != ''
         env:

@@ -99,3 +99,25 @@ def mock_instrumentation(request: pytest.FixtureRequest):
 @pytest.fixture(scope="session", autouse=True)
 def _force_cpu():
     os.environ["FAIR_FORCE_CPU"] = "1"
+
+
+@pytest.fixture()
+def block_tile_counts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Tile count of each `predict` call when a pipeline's `run_inference` runs over 20 x 20 empty OAM tiles."""
+
+    def run(pipeline: Any, input_name: str) -> list[int]:
+        for x in range(20):
+            for y in range(20):
+                (tmp_path / f"OAM-{x}-{y}-19.tif").write_bytes(b"")
+        counts: list[int] = []
+
+        def record(_session: Any, images: dict[str, str], _params: dict[str, Any]) -> dict[str, Any]:
+            counts.append(len(list(Path(images[input_name]).iterdir())))
+            return {"type": "FeatureCollection", "features": []}
+
+        monkeypatch.setattr("fair.serve.base.load_session", lambda _uri: None)
+        monkeypatch.setattr(pipeline, "predict", record)
+        pipeline.run_inference.entrypoint("model.onnx", {input_name: str(tmp_path)}, {})
+        return counts
+
+    return run

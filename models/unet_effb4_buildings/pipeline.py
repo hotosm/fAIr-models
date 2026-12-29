@@ -20,6 +20,7 @@ from typing import Annotated, Any
 import mlflow
 from zenml import log_metadata, pipeline, step
 
+from fair.inference import predict_in_blocks
 from fair.stac.inputs import IMAGE_INPUT
 from fair.utils.data import resolve_directory
 from fair.zenml.instrumentation import log_evaluation_results, mlflow_training_context
@@ -242,7 +243,7 @@ def run_inference(
     # fair.serve.base needs the serving extra, which the fAIr client doesn't install
     from fair.serve.base import load_session
 
-    return predict(load_session(model_uri), input_images, inference_params)
+    return predict_in_blocks(predict, load_session(model_uri), input_images, inference_params)
 
 
 @step(output_materializers={"onnx_model": ONNXMaterializer})

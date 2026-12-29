@@ -134,11 +134,26 @@ def test_inputs_covering_different_tiles_are_rejected(tmp_path: Path) -> None:
         predict_in_blocks(FakeModel(), None, images, {})
 
 
-def test_inputs_without_tiles_are_rejected(tmp_path: Path) -> None:
+def test_inputs_without_tiles_are_one_call_with_the_original_inputs(tmp_path: Path) -> None:
+    calls = []
+
+    def predict(session: Any, input_images: dict[str, str], params: dict[str, Any]) -> dict[str, Any]:
+        calls.append(input_images)
+        return {"type": "FeatureCollection", "features": [], "extra": 1}
+
     (tmp_path / "image").mkdir()
-    (tmp_path / "image" / "chip.tif").write_bytes(b"")
-    with pytest.raises(ValueError, match="No OAM"):
-        predict_in_blocks(FakeModel(), None, {"image": str(tmp_path / "image")}, {})
+    (tmp_path / "image" / "image.tif").write_bytes(b"")
+    images = {"image": str(tmp_path / "image")}
+    assert predict_in_blocks(predict, None, images, {}) == {"type": "FeatureCollection", "features": [], "extra": 1}
+    assert calls == [images]
+
+
+def test_tiled_and_untiled_inputs_together_are_rejected(tmp_path: Path) -> None:
+    (tmp_path / "post").mkdir()
+    (tmp_path / "post" / "image.tif").write_bytes(b"")
+    images = {"post": str(tmp_path / "post"), "pre": write_tiles(tmp_path / "pre", grid(20, 20))}
+    with pytest.raises(ValueError, match="same tiles"):
+        predict_in_blocks(FakeModel(), None, images, {})
 
 
 def test_tiles_of_mixed_zooms_are_rejected(tmp_path: Path) -> None:

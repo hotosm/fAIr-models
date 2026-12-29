@@ -221,6 +221,17 @@ def test_predict_forwards_bbox_when_pipeline_accepts_it(monkeypatch: pytest.Monk
         serve_base.load_session.cache_clear()
 
 
+@pytest.mark.parametrize("zoom", [23, 24])
+def test_validate_request_accepts_zoom_up_to_24(zoom: int) -> None:
+    from fair.serve.base import _validate_request
+
+    parsed, error = _validate_request({**VALID_REQUEST, "zoom": zoom})
+
+    assert error is None
+    assert parsed is not None
+    assert parsed["zoom"] == zoom
+
+
 @pytest.mark.parametrize(
     ("mutation", "expected_fragment"),
     [
@@ -234,6 +245,7 @@ def test_predict_forwards_bbox_when_pipeline_accepts_it(monkeypatch: pytest.Monk
         ({"bbox": ["a", "b", "c", "d"]}, "numbers"),
         ({"zoom": "high"}, "zoom"),
         ({"zoom": 99}, "zoom"),
+        ({"zoom": 25}, "zoom"),
         ({"params": [1, 2]}, "params"),
     ],
 )

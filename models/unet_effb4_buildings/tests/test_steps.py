@@ -377,3 +377,9 @@ def test_export_onnx(generate_toy_dataset: dict[str, Path]) -> None:
     out = proto.graph.output[0].type.tensor_type.shape.dim
     named = [d.dim_param for d in out if d.dim_param]
     assert len(named) == len(set(named)), f"dynamic axes must be distinct, got {named}"
+
+
+def test_run_inference_predicts_a_large_area_block_by_block(block_tile_counts) -> None:
+    from models.unet_effb4_buildings import pipeline
+
+    assert block_tile_counts(pipeline, "image") == [256, 96, 96, 36]

@@ -275,3 +275,9 @@ def test_centerlines_reproject_to_wgs84():
     assert features[0]["properties"]["confidence"] == pytest.approx(0.5)
     coords = features[0]["geometry"]["coordinates"]
     assert all(1 < lon < 1.001 and 0.999 < lat < 1 for lon, lat in coords)
+
+
+def test_run_inference_predicts_a_large_area_block_by_block(block_tile_counts) -> None:
+    from models.chesapeake_rsc_v2 import pipeline
+
+    assert block_tile_counts(pipeline, "image") == [144, 120, 120, 100]

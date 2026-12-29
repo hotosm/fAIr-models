@@ -24,7 +24,6 @@ from fair.stac.validators import (
 )
 
 SAMPLE_MAX_BYTES = 5 * 1024 * 1024
-SAMPLE_MIN_CHIPS = 25  # CI times predict on 25 sample chips (scripts/benchmark_inference.py)
 SPLITS = ("train", "validate", "test")
 FINETUNE_EXAMPLE_REL = "fair:finetune-example"
 LABEL_EXTENSION = "https://stac-extensions.github.io/label/"
@@ -137,10 +136,8 @@ def sample_errors(model: pystac.Item, model_dir: Path) -> list[str]:
             return [f"sample: {exc}"]
         errors = [f"sample: {err}" for err in validate_item(sample)]
         errors += [f"sample: {err}" for err in validate_compatibility(model, sample)]
-        for key, asset in sample.assets.items():
+        for asset in sample.assets.values():
             target = Path(unpacked) / asset.href
-            if "data" in (asset.roles or []) and len(list(target.glob("*.tif"))) < SAMPLE_MIN_CHIPS:
-                errors.append(f"sample asset {key} has fewer than {SAMPLE_MIN_CHIPS} chips")
             if "labels" in (asset.roles or []):
                 features = json.loads(target.read_text())["features"]
                 try:

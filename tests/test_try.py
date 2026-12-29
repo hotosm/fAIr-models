@@ -61,7 +61,7 @@ def test_sample_imagery_and_zoom_come_from_the_packed_sample(tmp_path: Path) -> 
     pack_sample(sample / "stac-item.json")
     item = json.loads((sample / "stac-item.json").read_text())
     item["bbox"] = [85.1, 27.9, 85.2, 28.0]
-    item["properties"].update({"fair:geometry_type": "polygon", "label:properties": ["class"]})
+    item["properties"].update({"keywords": ["building", "polygon"], "label:properties": ["class"]})
     item["links"] = [
         {"rel": "source", "href": "https://pre/{z}/{x}/{y}", "title": input_imagery_title("pre")},
         {"rel": "source", "href": "https://post/{z}/{x}/{y}", "title": input_imagery_title("post")},
@@ -72,6 +72,22 @@ def test_sample_imagery_and_zoom_come_from_the_packed_sample(tmp_path: Path) -> 
 
     assert data.imagery == {"post": "https://post/{z}/{x}/{y}", "pre": "https://pre/{z}/{x}/{y}"}
     assert data.zoom == ZOOM
+    assert data.geometry_types == ["polygon"]
+
+
+def test_own_labels_send_every_geometry_type_they_hold(tmp_path: Path) -> None:
+    labels = tmp_path / "trees.geojson"
+    tree = {"type": "Feature", "properties": {}, "geometry": {"type": "Point", "coordinates": [0.5, 0.5]}}
+    group = {
+        "type": "Feature",
+        "properties": {},
+        "geometry": {"type": "MultiPolygon", "coordinates": [[[[0, 0], [1, 0], [1, 1], [0, 0]]]]},
+    }
+    labels.write_text(json.dumps({"type": "FeatureCollection", "features": [tree, group, tree]}))
+
+    data = try_script.TrainingData.from_labels(labels, {"image": "https://t/{z}/{x}/{y}"}, 19, None)
+
+    assert data.geometry_types == ["point", "polygon"]
 
 
 def test_finetune_example_gives_its_imagery_and_downloaded_labels(tmp_path: Path, monkeypatch) -> None:
@@ -150,7 +166,7 @@ def test_finetune_example_reads_develop_urls_into_this_repository_from_the_check
     assert data.imagery == {"image": "https://tiles.example/{z}/{x}/{y}"}
     assert data.zoom == 19
     assert data.class_property == "highway"
-    assert data.geometry_type == "line"
+    assert data.geometry_types == ["line"]
 
 
 def _trial(model: str, **args: object) -> Any:

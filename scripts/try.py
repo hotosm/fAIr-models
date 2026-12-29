@@ -275,7 +275,7 @@ def coordinates(geometry: Any) -> Iterator[tuple[float, float]]:
 class TrainingData:
     labels: Path
     bounds: tuple[float, float, float, float]
-    geometry_type: str
+    geometry_types: list[str]
     imagery: dict[str, str]
     zoom: int
     class_property: str | None
@@ -305,7 +305,7 @@ class TrainingData:
         return cls(
             labels=sample / item["assets"]["labels"]["href"],
             bounds=(west, south, east, north),
-            geometry_type=properties["fair:geometry_type"],
+            geometry_types=[k for k in properties["keywords"] if k in ("point", "line", "polygon")],
             imagery=imagery,
             zoom=zoom,
             class_property=",".join(properties["label:properties"]),
@@ -319,11 +319,11 @@ class TrainingData:
         features = read_features(labels)
         points = [p for f in features for p in coordinates(f["geometry"]["coordinates"])]
         longitudes, latitudes = zip(*points, strict=True)
-        first = features[0]["geometry"]["type"]
+        kinds = {f["geometry"]["type"].removeprefix("Multi").replace("LineString", "Line").lower() for f in features}
         return cls(
             labels=labels,
             bounds=(min(longitudes), min(latitudes), max(longitudes), max(latitudes)),
-            geometry_type=first.removeprefix("Multi").replace("LineString", "Line").lower(),
+            geometry_types=sorted(kinds),
             imagery=imagery,
             zoom=zoom,
             class_property=class_property,
@@ -557,7 +557,7 @@ class Trial:
             "label_tasks": json.dumps(properties["mlm:tasks"][:1]),
             "keywords": json.dumps(properties["keywords"]),
             "label_type": "vector",
-            "geometry_type": data.geometry_type,
+            "geometry_types": json.dumps(data.geometry_types),
         }
         if data.class_property:
             fields["class_property"] = data.class_property

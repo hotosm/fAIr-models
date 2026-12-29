@@ -195,3 +195,9 @@ def test_tune_postprocess(trained: Any, toy_chips: Path, toy_labels: Path, split
     assert set(best) == set(tune.SEARCH)
     for key, (lo, hi) in tune.SEARCH.items():
         assert lo <= best[key] <= hi and type(best[key]) is type(published[key])
+
+
+def test_run_inference_predicts_a_large_area_block_by_block(block_tile_counts) -> None:
+    from models.dinov3_convnext_buildings import pipeline
+
+    assert block_tile_counts(pipeline, "image") == [256, 96, 96, 36]

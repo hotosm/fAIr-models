@@ -208,6 +208,7 @@ def test_init_bootstraps_collections_via_post_and_put() -> None:
     methods = {(method, path.split("/")[-1]) for method, path in seen}
     assert ("PUT", "datasets") in methods
     assert ("POST", "collections") in methods
+    assert ("GET", "predictions") in methods
 
 
 def test_init_attaches_bearer_token_via_constructor(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -246,6 +247,20 @@ def test_upsert_collection_propagates_unexpected_get_status() -> None:
     )
     with pytest.raises(httpx.HTTPStatusError):
         backend._upsert_collection(collection)
+
+
+def test_a_collection_that_another_client_just_created_is_updated() -> None:
+    updated: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "PUT":
+            updated.append(request.url.path.rsplit("/", 1)[-1])
+            return httpx.Response(200, json={})
+        return httpx.Response(404 if request.method == "GET" else 409)
+
+    _make_backend(handler)._bootstrap_collections()
+
+    assert updated == ["base-models", "local-models", "datasets", "predictions"]
 
 
 def test_item_exists_raises_on_unexpected_status() -> None:

@@ -101,13 +101,14 @@ labels do for the same neighbourhood, not for another city. Threshold 0.5:
 ## Imagery
 
 RGB aerial or drone imagery at zoom 19 or 20 (about 0.15 to 0.3 m per pixel). The
-STAC item recommends zoom 20 and previews Kaduna, Nigeria: in the Kaduna test the
+STAC item offers zoom 20 only in the preview of Kaduna, Nigeria: in the Kaduna test the
 model scores much higher at zoom 20 than at zoom 19, where grey-blue painted metal
-roofs can be mistaken for panels.
+roofs can be mistaken for panels, and the drone image is too small to fill the preview
+at zoom 19.
 
 ## Usage
 
-Pick Solar PV Panels in fAIr, draw an area over true-colour imagery at zoom 20 (or 19) and run a prediction: panels come back as polygons with `class` 1 and `confidence`,
+Pick Solar PV Panels in fAIr, draw an area over true-colour imagery at zoom 20 and run a prediction: panels come back as polygons with `class` 1 and `confidence`,
 the mean panel probability over the polygon.
 Raise `confidence_threshold` to keep only the surest panels, or lower it towards
 0.3 to find more arrays at the cost of a few false alarms. Batch predictions run

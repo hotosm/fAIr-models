@@ -43,7 +43,7 @@
     "fair:recommended_zoom": 20,
     "fair:preview": {
       "center": [7.43293, 10.47003],
-      "zoom": { "recommended": 20, "min": 19, "max": 20 },
+      "zoom": { "recommended": 20, "min": 20, "max": 20 },
       "imagery": {
         "url": "https://tiles.openaerialmap.org/6a063f1eaadd51d1db86b61f/0/6a063f1eaadd51d1db86b620/{z}/{x}/{y}",
         "type": "tms",

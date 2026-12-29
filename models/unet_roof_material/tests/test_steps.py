@@ -147,6 +147,10 @@ def test_train_model(generate_toy_dataset: dict[str, Path], base_checkpoint: Pat
     trained_weights, base_weights = trained.state_dict(), base.state_dict()
     assert trained_weights.keys() == base_weights.keys()
     assert any(not torch.equal(trained_weights[k], base_weights[k]) for k in base_weights)
+    # Batch normalisation keeps the base model's statistics, however few chips the finetune has.
+    running = [k for k in base_weights if k.endswith(("running_mean", "running_var"))]
+    assert running
+    assert all(torch.equal(trained_weights[k], base_weights[k]) for k in running)
 
 
 def test_train_model_rejects_another_class_count(generate_toy_dataset: dict[str, Path], base_checkpoint: Path) -> None:
@@ -239,3 +243,9 @@ def test_preprocess_rejects_a_chip_the_model_cannot_take(tmp_path: Path) -> None
 
     with pytest.raises(ValueError, match="128x128"):
         preprocess(chip)
+
+
+def test_run_inference_predicts_a_large_area_block_by_block(block_tile_counts) -> None:
+    from models.unet_roof_material import pipeline
+
+    assert block_tile_counts(pipeline, "image") == [256, 96, 96, 36]

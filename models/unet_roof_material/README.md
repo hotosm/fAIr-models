@@ -148,19 +148,20 @@ corrugated sheet in the imagery, so it says little. This area is the test split 
 
 The released weights were finetuned on that example with this pipeline's `train_model`
 and its defaults (15 epochs, batch size 8, learning rate 0.0001): 139 zoom 20 chips with
-496 labelled roofs, 472 metal and 24 concrete, in 21 minutes on a CPU. Both sets of
+496 labelled roofs, 472 metal and 24 concrete, in 38 minutes on a laptop CPU that was
+running another job. Both sets of
 weights were then scored on the 948 Akweteman chips outside the block, leaving out the 36
 chips next to it. Scoring is as in the zero-shot test, from one training run.
 
 | Class                 | IoU before | IoU after | Roofs | Right before | Right after |
 | --------------------- | ---------- | --------- | ----- | ------------ | ----------- |
-| Metal sheet           | 0.545      | 0.644     | 3,744 | 71.8%        | 81.8%       |
-| Other roof (concrete) | 0.013      | 0.123     | 156   | 1.9%         | 10.3%       |
+| Metal sheet           | 0.545      | 0.643     | 3,744 | 71.8%        | 82.3%       |
+| Other roof (concrete) | 0.013      | 0.126     | 156   | 1.9%         | 10.9%       |
 | Thatch                | 0.011      | 0.000     | 30    | 13.3%        | 0.0%        |
 
-Roof against background went from an IoU of 0.650 to 0.687. One small labelled block
+Roof against background went from an IoU of 0.650 to 0.691. One small labelled block
 brings metal sheet to its Nacala level (0.637), mostly because metal roofs are no longer
-called thatch or other roof. Concrete improves but is still not usable: two thirds of
+called thatch or other roof. Concrete improves but is still not usable: 70% of
 these roofs are called metal, though some roofs tagged concrete look like grey sheet in
 the imagery. The block has no thatch label, and the finetuned model no longer finds any
 thatch. So label some roofs of every material you need, and more than 24 of a rare one.
@@ -196,6 +197,9 @@ class-weighted cross-entropy plus Dice loss, randomly turning, flipping and chan
 the brightness and contrast of each chip. The defaults are 15 epochs, batch size 8 and
 an AdamW learning rate of 0.0001 that decays to zero on a cosine schedule. With only a
 handful of labelled chips, `freeze_encoder` trains the decoder alone.
+
+Batch normalisation keeps the released model's running statistics: re-estimated from the
+few chips of a finetune, they no longer fit the network when it predicts.
 
 A label's class comes from its OpenStreetMap `roof:material` tag (`metal_sheet`,
 `thatch`, `asbestos` or `concrete`), or else from an integer `label` of 1 (metal

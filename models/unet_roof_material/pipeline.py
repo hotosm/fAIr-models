@@ -11,6 +11,7 @@ from typing import Annotated, Any
 
 from zenml import log_metadata, pipeline, step
 
+from fair.inference import predict_in_blocks
 from fair.stac.inputs import IMAGE_INPUT
 from fair.utils.data import resolve_directory, resolve_path
 from fair.zenml.instrumentation import log_evaluation_results, mlflow_training_context
@@ -289,6 +290,19 @@ def split_dataset(
     return info
 
 
+def _train_mode(model: Any) -> None:
+    """Training mode, with batch normalisation keeping the base model's running statistics.
+
+    Re-estimated from the few chips of a finetune, they no longer fit the network at prediction time.
+    """
+    import torch
+
+    model.train()
+    for module in model.modules():
+        if isinstance(module, torch.nn.BatchNorm2d):
+            module.eval()
+
+
 @step(output_materializers={"trained_model_artifact": CheckpointBytesMaterializer})
 def train_model(
     dataset_chips: dict[str, str],
@@ -346,7 +360,7 @@ def train_model(
     losses: list[float] = []
     with mlflow_training_context(hyperparameters, model_name, base_model_id, dataset_id):
         for epoch in range(epochs):
-            model.train()
+            _train_mode(model)
             order = np.random.permutation(len(images))
             total = 0.0
             for start in range(0, len(order), batch_size):
@@ -448,7 +462,7 @@ def run_inference(
 ) -> Annotated[dict[str, Any], "predictions"]:
     from fair.serve.base import load_session
 
-    return predict(load_session(model_uri), input_images, inference_params)
+    return predict_in_blocks(predict, load_session(model_uri), input_images, inference_params)
 
 
 @pipeline

@@ -132,7 +132,7 @@ def split_dataset(
     val_ratio = float(hyperparameters.get("val_ratio", 0.2))
     seed = int(hyperparameters.get("split_seed", 42))
     block_size = int(hyperparameters.get("block_size", 4))
-    positive_names = _positive_chip_names(chips, resolve_path(dataset_labels))
+    positive_names = _positive_chip_names(chips, resolve_directory(dataset_labels, "*.geojson"))
     train_names, val_names, block_size = _spatial_block_split(chips, val_ratio, seed, block_size, positive_names)
     split_info = {
         "strategy": "spatial_block",
@@ -178,18 +178,20 @@ def train_model(
     target_device = train.device()
     with mlflow_training_context(hyperparameters, model_name, base_model_id, dataset_id):
         model = train.load_model(resolve_path(base_model_weights), target_device)
+        chips_dir = resolve_directory(dataset_chips[IMAGE_INPUT])
+        labels_path = resolve_directory(dataset_labels, "*.geojson")
         train_loader = train.build_loader(
-            resolve_directory(dataset_chips[IMAGE_INPUT]),
+            chips_dir,
             split_info["train_chip_names"],
-            resolve_path(dataset_labels),
+            labels_path,
             batch_size=batch_size,
             shuffle=True,
             workers=workers,
         )
         val_loader = train.build_loader(
-            resolve_directory(dataset_chips[IMAGE_INPUT]),
+            chips_dir,
             split_info["val_chip_names"],
-            resolve_path(dataset_labels),
+            labels_path,
             batch_size=batch_size,
             shuffle=False,
             workers=workers,
@@ -262,7 +264,7 @@ def evaluate_model(
     from . import train
 
     chips_dir = resolve_directory(dataset_chips[IMAGE_INPUT])
-    labels_path = resolve_path(dataset_labels)
+    labels_path = resolve_directory(dataset_labels, "*.geojson")
     target_device = train.device()
     loader = train.build_loader(
         chips_dir,

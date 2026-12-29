@@ -1,0 +1,22 @@
+name: Preview Label
+
+on:
+  pull_request_target:
+    types: [labeled]
+
+jobs:
+  build:
+    if: github.event.label.name == 'preview'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Build pr-<N> images if a maintainer added the label
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.event.sender.login }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          permission=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$ACTOR/permission" --jq .permission)
+          [[ "$permission" =~ ^(write|admin)$ ]]
+          gh workflow run build-model-images.yml --repo "$GITHUB_REPOSITORY" --ref develop -f pr="$PR"

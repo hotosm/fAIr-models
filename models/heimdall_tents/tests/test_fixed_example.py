@@ -91,7 +91,8 @@ def test_steps_without_external_receipts(value, tmp_path, monkeypatch):
     fake.correction.parameters.return_value = [parameter]
     saved = {}
 
-    def pack(_, training_record):
+    def pack(_, training_record, sealed_onnx):
+        assert sealed_onnx == b"abc"
         saved.update(training_record)
         return b"test result"
 
@@ -125,8 +126,11 @@ def test_steps_without_external_receipts(value, tmp_path, monkeypatch):
         ),
         "train_combined": dict(score=Mock(side_effect=AssertionError), fit=Mock(side_effect=AssertionError)),
         "native": dict(run=synth_run, frozen_hash=lambda m: linked.FROZEN_STATE),
-        "endpoint": dict(verify_endpoint=lambda *args: proof),
-        "compatible_export": dict(export_compatible_onnx=lambda _: b"abc"),
+        "endpoint": dict(
+            verify_endpoint=lambda *args: (proof, b"abc"),
+            sealed_export=lambda _, payload: linked.validate_record(payload["training_record"]) or b"abc",
+        ),
+        "compatible_export": dict(export_compatible_onnx=Mock(side_effect=AssertionError("second export"))),
     }.items():
         monkeypatch.setitem(sys.modules, "models.heimdall_tents." + m, SimpleNamespace(**v))
     monkeypatch.setitem(sys.modules, "torch", Mock())

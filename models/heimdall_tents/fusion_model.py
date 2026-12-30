@@ -70,7 +70,13 @@ class CombinedTentModel(torch.nn.Module):
         return torch.stack((1 - p, p), 1).clamp_min(1e-30).log()
 
 
-def pack_checkpoint(model, *, training_record=None):
+def pack_checkpoint(model, *, training_record=None, sealed_onnx=None):
+    # Keep binary payloads out of metadata and use tensor storage with weights_only=True.
+    extra = {}
+    if sealed_onnx is not None:
+        if not hasattr(model, "correction") or not isinstance(sealed_onnx, bytes) or not sealed_onnx:
+            raise ValueError("Expected a linked correction and a nonempty ONNX artifact")
+        extra["sealed_onnx"] = torch.frombuffer(bytearray(sealed_onnx), dtype=torch.uint8)
     buffer = BytesIO()
     torch.save(
         {
@@ -80,6 +86,7 @@ def pack_checkpoint(model, *, training_record=None):
             "lineage": model.lineage,
             "training_record": training_record or {},
             "confidence_threshold": 0.5,
+            **extra,
         },
         buffer,
     )

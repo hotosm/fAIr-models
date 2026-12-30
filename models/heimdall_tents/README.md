@@ -64,6 +64,8 @@ The linked method freezes both branches. A 1,873-parameter correction uses norma
 
 The original delivery used Rasterio 1.4.4. A second delivery from a macOS arm64 replay, recorded in [finetune-delivery-150.json](finetune-delivery-150.json), uses the same PDOK source JPEGs georeferenced with Rasterio 1.5.0 / GDAL 3.12.1, then read locally with the training image’s pinned Rasterio 1.4.4. The recompressed JPEGs and decoded RGB values differ. The model accepts only an entire recognized set of eight files with the original sidecars, geometry, coverage, masks and split. The second set adds its manifest digest to the split and training provenance. The Nijmegen scores below describe only the original delivery. Any evaluation on the second delivery must be reported separately.
 
+For this linked example, training exports ONNX once and verifies logits and threshold decisions on a fitting chip before opening the comparison chips. The checkpoint carries that exact graph as a byte tensor, adding about 132 MiB. The export worker verifies the training record, model state and ONNX digest before returning those bytes. It rejects missing or changed artifacts. Re-exporting a legacy linked checkpoint without the sealed graph is unsupported. The base and ordinary head-training paths keep their existing exporter.
+
 ## Accuracy and limitations
 
 The adapted model matched 9 of 12 tents at an independent site in Biddinghuizen, compared with 6 for the base. These local comparisons measure segmentation quality. They do not establish that an end-to-end fAIr deployment has reproduced the results.

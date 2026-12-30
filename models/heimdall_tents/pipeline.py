@@ -141,9 +141,12 @@ def train_model(
         require(hashlib.sha256(encoded).hexdigest() == BASE, "frozen checkpoint")
         del _payload, encoded
         evidence = {}
+        sealed_onnx = None
 
         def seal(candidate, rgb, state):
-            evidence.update(verify_endpoint(candidate, rgb, state))
+            nonlocal sealed_onnx
+            proof, sealed_onnx = verify_endpoint(candidate, rgb, state)
+            evidence.update(proof)
             return evidence
 
         effective = {**split_info["linked_recipe"], "coverage_sha256": split_info["coverage_registry"]}
@@ -159,7 +162,8 @@ def train_model(
         linked.validate_record(record)
         log_loss_history([record["train_loss"]], [record["validation_loss"]])
         log_metadata(metadata={"heimdall/linked_training": record})
-        return pack_checkpoint(model, training_record=record)
+        require(sealed_onnx is not None and hashlib.sha256(sealed_onnx).hexdigest() == evidence["onnx"], "seal drift")
+        return pack_checkpoint(model, training_record=record, sealed_onnx=sealed_onnx)
     with mlflow_training_context(hyperparameters, model_name, base_model_id, dataset_id):
         model, record = fit(
             model, chip_paths(dataset_chips), Path(resolve_directory(dataset_labels)), split_info, hyperparameters
@@ -275,13 +279,12 @@ def export_onnx(trained_model: bytes) -> Annotated[bytes, "onnx_model"]:
     model, payload = unpack_checkpoint(trained_model)
     record = payload.get("training_record", {})
     if hasattr(model, "correction"):
-        from .linked import validate_record
+        from .endpoint import sealed_export
 
-        validate_record(record)
-    result = encode_onnx(model)
-    if hasattr(model, "correction") and hashlib.sha256(result).hexdigest() != record["export"]["onnx"]:
-        raise ValueError("Reproduced export changed after the training seal")
-    return result
+        return sealed_export(model, payload)
+    if "sealed_onnx" in payload or "export" in record:
+        raise ValueError("Linked artifact without correction")
+    return encode_onnx(model)
 
 
 @step

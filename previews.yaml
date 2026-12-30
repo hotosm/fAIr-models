@@ -27,6 +27,11 @@
         "name": "floodlens"
       },
       {
+        "pr": 124,
+        "sha": "d4417bccbbc2875d54f8ba9a2342803154065abc",
+        "name": "heimdall_tents"
+      },
+      {
         "pr": 125,
         "sha": "8616f6eec96f4f23a600a92dc4a81a000b562a8a",
         "name": "ltdetr_pothole"

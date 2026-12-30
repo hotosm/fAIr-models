@@ -1,0 +1,65 @@
+{
+  "type": "Feature",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://stac-extensions.github.io/label/v1.0.1/schema.json",
+    "https://stac-extensions.github.io/web-map-links/v1.3.0/schema.json"
+  ],
+  "id": "ltdetr-pothole-finetune-example",
+  "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+      [
+        [83.827774, 28.283468],
+        [83.843998, 28.283468],
+        [83.843998, 28.290599],
+        [83.827774, 28.290599],
+        [83.827774, 28.283468]
+      ]
+    ]
+  },
+  "bbox": [83.827774, 28.283468, 83.843998, 28.290599],
+  "properties": {
+    "title": "Pokhara Baglung Highway pothole fine-tune example",
+    "description": "Pothole boxes on the Pokhara Baglung Highway, Nepal, drawn on a drone orthophoto from October 2026 (OpenAerialMap, CC BY 4.0). The base model's test split; it didn't train on this area.",
+    "datetime": "2026-10-01T00:00:00Z",
+    "dataset:zoom": 22,
+    "dataset:labels": 78,
+    "label:description": "Axis-aligned boxes around potholes, drawn by hand and checked in review.",
+    "label:type": "vector",
+    "label:properties": ["class"],
+    "label:classes": [
+      {
+        "name": "class",
+        "classes": ["pothole"]
+      }
+    ],
+    "label:tasks": ["detection"],
+    "label:methods": ["manual"],
+    "label:overviews": [
+      {
+        "property_key": "class",
+        "counts": [
+          {
+            "name": "pothole",
+            "count": 78
+          }
+        ]
+      }
+    ]
+  },
+  "links": [
+    {
+      "rel": "xyz",
+      "href": "https://api.imagery.hotosm.org/raster/collections/openaerialmap/tiles/WebMercatorQuad/{z}/{x}/{y}?assets=visual&ids=b82d6b73-e961-44fd-80b3-1b5d0b05d259",
+      "title": "image"
+    }
+  ],
+  "assets": {
+    "labels": {
+      "href": "https://huggingface.co/ashmeera/pothole-detr/resolve/3be9f34b541ff2195c06e92c9b8ac24dd5d8470c/finetune-labels.geojson",
+      "type": "application/geo+json",
+      "roles": ["labels", "labels-vector"]
+    }
+  }
+}

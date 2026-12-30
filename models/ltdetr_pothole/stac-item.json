@@ -1,0 +1,540 @@
+{
+  "type": "Feature",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://stac-extensions.github.io/mlm/v1.5.1/schema.json",
+    "https://stac-extensions.github.io/version/v1.2.0/schema.json",
+    "https://stac-extensions.github.io/classification/v2.0.0/schema.json",
+    "https://stac-extensions.github.io/file/v2.1.0/schema.json",
+    "https://stac-extensions.github.io/raster/v1.1.0/schema.json",
+    "https://stac-extensions.github.io/datacube/v2.3.0/schema.json",
+    "https://hotosm.github.io/fAIr-models/schemas/v1.0.0/base-model/schema.json"
+  ],
+  "id": "ltdetr-pothole",
+  "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+      [
+        [
+          83.4795,
+          28.163
+        ],
+        [
+          84.027,
+          28.163
+        ],
+        [
+          84.027,
+          28.344
+        ],
+        [
+          83.4795,
+          28.344
+        ],
+        [
+          83.4795,
+          28.163
+        ]
+      ]
+    ]
+  },
+  "bbox": [
+    83.4795,
+    28.163,
+    84.027,
+    28.344
+  ],
+  "properties": {
+    "datetime": "2026-12-27T00:00:00Z",
+    "created": "2026-12-27T00:00:00Z",
+    "updated": "2026-12-27T00:00:00Z",
+    "title": "LT-DETR Pothole",
+    "description": "LT-DETR object detector with a frozen DINOv3 ConvNeXt-Tiny backbone and an RT-DETRv2 decoder that finds potholes on roads in nadir drone orthophotos and returns one box polygon per pothole. Imagery is resampled to 2 cm per pixel and read in 1024 px windows. The decoder was fine-tuned on drone orthophotos of road corridors in Gandaki Province, Nepal. Fine-tuning keeps the backbone frozen and returns the base checkpoint unless the validation F2 improves. The model needs imagery close to 2 cm per pixel, available from drone surveys.",
+    "mlm:name": "ltdetr-pothole",
+    "mlm:architecture": "LT-DETR (DINOv3 ConvNeXt-Tiny + RT-DETRv2 decoder)",
+    "mlm:total_parameters": 59441237,
+    "fair:flops": 482043559776,
+    "mlm:tasks": [
+      "object-detection"
+    ],
+    "mlm:framework": "PyTorch",
+    "mlm:framework_version": "2.16.0",
+    "mlm:pretrained": true,
+    "mlm:pretrained_source": "DINOv3 LVD-1689M (ConvNeXt-Tiny backbone) and COCO (LT-DETR decoder) through the LightlyTrain 0.18.2 checkpoint dinov3/convnext-tiny-ltdetr-coco, then Road surface damage in Nepal (https://huggingface.co/datasets/ashmeera/roadsurfacenepal, revision d9cf03f7f38079d24c16a93111880c152d05226b), pothole class",
+    "mlm:accelerator": "amd64",
+    "mlm:accelerator_count": 1,
+    "gsd": 0.02,
+    "fair:preview": {
+      "center": [
+        83.82961,
+        28.28597
+      ],
+      "zoom": {
+        "recommended": 22,
+        "min": 22,
+        "max": 22
+      },
+      "imagery": {
+        "url": "https://api.imagery.hotosm.org/raster/collections/openaerialmap/tiles/WebMercatorQuad/{z}/{x}/{y}?assets=visual&ids=b82d6b73-e961-44fd-80b3-1b5d0b05d259",
+        "type": "tms",
+        "name": "Pokhara Baglung Highway, drone orthophoto, October 2026 (OpenAerialMap)",
+        "attribution": "Ashmeera Dahal, CC BY 4.0"
+      },
+      "place": {
+        "name": "Pokhara Baglung Highway, Kaski",
+        "country": "Nepal",
+        "country_code": "NP"
+      }
+    },
+    "keywords": [
+      "pothole",
+      "road",
+      "object-detection",
+      "polygon"
+    ],
+    "license": "other",
+    "version": "1",
+    "deprecated": false,
+    "providers": [
+      {
+        "name": "Ashmeera Dahal",
+        "roles": [
+          "producer",
+          "processor"
+        ],
+        "url": "https://github.com/Ashmeeradahal/pothole-detr",
+        "description": "Author of the pothole-detr package, the training labels and the fine-tuned weights."
+      },
+      {
+        "name": "Lightly",
+        "roles": [
+          "processor"
+        ],
+        "url": "https://github.com/lightly-ai/lightly-train",
+        "description": "LightlyTrain 0.18.2: LT-DETR implementation and the COCO-trained dinov3/convnext-tiny-ltdetr-coco checkpoint."
+      },
+      {
+        "name": "Facebook Research",
+        "roles": [
+          "licensor"
+        ],
+        "url": "https://arxiv.org/abs/2508.10104",
+        "description": "DINOv3 ConvNeXt-Tiny backbone (LVD-1689M), used frozen."
+      }
+    ],
+    "fair:metrics_spec": [
+      {
+        "key": "f2",
+        "name": "Box F2 @ IoU>=0.25",
+        "description": "F-beta score with beta 2, weighting recall twice as much as precision, at the confidence threshold with the best F2 on validation. Boxes match one-to-one at IoU>=0.25 (COCO evaluation)."
+      },
+      {
+        "key": "precision",
+        "name": "Box precision @ IoU>=0.25",
+        "description": "Share of predicted pothole boxes that match a labelled box at IoU>=0.25, at the F2 threshold."
+      },
+      {
+        "key": "recall",
+        "name": "Box recall @ IoU>=0.25",
+        "description": "Share of labelled pothole boxes matched by a prediction at IoU>=0.25, at the F2 threshold."
+      },
+      {
+        "key": "map25",
+        "name": "mAP @ IoU 0.25",
+        "description": "COCO average precision of the pothole class at IoU 0.25."
+      }
+    ],
+    "mlm:input": [
+      {
+        "name": "image",
+        "bands": [
+          {
+            "name": "red"
+          },
+          {
+            "name": "green"
+          },
+          {
+            "name": "blue"
+          }
+        ],
+        "input": {
+          "shape": [
+            -1,
+            3,
+            1024,
+            1024
+          ],
+          "dim_order": [
+            "batch",
+            "bands",
+            "height",
+            "width"
+          ],
+          "data_type": "float32"
+        },
+        "value_scaling": [
+          {
+            "type": "min-max",
+            "minimum": 0,
+            "maximum": 255
+          },
+          {
+            "type": "min-max",
+            "minimum": 0,
+            "maximum": 255
+          },
+          {
+            "type": "min-max",
+            "minimum": 0,
+            "maximum": 255
+          }
+        ],
+        "pre_processing_function": {
+          "format": "python",
+          "expression": "models.ltdetr_pothole.pipeline:preprocess"
+        }
+      }
+    ],
+    "mlm:output": [
+      {
+        "name": "logits",
+        "description": "ONNX output: pothole logit of each of the 300 queries of one window.",
+        "tasks": [
+          "object-detection"
+        ],
+        "result": {
+          "shape": [
+            -1,
+            300,
+            1
+          ],
+          "dim_order": [
+            "batch",
+            "detections",
+            "class"
+          ],
+          "data_type": "float32"
+        },
+        "classification:classes": [
+          {
+            "name": "pothole",
+            "title": "Pothole",
+            "value": 1,
+            "color_hint": "e53935",
+            "description": "Hole or depression in the road surface."
+          }
+        ],
+        "post_processing_function": {
+          "format": "python",
+          "expression": "models.ltdetr_pothole.pipeline:postprocess"
+        },
+        "bands": []
+      },
+      {
+        "name": "boxes",
+        "description": "ONNX output: box of each query as centre x, centre y, width and height, normalised to the 1024 px window.",
+        "tasks": [
+          "object-detection"
+        ],
+        "result": {
+          "shape": [
+            -1,
+            300,
+            4
+          ],
+          "dim_order": [
+            "batch",
+            "detections",
+            "coordinate"
+          ],
+          "data_type": "float32"
+        },
+        "classification:classes": [
+          {
+            "name": "pothole",
+            "title": "Pothole",
+            "value": 1,
+            "color_hint": "e53935",
+            "description": "Hole or depression in the road surface."
+          }
+        ],
+        "post_processing_function": {
+          "format": "python",
+          "expression": "models.ltdetr_pothole.pipeline:postprocess"
+        },
+        "bands": []
+      },
+      {
+        "name": "potholes",
+        "description": "Pothole boxes above the confidence threshold as axis-aligned polygons, one row per feature.",
+        "tasks": [
+          "object-detection"
+        ],
+        "result": {
+          "shape": [
+            -1,
+            2
+          ],
+          "dim_order": [
+            "batch",
+            "variables"
+          ],
+          "data_type": "float32"
+        },
+        "variables": [
+          "class",
+          "confidence"
+        ],
+        "classification:classes": [
+          {
+            "name": "pothole",
+            "title": "Pothole",
+            "value": 1,
+            "color_hint": "e53935",
+            "description": "Hole or depression in the road surface."
+          }
+        ],
+        "post_processing_function": {
+          "format": "python",
+          "expression": "models.ltdetr_pothole.pipeline:postprocess"
+        }
+      }
+    ],
+    "cube:dimensions": {
+      "features": {
+        "type": "geometry",
+        "bbox": [
+          -180,
+          -90,
+          180,
+          90
+        ],
+        "geometry_types": [
+          "Polygon"
+        ],
+        "reference_system": 4326
+      }
+    },
+    "cube:variables": {
+      "class": {
+        "dimensions": [
+          "features"
+        ],
+        "type": "data",
+        "description": "Predicted class value (1 = pothole).",
+        "values": [
+          1
+        ],
+        "data_type": "uint8"
+      },
+      "confidence": {
+        "dimensions": [
+          "features"
+        ],
+        "type": "data",
+        "description": "Sigmoid of the query's pothole logit.",
+        "extent": [
+          0,
+          1
+        ],
+        "data_type": "float32"
+      }
+    },
+    "mlm:hyperparameters": {
+      "training.epochs": 20,
+      "training.batch_size": 4,
+      "training.learning_rate": 0.0001,
+      "training.val_ratio": 0.2,
+      "training.split_seed": 42,
+      "inference.confidence_threshold": 0.307
+    },
+    "fair:metrics": {
+      "f2": 0.7046,
+      "precision": 0.6082,
+      "recall": 0.7337,
+      "map25": 0.7307
+    },
+    "fair:split_spec": {
+      "strategy": "spatial",
+      "default_ratio": 0.2,
+      "seed": 42,
+      "block_size": 8,
+      "description": "Chips are grouped into 8 x 8 tile blocks by their OAM-x-y-z names. Blocks without a label are left out. The val_ratio of labelled blocks, at least one, nearest a block drawn with Python random.Random(seed) form val; train takes the other labelled blocks except those bordering val, so train and val never share an edge or corner."
+    },
+    "fair:hyperparameters_spec": [
+      {
+        "key": "epochs",
+        "type": "int",
+        "default": 20,
+        "min": 1,
+        "max": 100,
+        "description": "Fine-tuning epochs over the train windows"
+      },
+      {
+        "key": "batch_size",
+        "type": "int",
+        "default": 4,
+        "min": 1,
+        "max": 32,
+        "description": "Windows per step, a divisor of 32; gradients accumulate to an effective batch of 32"
+      },
+      {
+        "key": "learning_rate",
+        "type": "float",
+        "default": 0.0001,
+        "min": 1e-07,
+        "max": 0.01,
+        "description": "AdamW learning rate of the decoder; the backbone stays frozen"
+      },
+      {
+        "key": "val_ratio",
+        "type": "float",
+        "default": 0.2,
+        "min": 0.05,
+        "max": 0.5,
+        "description": "Share of labelled 8 x 8 tile blocks held out for validation"
+      },
+      {
+        "key": "split_seed",
+        "type": "int",
+        "default": 42,
+        "min": 0,
+        "max": 2147483647,
+        "description": "Seed of the block split and of training"
+      },
+      {
+        "key": "confidence_threshold",
+        "type": "float",
+        "default": 0.307,
+        "min": 0.0,
+        "max": 1.0,
+        "description": "Minimum confidence for a pothole box to be returned"
+      }
+    ],
+    "fair:split": {
+      "train_count": 1995,
+      "val_count": 1099,
+      "test_count": 380
+    }
+  },
+  "assets": {
+    "splits": {
+      "href": "https://huggingface.co/ashmeera/pothole-detr/resolve/3fd762c5ebf89fc735e7834fa2d425a70658f04c/splits.geojson",
+      "type": "application/geo+json",
+      "title": "Train, validation and test areas of the base model",
+      "roles": [
+        "metadata"
+      ]
+    },
+    "checkpoint": {
+      "href": "https://huggingface.co/ashmeera/pothole-detr/resolve/3fd762c5ebf89fc735e7834fa2d425a70658f04c/checkpoint.pt",
+      "title": "Pretrained LightlyTrain LT-DETR model (exported .pt)",
+      "type": "application/octet-stream; framework=pytorch",
+      "roles": [
+        "mlm:model",
+        "mlm:weights"
+      ],
+      "mlm:artifact_type": "torch.save",
+      "raster:bands": [
+        {
+          "name": "red"
+        },
+        {
+          "name": "green"
+        },
+        {
+          "name": "blue"
+        }
+      ]
+    },
+    "model": {
+      "href": "https://huggingface.co/ashmeera/pothole-detr/resolve/3fd762c5ebf89fc735e7834fa2d425a70658f04c/model.onnx",
+      "title": "Portable ONNX inference model",
+      "type": "application/octet-stream; framework=onnx",
+      "roles": [
+        "mlm:model",
+        "mlm:compiled"
+      ],
+      "mlm:artifact_type": "onnx",
+      "raster:bands": [
+        {
+          "name": "red"
+        },
+        {
+          "name": "green"
+        },
+        {
+          "name": "blue"
+        }
+      ]
+    },
+    "source-code": {
+      "href": "https://github.com/hotosm/fAIr-models/tree/develop/models/ltdetr_pothole",
+      "type": "text/html",
+      "roles": [
+        "code"
+      ],
+      "mlm:entrypoint": "models.ltdetr_pothole.pipeline:run_inference"
+    },
+    "mlm:training": {
+      "href": "ghcr.io/hotosm/fair-models/ltdetr_pothole:latest",
+      "type": "application/vnd.oci.image.index.v1+json",
+      "title": "Training Docker Image",
+      "roles": [
+        "mlm:training-runtime"
+      ],
+      "mlm:accelerator": "cuda",
+      "mlm:accelerator_count": 1
+    },
+    "mlm:inference": {
+      "href": "ghcr.io/hotosm/fair-models/ltdetr_pothole:latest-inference",
+      "type": "application/vnd.oci.image.index.v1+json",
+      "title": "Inference Docker Image",
+      "roles": [
+        "mlm:inference-runtime"
+      ],
+      "mlm:accelerator": "amd64"
+    },
+    "readme": {
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/ltdetr_pothole/README.md",
+      "type": "text/markdown",
+      "roles": [
+        "metadata"
+      ],
+      "title": "Model README"
+    }
+  },
+  "links": [
+    {
+      "rel": "fair:finetune-example",
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/ltdetr_pothole/finetune-example.json",
+      "type": "application/geo+json",
+      "title": "Pothole fine-tune example outside the base model's train split"
+    },
+    {
+      "rel": "license",
+      "href": "https://www.gnu.org/licenses/agpl-3.0.html",
+      "type": "text/html",
+      "title": "GNU Affero General Public License v3.0"
+    },
+    {
+      "rel": "license",
+      "href": "https://github.com/facebookresearch/dinov3/blob/main/LICENSE.md",
+      "type": "text/html",
+      "title": "DINOv3 License"
+    },
+    {
+      "rel": "cite-as",
+      "href": "https://arxiv.org/abs/2508.10104",
+      "type": "text/html",
+      "title": "DINOv3 backbone"
+    },
+    {
+      "rel": "cite-as",
+      "href": "https://huggingface.co/datasets/ashmeera/roadsurfacenepal/tree/d9cf03f7f38079d24c16a93111880c152d05226b",
+      "type": "text/html",
+      "title": "Road surface damage in Nepal, training data"
+    }
+  ]
+}

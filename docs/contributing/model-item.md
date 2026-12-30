@@ -275,7 +275,9 @@ When a fine-tune starts, fAIr sets `label` on each label to the `value` of its c
 first `mlm:output` with `classification:classes`, and the pipeline reads `label`. When a dataset
 class matches nothing, the fine-tune stops and lists the classes on both sides. Map them with
 `class_map`, from a dataset class as `property=value` to a model class `name`, such as
-`fair model train ... --class-map '{"roof=iron": "metal_sheet"}'`.
+`fair model train ... --class-map '{"roof=iron": "metal_sheet"}'`. A label can also map to a class
+marked `"nodata": true`, by name or with `class_map`. fAIr sets `label` to that class's `value`, and
+the pipeline decides what to do with those labels, such as leaving their pixels out of the loss.
 
 fAIr treats an inference hyperparameter of type `str` whose key ends in `_geojson_uri` as a GeoJSON
 input. Unless the user supplies a GeoJSON, fAIr fills it with the OSM features matching the tags

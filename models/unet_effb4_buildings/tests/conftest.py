@@ -96,7 +96,7 @@ def _build_dataset_stac_item(chips_dir: Path, labels_dir: Path) -> dict[str, Any
             "label:tasks": ["segmentation"],
             "label:classes": [{"name": "building", "classes": ["yes"]}],
             "label:description": "Segmentation labels",
-            "keywords": ["building"],
+            "keywords": ["building", "polygon"],
             "fair:user_id": "test",
             "version": "1",
             "deprecated": False,

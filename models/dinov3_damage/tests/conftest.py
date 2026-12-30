@@ -135,7 +135,7 @@ def _build_dataset_stac_item(chips_dir: Path, pre_chips_dir: Path, labels_dir: P
             "label:properties": ["class"],
             "label:classes": [{"name": "class", "classes": list(DAMAGE_NAMES)}],
             "label:description": "Building damage labels",
-            "keywords": ["building"],
+            "keywords": ["building", "polygon"],
             "fair:user_id": "test",
             "version": "1",
             "deprecated": False,

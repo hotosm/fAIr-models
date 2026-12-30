@@ -107,7 +107,7 @@ def _build_dataset_stac_item(chips_dir: Path, labels_dir: Path) -> dict[str, Any
             "label:properties": ["class"],
             "label:classes": [{"name": "class", "classes": ["background", "waste"]}],
             "label:description": "Polygon labels covering the left half of the mosaic",
-            "keywords": ["solid-waste"],
+            "keywords": ["solid-waste", "polygon"],
             "fair:user_id": "test",
             "version": "1",
             "deprecated": False,

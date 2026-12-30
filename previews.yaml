@@ -12,6 +12,11 @@
         "name": "yolo_rooftop_tank_detection"
       },
       {
+        "pr": 121,
+        "sha": "127d3628c24455cfd8ef414002134559cebd4ab5",
+        "name": "seagrass_convnextv2_upernet"
+      },
+      {
         "pr": 122,
         "sha": "5f6ca03611e9aac978b3ece458b6394c1497d97d",
         "name": "dinov2_roof_material"

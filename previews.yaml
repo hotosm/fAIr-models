@@ -7,6 +7,11 @@
         "name": "unet_solar_pv"
       },
       {
+        "pr": 90,
+        "sha": "bfe5c1b33f430c111379a34f15f46fb120a4dd63",
+        "name": "rfdetr_n_solar_panels"
+      },
+      {
         "pr": 114,
         "sha": "1c156916852fb4940b60569b3325ffdf874becd7",
         "name": "yolo_rooftop_tank_detection"

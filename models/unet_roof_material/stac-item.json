@@ -42,15 +42,15 @@
     "fair:flops": 15711141888,
     "fair:recommended_zoom": 20,
     "fair:preview": {
-      "center": [40.6889, -14.5251],
+      "center": [-0.23792, 5.61496],
       "zoom": { "recommended": 20, "min": 19, "max": 20 },
       "imagery": {
-        "url": "https://tiles.openaerialmap.org/61b0cd230348c500089be90c/0/61b0cd230348c500089be90d/{z}/{x}/{y}",
+        "url": "https://tiles.openaerialmap.org/5bb9323e9ed15b0006d24f33/0/5bb9323e9ed15b0006d24f34/{z}/{x}/{y}",
         "type": "tms",
-        "name": "OpenAerialMap - Nacala",
-        "attribution": "#MapeandoMeuBairro via OpenAerialMap, CC BY-SA 4.0"
+        "name": "OpenAerialMap - Akweteman, Accra",
+        "attribution": "GFDRR Open Cities Africa via OpenAerialMap, CC BY-SA 4.0"
       },
-      "place": { "name": "Nacala", "country": "Mozambique", "country_code": "MZ" }
+      "place": { "name": "Accra", "country": "Ghana", "country_code": "GH" }
     },
     "keywords": [
       "building",

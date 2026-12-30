@@ -176,8 +176,13 @@ scored on a different split, so its numbers are not comparable with theirs.
 ## Imagery
 
 RGB drone or aerial imagery at zoom 19 or 20 (about 0.3 and 0.15 m per pixel). The
-STAC item recommends zoom 20, where metal sheet and thatch score higher, and previews
-the Ribáuè neighbourhood of Nacala.
+STAC item recommends zoom 20, where metal sheet and thatch score higher.
+
+The preview is in Akweteman, Accra, a city the model did not train on, about 150 m from
+the fine-tune example. The spot was picked for its number of roofs with a mapped material,
+not for its score. It shows what the Accra test above measured: most roofs are found, but
+some metal roofs come back as thatch or other roof. Fine-tune on local labels before using
+the material there.
 
 ## Usage
 

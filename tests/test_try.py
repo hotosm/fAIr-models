@@ -150,6 +150,57 @@ def test_fine_tune_sends_the_example_class_map(tmp_path: Path) -> None:
     assert trial.local_model_row_id == 8
 
 
+FAILED_RUN = {
+    "status": "failed",
+    "zenml_run_id": "run",
+    "error": "Job for step `train_model` failed: Job has reached the specified backoff limit",
+}
+
+
+@pytest.mark.parametrize(
+    ("record", "logs", "expected"),
+    [
+        (
+            FAILED_RUN,
+            [
+                {"message": "Step `train_model` has started."},
+                {"message": "Failed to run step `train_model`: out of memory"},
+                {"message": "Failed to run step `train_model` after 2 retries."},
+            ],
+            "training failed: Failed to run step `train_model`: out of memory",
+        ),
+        (FAILED_RUN, [{"message": "Step `train_model` has started."}], f"training failed: {FAILED_RUN['error']}"),
+        (
+            FAILED_RUN,
+            try_script.StepError("HTTP 500"),
+            f"training failed: {FAILED_RUN['error']} (step logs unavailable: HTTP 500)",
+        ),
+        (
+            {"status": "failed", "error": "Run failed; ZenML logged no error."},
+            None,
+            "training failed: Run failed; ZenML logged no error.",
+        ),
+        ({"status": "cancelled", "error": ""}, None, f"training cancelled: {try_script.WORKER_LOGS}"),
+    ],
+)
+def test_failed_training_reports_the_failed_step_error(record, logs, expected) -> None:
+    class LoggingApi(FakeApi):
+        def get(self, path: str) -> Any:
+            assert logs is not None, "an error that names no step needs no step logs"
+            assert path == "/trainings/runs/run/logs/?step=train_model&tail=200"
+            if isinstance(logs, Exception):
+                raise logs
+            return logs
+
+    trial = _trial("dinov3_convnext_buildings", overrides=None, train_timeout=1)
+    trial.base_model_id, trial.dataset_id, trial.class_map = "base", "dataset", {}
+    trial.api = LoggingApi(record=record)
+
+    with pytest.raises(try_script.StepError) as failure:
+        trial.fine_tune()
+    assert str(failure.value) == expected
+
+
 @pytest.mark.parametrize(
     ("public", "expected"),
     [

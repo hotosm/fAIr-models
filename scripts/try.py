@@ -596,9 +596,24 @@ class Trial:
             {"completed", "failed", "cancelled"},
             self.args.train_timeout,
         )
-        require(training["status"] == "completed", f"training {training['status']}: {WORKER_LOGS}")
+        if training["status"] != "completed":
+            raise StepError(f"training {training['status']}: {self.training_error(training)}")
         self.training_id, self.local_model_row_id = created["id"], training["local_model"]
         return f"training {self.training_id} completed"
+
+    def training_error(self, training: dict) -> str:
+        # ZenML's Kubernetes orchestrator reports only which step's Job failed; that step's logs hold the cause.
+        step = re.search(r"step `(\w+)`", training["error"])
+        if not step:
+            return training["error"] or WORKER_LOGS
+        try:
+            logs = self.api.get(f"/trainings/runs/{training['zenml_run_id']}/logs/?step={step[1]}&tail=200")
+        except StepError as failure:  # the log request failed: keep the run's error and say why
+            return f"{training['error']} (step logs unavailable: {failure})"
+        failed = [
+            entry["message"] for entry in logs if entry["message"].startswith(f"Failed to run step `{step[1]}`: ")
+        ]
+        return failed[-1] if failed else training["error"]
 
     def publish(self) -> str:
         self.local_model_title = f"try-{self.source.name}-training-{self.training_id}"

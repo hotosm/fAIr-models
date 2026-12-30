@@ -211,8 +211,12 @@ simpler version of that idea, which picks one best shift per chip.
 RGB drone imagery at zoom 20 (about 0.15 m per pixel), where a 1 m drain is about 7
 pixels wide. The model was trained at zoom 20 only. At zoom 19 on the same Accra
 drains it does much worse (F1 within 2 m 0.257 against 0.426, F1 within 4 m 0.409
-against 0.550), so the STAC item offers zoom 20 only. It previews an area of the
-Msimbazi River Delta image in Dar es Salaam.
+against 0.550), so the STAC item offers zoom 20 only.
+
+The preview is in Akweteman, Accra, a city the model did not train on, about 150 m from
+the fine-tune example. The spot was picked for its length of mapped open drain, not for
+its score. The model finds most of the roadside drains there, but breaks up or misses the
+channels under trees and the wide stream.
 
 ## Usage
 

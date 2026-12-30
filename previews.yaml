@@ -12,6 +12,11 @@
         "name": "unet_roof_material"
       },
       {
+        "pr": 80,
+        "sha": "e2fa11f6cab17632341bc6348f50d493a68f1514",
+        "name": "unet_roads"
+      },
+      {
         "pr": 82,
         "sha": "8bdf46b15e5cb43bd4f602502bd105c58f271044",
         "name": "unet_drainage_channels"

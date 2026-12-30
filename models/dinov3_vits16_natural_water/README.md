@@ -98,6 +98,20 @@ retrained)**. Default inference settings: `confidence_threshold=0.50`, `min_area
 - An earlier pre-correction test run (2026-12-28) reported IoU 0.8765 on the uncorrected
   test set; superseded by the retest above.
 
+## Additional held-out fine-tuning evaluation (3 seeds)
+
+Independent check on areas the base model never trained on (whole 4×4 tile blocks held out before
+fine-tuning; 3 seeds: 42, 43, 45):
+
+| Area | Labelled tiles | Water IoU, base | Water IoU, fine-tuned | Seeds improved |
+|---|---:|---:|---:|---:|
+| Freetown, Sierra Leone (Kolleh Town + Kroo Bay + CBD; muddy water) | 27 | 0.174 | **0.783** | 3 / 3 |
+| Petrovskoe (96 labelled tiles) | 96 | 0.876 | 0.877 | 1 / 3 |
+
+Freetown recall rose from 18% to 88% (precision 0.96 → 0.89). Petrovskoe is already strong for the
+base model, so fine-tuning gives no meaningful gain there. Details and limits:
+`docs/finetune_holdout.md`.
+
 ## Limitations
 
 - Muddy, grey and light-blue water is often missed (turbid brown / grey water IoU ~0.33

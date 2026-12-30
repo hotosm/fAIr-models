@@ -1,0 +1,54 @@
+name: Preview Label
+
+on:
+  pull_request_target:
+    types: [labeled, unlabeled, closed]
+
+jobs:
+  preview:
+    if: >-
+      github.event.action == 'closed'
+      || (github.event.action == 'labeled' && github.event.pull_request.state == 'open' && contains(fromJSON('["under-review", "preview"]'), github.event.label.name))
+      || (github.event.action == 'unlabeled' && github.event.label.name == 'preview')
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      packages: write
+      pull-requests: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ACTION: ${{ github.event.action }}
+      ACTOR: ${{ github.event.sender.login }}
+      PR: ${{ github.event.pull_request.number }}
+      PREVIEWED: ${{ contains(github.event.pull_request.labels.*.name, 'preview') }}
+    steps:
+      - name: Build pr-<N> images, or take the pull request off staging
+        run: |
+          if [[ "$ACTION" == labeled ]]; then
+            permission=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$ACTOR/permission" --jq .permission)
+            if [[ ! "$permission" =~ ^(write|admin)$ ]]; then
+              echo "::error::$ACTOR has $permission access; only maintainers with write access start a build."
+              exit 1
+            fi
+            gh workflow run build-model-images.yml --repo "$GITHUB_REPOSITORY" --ref develop -f pr="$PR"
+          elif [[ "$ACTION" == unlabeled || "$PREVIEWED" == true ]]; then
+            gh workflow run staging-preview.yml --repo "$GITHUB_REPOSITORY" --ref develop -f pr="$PR"
+          fi
+      - name: Delete the pull request's pr-<N> images
+        if: github.event.action == 'closed'
+        run: |
+          models=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --jq '.[].filename | select(startswith("models/")) | split("/")[1]')
+          for model in $(sort -u <<< "$models"); do
+            [[ "$model" =~ ^[a-z0-9_]+$ ]] || continue
+            path="orgs/$GITHUB_REPOSITORY_OWNER/packages/container/fair-models%2F$model/versions"
+            # A version that also carries another tag, such as latest, stays.
+            if ! ids=$(gh api "$path" --paginate --jq '.[] | select(.metadata.container.tags as $tags | ($tags | length) > 0 and ($tags - ["pr-\(env.PR)", "pr-\(env.PR)-inference"]) == []) | .id' 2> "$RUNNER_TEMP/error"); then
+              # A model that CI never published has no package.
+              grep -q "HTTP 404" "$RUNNER_TEMP/error" || { cat "$RUNNER_TEMP/error"; exit 1; }
+              continue
+            fi
+            for id in $ids; do
+              gh api -X DELETE "$path/$id"
+              echo "Deleted fair-models/$model version $id" | tee -a "$GITHUB_STEP_SUMMARY"
+            done
+          done

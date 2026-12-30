@@ -5,6 +5,7 @@ stay inside functions."""
 import math
 import os
 import tempfile
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -12,10 +13,11 @@ from zenml import log_metadata, pipeline, step
 
 from fair.inference import predict_in_blocks
 from fair.stac.inputs import IMAGE_INPUT
+from fair.stac.splits import block_intervals, spatial_split
 from fair.utils.data import resolve_directory, resolve_path
 from fair.zenml.instrumentation import log_evaluation_results, mlflow_training_context
 from fair.zenml.materializers import ONNXMaterializer
-from fair.zenml.metrics import log_baseline_metrics, log_loss_history
+from fair.zenml.metrics import log_baseline_metrics, log_loss_history, log_metric_intervals
 
 from .predict import (
     CLASS_DAMAGED,
@@ -165,46 +167,33 @@ def split_dataset(
     dataset_labels: str,
     hyperparameters: dict[str, Any],
 ) -> Annotated[dict[str, Any], "split_info"]:
-    """Seeded random split of the chips / images (detection convention); the chip is the unit. Raw-frame datasets
-    whose `images.json` gives every image a "split" ("train" / "val") keep that split (e.g. a spatial hold-out)."""
-    import random
-
+    """Spatial split of the chips (`fair.stac.splits.spatial_split`). Raw frames take the split
+    `images.json` gives each image ("train", "val" or "test")."""
     chips_dir, frames = resolve_inputs(dataset_chips[IMAGE_INPUT])
     names = [p.name for p in chip_paths(chips_dir, frames)]
-    if len(names) < 2:
-        raise ValueError(f"need at least 2 images to split, found {len(names)} at {dataset_chips[IMAGE_INPUT]}")
-    seed = int(hyperparameters.get("split_seed", 42))
     given = {n: (frames or {}).get(n, {}).get("split") for n in names}
-    if frames is not None and all(v in ("train", "val") for v in given.values()) and len(set(given.values())) == 2:
-        val_names = sorted(n for n in names if given[n] == "val")
-        train_names = sorted(n for n in names if given[n] == "train")
-        strategy, n_val = "predefined", len(val_names)
-        description = "Split given per image in images.json (dataset-defined, e.g. a spatial hold-out)."
+    if frames is not None:
+        if set(given.values()) != {"train", "val", "test"}:
+            raise ValueError(
+                "Raw frames are not map tiles: give every image a split of train, val or test in images.json"
+            )
+        info: dict[str, Any] = {
+            "strategy": "predefined",
+            "description": "Split given per image in images.json (dataset-defined, e.g. a spatial hold-out).",
+            "seed": int(hyperparameters.get("split_seed", 42)),
+        }
+        for key in ("train", "val", "test"):
+            info[f"{key}_chip_names"] = sorted(n for n in names if given[n] == key)
+            info[f"{key}_count"] = len(info[f"{key}_chip_names"])
     else:
-        val_ratio = float(hyperparameters.get("val_ratio", 0.2))
-        shuffled = list(names)
-        random.Random(seed).shuffle(shuffled)
-        n_val = min(max(1, round(val_ratio * len(names))), len(names) - 1)
-        val_names, train_names = sorted(shuffled[:n_val]), sorted(shuffled[n_val:])
-        strategy = "random"
-        description = (
-            "Seeded random split of the sorted chip file names; whole chips go to train or validation. "
-            "Neighbouring chips can share buildings, so validation figures are optimistic for a new area."
+        info = spatial_split(
+            names,
+            float(hyperparameters.get("val_ratio", 0.2)),
+            float(hyperparameters.get("test_ratio", 0.1)),
+            int(hyperparameters.get("split_seed", 42)),
+            labels=dataset_labels,
         )
-
-    info = {
-        "strategy": strategy,
-        "val_ratio": n_val / len(names),
-        "seed": seed,
-        "train_count": len(train_names),
-        "val_count": len(val_names),
-        "description": description,
-        "train_chip_names": train_names,
-        "val_chip_names": val_names,
-    }
-    log_metadata(
-        metadata={"fair/split": {k: v for k, v in info.items() if k not in ("train_chip_names", "val_chip_names")}}
-    )
+    log_metadata(metadata={"fair/split": {k: v for k, v in info.items() if not k.endswith("_chip_names")}})
     return info
 
 
@@ -290,11 +279,10 @@ def _predict_split(
     return pred.assign(score=damage_weighted_score(pred["score"], pred["p_damaged"], weight)), gt, images
 
 
-def _building_metrics(pred: Any, gt: Any, images: Any, damage_threshold: float) -> dict[str, float]:
-    """fair:metrics_spec metrics at the detection cutoff that maximises F1 on these labels (`score_threshold`)."""
-    from ffdamage.metrics import building_metrics, choose_score_threshold
+def _building_metrics(pred: Any, gt: Any, images: Any, damage_threshold: float, cutoff: float) -> dict[str, float]:
+    """fair:metrics_spec metrics at the detection cutoff `cutoff` (`score_threshold`)."""
+    from ffdamage.metrics import building_metrics
 
-    cutoff = choose_score_threshold(pred, gt, images) if len(pred) else 0.0
     m = building_metrics(pred, gt, images, cutoff, damage_threshold=damage_threshold)
     return {
         "building_recall": round(_finite(m["recall"]), 4),
@@ -303,6 +291,49 @@ def _building_metrics(pred: Any, gt: Any, images: Any, damage_threshold: float) 
         "duplicates_per_building": round(_finite(m["duplicates_per_gt"]), 4),
         "inspections_per_damaged": round(_finite(m["inspections_per_damaged"]), 4),
         "score_threshold": round(float(cutoff), 4),
+    }
+
+
+def _chip_counts(
+    pred: Any, gt: Any, images: Any, damage_threshold: float, cutoff: float, names: list[str]
+) -> dict[str, dict[str, int]]:
+    """Per test chip name, the counts `building_metrics` divides; points match only within their own image."""
+    from ffdamage.metrics import DUP, PHANTOM, TP, match_points
+
+    pred = pred[pred["score"] >= cutoff].reset_index(drop=True)
+    gt = gt.reset_index(drop=True)
+    m = match_points(pred, gt, images)
+    damaged = m.is_gt & (gt["damaged"].to_numpy(float) == 1)
+    flagged = pred["p_damaged"].to_numpy(float) >= damage_threshold
+    found = damaged & (m.gt_pred >= 0)
+    found[found] = flagged[m.gt_pred[found]]
+    gt_ids, pred_ids = gt["image_id"].to_numpy(), pred["image_id"].to_numpy()
+    chip = {Path(name).stem: name for name in names}
+    keys = ("buildings", "tp", "duplicates", "phantoms", "damaged", "damaged_found", "inspections")
+    counts = {chip[str(i)]: dict.fromkeys(keys, 0) for i in images["image_id"]}
+    for key, ids in (
+        ("buildings", gt_ids[m.is_gt]),
+        ("tp", pred_ids[m.status == TP]),
+        ("duplicates", pred_ids[m.status == DUP]),
+        ("phantoms", pred_ids[m.status == PHANTOM]),
+        ("damaged", gt_ids[damaged]),
+        ("damaged_found", gt_ids[found]),
+        ("inspections", pred_ids[flagged]),
+    ):
+        for i in ids:
+            counts[chip[str(i)]][key] += 1
+    return counts
+
+
+def metrics_from_counts(counts: Mapping[str, float]) -> dict[str, float]:
+    """`_building_metrics` (without score_threshold) from summed `_chip_counts`; ZeroDivisionError without buildings."""
+    kept = counts["tp"] + counts["duplicates"] + counts["phantoms"]
+    return {
+        "building_recall": counts["tp"] / counts["buildings"],
+        "damaged_recall": counts["damaged_found"] / counts["damaged"],
+        "precision": counts["tp"] / kept if kept else 0.0,
+        "duplicates_per_building": counts["duplicates"] / counts["buildings"],
+        "inspections_per_damaged": counts["inspections"] / max(counts["damaged_found"], 1),
     }
 
 
@@ -361,24 +392,35 @@ def evaluate_model(
     num_classes: int = 2,
     class_names: list[str] | None = None,
 ) -> Annotated[dict[str, Any], "metrics"]:
-    """Building-level metrics on the val split at the score cutoff that maximises val F1 (`score_threshold`) and the
+    """Building-level metrics on the test split at the score cutoff that maximises val F1 (`score_threshold`) and the
     default damage threshold, for the fine-tuned model and, as its baseline, the base model."""
     from ffdamage.checkpoint import load_full
+    from ffdamage.metrics import choose_score_threshold
 
     damage_threshold = float(hyperparameters.get("damage_threshold", DEFAULT_INFERENCE_PARAMS["damage_threshold"]))
-    names = split_info["val_chip_names"]
-    metrics = _building_metrics(
-        *_predict_split(trained_model, dataset_chips, dataset_labels, names, hyperparameters), damage_threshold
-    )
+
+    names = split_info["test_chip_names"]
+    # Raw frames are cut into overlapping windows, not x-y-z tiles, and their predefined split has no block size.
+    tiles = "block_size" in split_info
+
+    def score(model: Any) -> tuple[dict[str, float], dict[str, dict[str, int]]]:
+        val = _predict_split(model, dataset_chips, dataset_labels, split_info["val_chip_names"], hyperparameters)
+        cutoff = choose_score_threshold(*val) if len(val[0]) else 0.0
+        test = _predict_split(model, dataset_chips, dataset_labels, names, hyperparameters)
+        counts = _chip_counts(*test, damage_threshold, cutoff, names) if tiles else {}
+        return _building_metrics(*test, damage_threshold, cutoff), counts
+
+    metrics, counts = score(trained_model)
     log_evaluation_results(metrics)
+    base_counts = None
     if base_model_weights:
         base, base_meta = load_full(str(_local_weights(base_model_weights)))
         base.ffdamage_meta = base_meta
-        log_baseline_metrics(
-            _building_metrics(
-                *_predict_split(base, dataset_chips, dataset_labels, names, hyperparameters), damage_threshold
-            )
-        )
+        base_metrics, base_counts = score(base)
+        log_baseline_metrics(base_metrics)
+    if tiles:
+        intervals = block_intervals(counts, metrics_from_counts, split_info["block_size"], baseline_counts=base_counts)
+        log_metric_intervals(intervals)
     return metrics
 
 

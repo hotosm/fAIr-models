@@ -35,9 +35,9 @@ def split_info(toy_chips: Path, toy_labels: Path) -> dict[str, Any]:
 
 
 def test_split_dataset(split_info: dict[str, Any]) -> None:
-    train, val = split_info["train_chip_names"], split_info["val_chip_names"]
-    assert (split_info["train_count"], split_info["val_count"]) == (len(train), len(val)) == (6, 2)
-    assert set(train).isdisjoint(val)
+    names = [split_info[f"{key}_chip_names"] for key in ("train", "val", "test")]
+    assert [split_info[f"{key}_count"] for key in ("train", "val", "test")] == list(map(len, names))
+    assert all(names) and len(set().union(*names)) == sum(map(len, names))
 
 
 def test_split_dataset_keeps_each_tile_block_in_one_split_and_skips_unlabelled_blocks(
@@ -61,10 +61,12 @@ def test_split_dataset_keeps_each_tile_block_in_one_split_and_skips_unlabelled_b
         hyperparameters={**TRAINING_HYPERPARAMETERS, "val_ratio": 0.3},
     )
 
-    val_blocks = {int(name.split("-")[1]) // 2 for name in info["val_chip_names"]}
-    assert info["val_count"] == 4 * len(val_blocks)
-    assert all(int(name.split("-")[1]) // 2 not in val_blocks for name in info["train_chip_names"])
-    assert unlabelled.isdisjoint(info["train_chip_names"] + info["val_chip_names"])
+    blocks = {
+        key: {int(name.split("-")[1]) // 2 for name in info[f"{key}_chip_names"]} for key in ("train", "val", "test")
+    }
+    assert all(info[f"{key}_count"] == 4 * len(blocks[key]) for key in blocks)
+    assert not (blocks["train"] & blocks["val"] or blocks["train"] & blocks["test"] or blocks["val"] & blocks["test"])
+    assert unlabelled.isdisjoint(info["train_chip_names"] + info["val_chip_names"] + info["test_chip_names"])
 
 
 def test_split_dataset_rejects_labels_outside_epsg_4326(tmp_path: Path, toy_chips: Path, toy_labels: Path) -> None:
@@ -82,7 +84,7 @@ def test_split_dataset_rejects_labels_outside_epsg_4326(tmp_path: Path, toy_chip
 
 
 @pytest.mark.parametrize("seed", range(10))
-def test_split_dataset_puts_each_damage_class_in_both_splits(toy_chips: Path, toy_labels: Path, seed: int) -> None:
+def test_split_dataset_puts_each_damage_class_in_every_split(toy_chips: Path, toy_labels: Path, seed: int) -> None:
     import geopandas as gpd
     import mercantile
     from dda.pipeline.chip_windows import parse_chip_name
@@ -102,6 +104,7 @@ def test_split_dataset_puts_each_damage_class_in_both_splits(toy_chips: Path, to
         return {int(row.label) for row in labels.itertuples() if any(tile.contains(row.geometry) for tile in tiles)}
 
     assert classes(info["train_chip_names"]) == classes(info["val_chip_names"]) == {0, 3}
+    assert classes(info["test_chip_names"]) == {0, 3}
 
 
 def test_train_model(
@@ -251,18 +254,49 @@ def test_training_windows_hold_the_chip_pixels_unchanged_at_its_tile_offset(
     assert np.array_equal(windows[0]["post"][:, top : top + chip.shape[1], left : left + chip.shape[2]], chip)
 
 
+def test_test_windows_keep_their_block_name_when_an_earlier_block_is_dropped(
+    toy_chips: Path, toy_labels: Path, toy_pre_chips: Path, tmp_path: Path
+) -> None:
+    import shutil
+
+    import mercantile
+    import numpy as np
+    import rasterio
+    from dda.pipeline.chip_windows import parse_chip_name
+
+    from models.dinov3_damage.pipeline import _keyed_damage_windows
+
+    pre = shutil.copytree(toy_pre_chips, tmp_path / "pre")
+    names = sorted(path.name for path in toy_chips.glob("OAM-*.tif"))[:3]
+    # A blank pre chip leaves the first block's labels unimaged, so dda drops that window.
+    with rasterio.open(pre / names[0], "r+") as dst:
+        dst.write(np.zeros((3, dst.height, dst.width), dtype=np.uint8))
+
+    windows = _keyed_damage_windows({"post": str(toy_chips), "pre": str(pre)}, str(toy_labels), names)
+
+    parents = [mercantile.parent(*parse_chip_name(name)) for name in names]
+    assert list(windows) == [f"OAM-{tile.x}-{tile.y}-{tile.z}.tif" for tile in parents[1:]]
+    for name, window in zip(names[1:], windows.values(), strict=True):
+        with rasterio.open(toy_chips / name) as src:
+            chip = src.read([1, 2, 3])
+        x, y, _ = parse_chip_name(name)
+        top, left = (y % 2) * chip.shape[1], (x % 2) * chip.shape[2]
+        assert np.array_equal(window["post"][:, top : top + chip.shape[1], left : left + chip.shape[2]], chip)
+
+
 def test_evaluate_model(
     pretrained_weights: str, toy_chips: Path, toy_labels: Path, toy_pre_chips: Path, split_info: dict[str, Any]
 ) -> None:
-    from dda.pipeline import fewshot_damage
+    from dda.pipeline.fewshot_damage import evaluate_damage_windows
 
-    from models.dinov3_damage.pipeline import evaluate_model
+    from models.dinov3_damage import pipeline
+    from models.dinov3_damage.pipeline import _damage_windows, evaluate_model
 
     with (
         patch("models.dinov3_damage.pipeline.log_baseline_metrics") as log_baseline,
-        patch.object(
-            fewshot_damage, "evaluate_damage_windows", wraps=fewshot_damage.evaluate_damage_windows
-        ) as evaluate,
+        patch("models.dinov3_damage.pipeline.log_metric_intervals") as log_intervals,
+        patch.object(pipeline, "_window_counts", wraps=pipeline._window_counts) as window_counts,
+        patch.object(pipeline, "block_intervals", wraps=pipeline.block_intervals) as block_intervals,
     ):
         metrics = evaluate_model.entrypoint(
             trained_model=Path(pretrained_weights).read_bytes(),
@@ -272,10 +306,20 @@ def test_evaluate_model(
             split_info=split_info,
             base_model_weights=pretrained_weights,
         )
-    assert set(metrics) == {"dmg_macro_f1", "dmg_f1", "destroyed_f1", "loc_iou"}
-    assert all(0.0 <= value <= 1.0 for value in metrics.values())
+    windows = _damage_windows(
+        {"post": str(toy_chips), "pre": str(toy_pre_chips)}, str(toy_labels), split_info["test_chip_names"]
+    )
+    assert metrics == evaluate_damage_windows(windows, Path(pretrained_weights), batch_size=2)
     assert log_baseline.call_args.args[0] == metrics
-    assert [Path(call.args[1]) == Path(pretrained_weights) for call in evaluate.call_args_list] == [False, True]
+    assert [Path(call.args[1]) == Path(pretrained_weights) for call in window_counts.call_args_list] == [False, True]
+    # The toy test split is one group of touching blocks, which gives no interval.
+    [intervals] = log_intervals.call_args.args
+    assert (intervals["groups"], intervals["metrics"]) == (1, {})
+    assert intervals["block_size"] == split_info["block_size"]
+    counts, scores, _ = block_intervals.call_args.args
+    base = block_intervals.call_args.kwargs["baseline_counts"]
+    assert set(counts) == set(base)
+    assert scores(pipeline.sum_counts(counts)) == scores(pipeline.sum_counts(base)) == metrics
 
 
 def test_export_onnx(pretrained_weights: str) -> None:

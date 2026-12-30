@@ -2,11 +2,7 @@
 
 import io
 import json
-import random
-import re
-from collections import defaultdict
 from pathlib import Path
-from typing import Any
 
 import numpy as np
 import rasterio
@@ -23,39 +19,6 @@ from fair.utils.data import resolve_directory, resolve_path
 from .imagery import chip_paths, local_metric_crs, padded_size, read_chip
 
 IGNORE = 255
-TILE = re.compile(r"OAM-(\d+)-(\d+)-(\d+)\.(?:tif|tiff)", re.IGNORECASE)
-
-
-def spatial_split(paths: list[Path], ratio: float, seed: int, block_size: int) -> dict[str, Any]:
-    """Hold out complete spatial blocks on a single zoom grid."""
-    blocks: dict[tuple[int, int], list[str]] = defaultdict(list)
-    zooms = set()
-    for path in paths:
-        match = TILE.fullmatch(path.name)
-        if match is None:
-            raise ValueError(f"Expected OAM-x-y-z.tif for the spatial split: {path.name}")
-        x, y, zoom = map(int, match.groups())
-        zooms.add(zoom)
-        blocks[x // block_size, y // block_size].append(path.name)
-    if len(zooms) != 1 or len(blocks) < 2 or len({p.name for p in paths}) != len(paths):
-        raise ValueError("Spatial holdout needs distinct chips at one zoom spanning at least two blocks")
-    keys = sorted(blocks)
-    random.Random(seed).shuffle(keys)
-    val = []
-    while len(keys) > 1 and len(val) < len(paths) * ratio:
-        val.extend(blocks[keys.pop()])
-    train = [name for key in keys for name in blocks[key]]
-    return {
-        "strategy": "spatial",
-        "description": "Whole OAM tile blocks held out",
-        "seed": seed,
-        "block_size": block_size,
-        "val_ratio": len(val) / len(paths),
-        "train_count": len(train),
-        "val_count": len(val),
-        "train_chip_names": train,
-        "val_chip_names": val,
-    }
 
 
 class RoadChips(Dataset):

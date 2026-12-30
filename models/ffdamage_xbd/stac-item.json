@@ -83,12 +83,12 @@
       {
         "key": "building_recall",
         "name": "Building recall",
-        "description": "Fraction of ground-truth buildings on the held-out chips matched by a predicted point at the validation-chosen score threshold. A point matches a building when it lies inside the footprint buffered by 1.5 m; matching is greedy one-to-one by descending score."
+        "description": "Fraction of ground-truth buildings on the test chips matched by a predicted point at the validation-chosen score threshold. A point matches a building when it lies inside the footprint buffered by 1.5 m; matching is greedy one-to-one by descending score."
       },
       {
         "key": "damaged_recall",
         "name": "Damaged recall",
-        "description": "Fraction of ground-truth damaged buildings on the held-out chips matched by a point whose p_damaged is at least the damage threshold. 0 when the held-out labels carry no damaged flag."
+        "description": "Fraction of ground-truth damaged buildings on the test chips matched by a point whose p_damaged is at least the damage threshold. 0 when the held-out labels carry no damaged flag."
       },
       {
         "key": "precision",
@@ -313,10 +313,10 @@
       "test_count": 2184
     },
     "fair:split_spec": {
-      "strategy": "random",
+      "strategy": "spatial",
       "default_ratio": 0.2,
       "seed": 42,
-      "description": "Seeded random split of the sorted chip file names (detection convention): whole chips go to train or validation, at least one chip in each. Neighbouring chips can share buildings, so validation figures are optimistic for a new area."
+      "description": "Neighboring tiles stay together: whole blocks of tiles are set aside for testing, then for validation, and the rest train the model. Tiles next to a test tile, or sharing a labeled feature such as a road with one, are left out of all three. Each label class is spread across the three in about its share, and of 10 tries the best balanced split is kept. Raw frames take the split images.json gives each image."
     },
     "fair:hyperparameters_spec": [
       {
@@ -349,7 +349,7 @@
         "default": 0.2,
         "min": 0.05,
         "max": 0.5,
-        "description": "Fraction of chips (or raw images) held out for validation; ignored when images.json gives every image a split."
+        "description": "Share of chips held out as spatial validation blocks, used to choose the checkpoint."
       },
       {
         "key": "lora_rank",

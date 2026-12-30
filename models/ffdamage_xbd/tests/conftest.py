@@ -2,17 +2,21 @@ import json
 from pathlib import Path
 from typing import Any
 
+import mercantile
 import numpy as np
 import pytest
 import rasterio
 from rasterio.crs import CRS
 from rasterio.transform import from_bounds
 
-CHIP_COUNT = 8
+CHIP_COUNT = 20
 CHIP_SIZE = 256
 BUILDING_PX = 40
 BUILDING_ORIGINS_PX = ((30, 30), (110, 140), (190, 60))
-BASE_LON, BASE_LAT, STEP = 85.5, 27.6, 0.001
+# Each chip spans the width of the z18 tile its name gives, so the split sees the labels.
+TILE_X, TILE_Y = 193331, 110148
+_TILE = mercantile.bounds(TILE_X, TILE_Y, 18)
+BASE_LON, BASE_LAT, STEP = _TILE.west, _TILE.south, _TILE.east - _TILE.west
 CLASSES = ("undamaged", "damaged")  # class values 1, 2
 _GEOMETRY = {
     "type": "Polygon",
@@ -47,7 +51,7 @@ def create_toy_data(root: Path) -> dict[str, Path]:
         lon = BASE_LON + i * STEP
         transform = from_bounds(lon, BASE_LAT, lon + STEP, BASE_LAT + STEP, CHIP_SIZE, CHIP_SIZE)
         with rasterio.open(
-            chips_dir / f"OAM-{i:04d}-0000-0018.tif",
+            chips_dir / f"OAM-{TILE_X + i}-{TILE_Y}-18.tif",
             "w",
             driver="GTiff",
             width=CHIP_SIZE,

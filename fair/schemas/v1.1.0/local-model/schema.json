@@ -136,6 +136,17 @@
     }
   ],
   "definitions": {
+    "intervals": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        },
+        "minItems": 2,
+        "maxItems": 2
+      }
+    },
     "stac_extensions": {
       "type": "object",
       "required": ["stac_extensions"],
@@ -272,6 +283,39 @@
             },
             "seed": {
               "type": "integer"
+            }
+          }
+        },
+        "fair:metrics_interval": {
+          "description": "Jackknife t intervals of the test metrics in fair:metrics and of their change from fair:baseline_metrics, leaving out one group of touching test blocks at a time. MLM v1.5.1 doesn't define metric uncertainty: https://github.com/stac-extensions/mlm/blob/v1.5.1/README.md",
+          "type": "object",
+          "required": ["method", "level", "blocks", "metrics"],
+          "properties": {
+            "method": {
+              "type": "string"
+            },
+            "level": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "exclusiveMaximum": 1
+            },
+            "blocks": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "groups": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "block_size": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "metrics": {
+              "$ref": "#/definitions/intervals"
+            },
+            "change": {
+              "$ref": "#/definitions/intervals"
             }
           }
         },

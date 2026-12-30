@@ -58,17 +58,17 @@
       {
         "key": "pixel_iou",
         "name": "Pixel IoU",
-        "description": "Building pixel IoU over the held-out chips: pixels inside predicted buildings against pixels inside labelled ones."
+        "description": "Building pixel IoU over the test chips: pixels inside predicted buildings against pixels inside labelled ones."
       },
       {
         "key": "instance_precision",
         "name": "Instance Precision @ IoU>0.5",
-        "description": "Share of predicted buildings that match a labelled building at IoU > 0.5, over the held-out chips."
+        "description": "Share of predicted buildings that match a labelled building at IoU > 0.5, over the test chips."
       },
       {
         "key": "instance_recall",
         "name": "Instance Recall @ IoU>0.5",
-        "description": "Share of labelled buildings matched by a predicted building at IoU > 0.5, over the held-out chips."
+        "description": "Share of labelled buildings matched by a predicted building at IoU > 0.5, over the test chips."
       },
       {
         "key": "instance_f1",
@@ -78,7 +78,7 @@
       {
         "key": "panoptic_quality",
         "name": "Panoptic Quality",
-        "description": "Sum of matched IoUs divided by TP + FP/2 + FN/2, with matches at IoU > 0.5, over the held-out chips."
+        "description": "Sum of matched IoUs divided by TP + FP/2 + FN/2, with matches at IoU > 0.5, over the test chips."
       }
     ],
     "mlm:input": [
@@ -208,11 +208,10 @@
       "test_count": 389
     },
     "fair:split_spec": {
-      "strategy": "spatial_block",
+      "strategy": "spatial",
       "default_ratio": 0.2,
       "seed": 42,
-      "block_size": 4,
-      "description": "Spatial block split on OAM x-y-z tile coords: chips grouped into (x // block_size, y // block_size) blocks, whole blocks assigned to val in seeded order until it holds about default_ratio of the chips. RandomGeoSampler draws training windows from train chips only, GridGeoSampler covers each val chip once."
+      "description": "Neighboring tiles stay together: whole blocks of tiles are set aside for testing, then for validation, and the rest train the model. Tiles next to a test tile, or sharing a labeled feature such as a road with one, are left out of all three. Each label class is spread across the three in about its share, and of 10 tries the best balanced split is kept."
     },
     "fair:hyperparameters_spec": [
       {
@@ -253,7 +252,7 @@
         "default": 0.2,
         "min": 0.05,
         "max": 0.5,
-        "description": "Fraction of data held out for validation"
+        "description": "Share of chips held out as spatial validation blocks, used for the validation loss curve."
       },
       {
         "key": "freeze_encoder",

@@ -11,7 +11,7 @@ from rasterio.transform import from_bounds
 
 CHIP_SIZE = 256
 ZOOM = 18
-BLOCK_COUNT = 8
+BLOCK_COUNT = 20
 TILE_X, TILE_Y = 193232, 109610
 LABEL_CYCLE = (0, 3)
 DAMAGE_NAMES = ("no-damage", "minor-damage", "major-damage", "destroyed")

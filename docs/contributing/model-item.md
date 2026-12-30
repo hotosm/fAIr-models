@@ -76,7 +76,7 @@ readers know what a score measures. Each entry has a `key`, as `evaluate_model` 
     {
         "key": "pixel_iou",
         "name": "Pixel IoU",
-        "description": "Building pixel IoU on the val split. ..."
+        "description": "Building pixel IoU over the test chips: predicted building pixels against labelled ones."
     },
     {
         "key": "instance_f1",
@@ -133,7 +133,7 @@ has two inputs. A file this repository holds is linked by its raw URL on `develo
 (`https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/<model>/...`);
 `just validate` and `just try` read such URLs from the checkout, so a pull request can add the file.
 
-When the example's classes match no model class by tag or name, map them on the link with
+When an example class doesn't match a model class by tag or name, map it on the link with
 `fair:class_map`, which takes the same `"property=value": "model class"` pairs as fAIr's training
 `class_map`, as in the
 [dinov3_convnext_buildings item](https://github.com/hotosm/fAIr-models/blob/develop/models/dinov3_convnext_buildings/stac-item.json).
@@ -142,16 +142,15 @@ When the example's classes match no model class by tag or name, map them on the 
 
 `fair:split_spec` tells readers how [`split_dataset`](model.md#split_dataset) splits the data.
 fAIr shows `strategy` under "Fine-tuning split" in the model details, with `description` in its
-tooltip. It has `strategy` (`spatial`, `random` or a name of your own), `default_ratio`, `seed`
-and `description`. Set `default_ratio` to the default of `training.val_ratio` and `seed` to the seed the split uses.
+tooltip. It has `strategy` (`spatial`, or a name of your own for a split `spatial_split` can't make), `default_ratio`, `seed`
+and `description`. Set `default_ratio` to the default of `training.val_ratio` and `seed` to the first seed the split tries.
 
 ```json title="fair:split_spec (dinov3_convnext_buildings)"
 "fair:split_spec": {
     "strategy": "spatial",
     "default_ratio": 0.2,
     "seed": 42,
-    "block_size": 4,
-    "description": "Spatial block split based on OAM-x-y-z chip names. ..."
+    "description": "Neighboring tiles stay together: whole blocks of tiles are set aside for testing, then for validation, and the rest train the model. ..."
 }
 ```
 
@@ -275,7 +274,9 @@ When a fine-tune starts, fAIr sets `label` on each label to the `value` of its c
 first `mlm:output` with `classification:classes`, and the pipeline reads `label`. When a dataset
 class matches nothing, the fine-tune stops and lists the classes on both sides. Map them with
 `class_map`, from a dataset class as `property=value` to a model class `name`, such as
-`fair model train ... --class-map '{"roof=iron": "metal_sheet"}'`.
+`fair model train ... --class-map '{"roof=iron": "metal_sheet"}'`. A label can also map to a class
+marked `"nodata": true`, by name or with `class_map`. fAIr sets `label` to that class's `value`, and
+the pipeline decides what to do with those labels, such as leaving their pixels out of the loss.
 
 fAIr treats an inference hyperparameter of type `str` whose key ends in `_geojson_uri` as a GeoJSON
 input. Unless the user supplies a GeoJSON, fAIr fills it with the OSM features matching the tags
@@ -299,7 +300,6 @@ without the prefix, as one `hyperparameters` dict; keys starting `inference.` go
     "training.batch_size": 8,
     "training.learning_rate": 0.0002,
     "training.val_ratio": 0.2,
-    "training.block_size": 4,
     "training.tune_postprocess_trials": 15,
     "inference.confidence_threshold": 0.68,
     "inference.outlines": "regular"

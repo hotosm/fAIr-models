@@ -434,6 +434,18 @@ def test_publish_stores_baseline_metrics_beside_fair_metrics(mock_cls, cm):
     assert item.properties["fair:baseline_metrics"] == {"accuracy": 0.85}
 
 
+@patch("fair.zenml.promotion.Client")
+def test_publish_stores_metric_intervals(mock_cls, cm):
+    intervals = {"method": "block jackknife", "blocks": 4, "metrics": {"accuracy": [0.8, 0.95]}}
+    mv, client = _mock_mv({"epochs": 1})
+    mv.run_metadata = {**_EVALUATED, "fair/baseline_metrics": {"accuracy": 0.85}, "fair/metric_intervals": intervals}
+    mock_cls.return_value = client
+    client.get_model_version.return_value = mv
+    item = _publish(cm, version=1)
+    assert item.properties["fair:metrics_interval"] == intervals
+    assert item.properties["fair:metrics"] == {"accuracy": 0.9}
+
+
 @patch("fair.zenml.promotion._upload_model_artifacts")
 @patch("fair.zenml.promotion.Client")
 def test_publish_fails_before_uploading_when_baseline_metrics_are_not_logged(mock_cls, mock_upload, cm):

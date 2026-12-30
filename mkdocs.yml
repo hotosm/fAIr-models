@@ -64,6 +64,8 @@ nav:
       - contributing/index.md
       - Contributing a model: contributing/model.md
       - Model STAC item: contributing/model-item.md
+  - Decisions:
+      - Spatial test split: decisions/0001-spatial-test-split.md
   - Development:
       - development/index.md
       - Kubernetes dev stack: development/k8s.md

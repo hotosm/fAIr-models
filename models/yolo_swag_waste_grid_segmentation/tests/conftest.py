@@ -3,25 +3,22 @@
 from __future__ import annotations
 
 import json
-from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
+import mercantile
 import numpy as np
 import pytest
 import rasterio
 from rasterio.crs import CRS
 from rasterio.transform import from_bounds
 
-CHIPS_PER_SIDE = 2
+CHIP_COUNT = 24
 CHIP_PIXELS = 64
-STEP_DEG = 0.0002
-BASE_LON, BASE_LAT = 85.5, 27.6
+TILE_X, TILE_Y, ZOOM = 1546904, 880963, 21  # a row of z21 tiles near Banepa, Nepal
 
-_WEST = BASE_LON
-_EAST = BASE_LON + CHIPS_PER_SIDE * STEP_DEG
-_SOUTH = BASE_LAT
-_NORTH = BASE_LAT + CHIPS_PER_SIDE * STEP_DEG
+_WEST, _SOUTH, _, _ = mercantile.bounds(TILE_X, TILE_Y, ZOOM)
+_, _, _EAST, _NORTH = mercantile.bounds(TILE_X + CHIP_COUNT - 1, TILE_Y, ZOOM)
 _GEOMETRY = {
     "type": "Polygon",
     "coordinates": [[[_WEST, _SOUTH], [_EAST, _SOUTH], [_EAST, _NORTH], [_WEST, _NORTH], [_WEST, _SOUTH]]],
@@ -37,45 +34,39 @@ def create_toy_data(root: Path) -> dict[str, Path]:
     chips_dir = root / "chips"
     chips_dir.mkdir()
 
-    for row in range(CHIPS_PER_SIDE):
-        for col in range(CHIPS_PER_SIDE):
-            west = BASE_LON + col * STEP_DEG
-            south = BASE_LAT + row * STEP_DEG
-            east = west + STEP_DEG
-            north = south + STEP_DEG
-            transform = from_bounds(west, south, east, north, CHIP_PIXELS, CHIP_PIXELS)
-            chip_path = chips_dir / f"OAM-{row:02d}-{col:02d}.tif"
-            with rasterio.open(
-                chip_path,
-                "w",
-                driver="GTiff",
-                width=CHIP_PIXELS,
-                height=CHIP_PIXELS,
-                count=3,
-                dtype="uint8",
-                crs=CRS.from_epsg(4326),
-                transform=transform,
-            ) as dst:
-                pixel_value = 224 if col == 0 else 32
-                dst.write(np.full((3, CHIP_PIXELS, CHIP_PIXELS), pixel_value, dtype=np.uint8))
-
-    labels_dir = root / "labels"
-    labels_dir.mkdir()
-    midpoint = BASE_LON + (CHIPS_PER_SIDE * STEP_DEG) / 2
-    row_edges = [_SOUTH, _SOUTH + (_NORTH - _SOUTH) / 3, _SOUTH + 2 * (_NORTH - _SOUTH) / 3, _NORTH]
     features = []
-    for south, north in pairwise(row_edges):
-        for west, east, label in ((_WEST, midpoint, 1), (midpoint, _EAST, 0)):
+    for index in range(CHIP_COUNT):
+        west, south, east, north = mercantile.bounds(TILE_X + index, TILE_Y, ZOOM)
+        transform = from_bounds(west, south, east, north, CHIP_PIXELS, CHIP_PIXELS)
+        rgb = np.full((3, CHIP_PIXELS, CHIP_PIXELS), 32, dtype=np.uint8)
+        rgb[:, :, : CHIP_PIXELS // 2] = 224
+        with rasterio.open(
+            chips_dir / f"OAM-{TILE_X + index}-{TILE_Y}-{ZOOM}.tif",
+            "w",
+            driver="GTiff",
+            width=CHIP_PIXELS,
+            height=CHIP_PIXELS,
+            count=3,
+            dtype="uint8",
+            crs=CRS.from_epsg(4326),
+            transform=transform,
+        ) as dst:
+            dst.write(rgb)
+        middle = (west + east) / 2
+        for left, right, label in ((west, middle, 1), (middle, east, 0)):
             features.append(
                 {
                     "type": "Feature",
                     "properties": {"class": "waste" if label == 1 else "background", "label": label},
                     "geometry": {
                         "type": "Polygon",
-                        "coordinates": [[[west, south], [east, south], [east, north], [west, north], [west, south]]],
+                        "coordinates": [[[left, south], [right, south], [right, north], [left, north], [left, south]]],
                     },
                 }
             )
+
+    labels_dir = root / "labels"
+    labels_dir.mkdir()
     (labels_dir / "labels.geojson").write_text(json.dumps({"type": "FeatureCollection", "features": features}))
 
     stac_path = root / "dataset-stac-item.json"

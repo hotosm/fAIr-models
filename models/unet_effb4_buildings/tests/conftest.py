@@ -4,19 +4,22 @@ import json
 from pathlib import Path
 from typing import Any
 
+import mercantile
 import numpy as np
 import pytest
 import rasterio
 from rasterio.crs import CRS
 from rasterio.transform import from_bounds
 
-CHIP_COUNT = 6
+CHIP_COUNT = 20
 CHIP_SIZE = 256
-BASE_LON, BASE_LAT, STEP = 85.5, 27.6, 0.001
 # Promotion publishes the split from the chip names, so they must end in real web tiles (z19, near Banepa).
 TILE_X, TILE_Y, TILE_Z = 386688, 220241, 19
+# Each chip spans the width of the tile its name gives, so the split sees the labels.
+_TILE = mercantile.bounds(TILE_X, TILE_Y, TILE_Z)
+BASE_LON, BASE_LAT, STEP = _TILE.west, _TILE.south, _TILE.east - _TILE.west
 _WEST, _SOUTH = BASE_LON, BASE_LAT
-_EAST, _NORTH = BASE_LON + 3 * STEP, BASE_LAT + 2 * STEP
+_EAST, _NORTH = BASE_LON + CHIP_COUNT * STEP, BASE_LAT + STEP
 _GEOMETRY = {
     "type": "Polygon",
     "coordinates": [[[_WEST, _SOUTH], [_EAST, _SOUTH], [_EAST, _NORTH], [_WEST, _NORTH], [_WEST, _SOUTH]]],
@@ -29,11 +32,11 @@ def create_toy_data(root: Path) -> dict[str, Path]:
     chips_dir.mkdir()
 
     for i in range(CHIP_COUNT):
-        lon = BASE_LON + (i % 3) * STEP
-        lat = BASE_LAT + (i // 3) * STEP
+        lon = BASE_LON + i * STEP
+        lat = BASE_LAT
         transform = from_bounds(lon, lat, lon + STEP, lat + STEP, CHIP_SIZE, CHIP_SIZE)
         with rasterio.open(
-            chips_dir / f"OAM-{TILE_X + i % 3}-{TILE_Y - i // 3}-{TILE_Z}.tif",
+            chips_dir / f"OAM-{TILE_X + i}-{TILE_Y}-{TILE_Z}.tif",
             "w",
             driver="GTiff",
             width=CHIP_SIZE,
@@ -49,8 +52,8 @@ def create_toy_data(root: Path) -> dict[str, Path]:
     labels_dir.mkdir()
     features = []
     for i in range(CHIP_COUNT):
-        lon = BASE_LON + (i % 3) * STEP
-        lat = BASE_LAT + (i // 3) * STEP
+        lon = BASE_LON + i * STEP
+        lat = BASE_LAT
         features.append(
             {
                 "type": "Feature",

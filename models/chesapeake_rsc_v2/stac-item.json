@@ -119,7 +119,15 @@
         "default": 0.2,
         "min": 0.05,
         "max": 0.5,
-        "description": "Target fraction of spatial validation chips."
+        "description": "Share of chips held out as spatial validation blocks, used for the validation loss curve."
+      },
+      {
+        "key": "test_ratio",
+        "type": "float",
+        "default": 0.1,
+        "min": 0.05,
+        "max": 0.5,
+        "description": "Share of chips held out as spatial test blocks, which the reported scores come from."
       },
       {
         "key": "split_seed",
@@ -127,15 +135,7 @@
         "default": 42,
         "min": 0,
         "max": 2147483647,
-        "description": "Seed for ordering spatial blocks."
-      },
-      {
-        "key": "block_size",
-        "type": "int",
-        "default": 4,
-        "min": 1,
-        "max": 32,
-        "description": "Spatial block side length in OAM tiles."
+        "description": "First of the 10 seeds tried for the block split."
       },
       {
         "key": "road_width_m",
@@ -272,26 +272,24 @@
       "training.learning_rate": 0.0001,
       "training.val_ratio": 0.2,
       "training.split_seed": 42,
-      "training.block_size": 4,
       "training.road_width_m": 4.0
     },
     "fair:split_spec": {
       "strategy": "spatial",
       "default_ratio": 0.2,
       "seed": 42,
-      "block_size": 4,
-      "description": "Hold out whole OAM tile blocks on one zoom grid."
+      "description": "Neighboring tiles stay together: whole blocks of tiles are set aside for testing, then for validation, and the rest train the model. Tiles next to a test tile, or sharing a labeled feature such as a road with one, are left out of all three. Each label class is spread across the three in about its share, and of 10 tries the best balanced split is kept."
     },
     "fair:metrics_spec": [
       {
         "key": "road_f1",
         "name": "Road F1",
-        "description": "Road pixel F1 on spatial validation chips."
+        "description": "Road pixel F1 on spatial test chips."
       },
       {
         "key": "road_iou",
         "name": "Road IoU",
-        "description": "Road pixel IoU on spatial validation chips."
+        "description": "Road pixel IoU on spatial test chips."
       }
     ],
     "fair:metrics": {

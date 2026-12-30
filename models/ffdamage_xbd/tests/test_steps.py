@@ -1,6 +1,7 @@
 """Step tests for ffdamage-xbd on toy OAM-like chips + GeoJSON labels, with a tiny random model as base weights
 (nothing is downloaded). Telemetry sinks (zenml/mlflow) are no-ops via models/conftest.py."""
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -48,12 +49,10 @@ def _train(toy_chips: Path, toy_labels: Path, hp: dict[str, Any], weights: str, 
 
 def test_split_dataset(toy_chips: Path, toy_labels: Path, base_hyperparameters: dict[str, Any]) -> None:
     info = _split(toy_chips, toy_labels, base_hyperparameters)
-    assert info["strategy"] == "random"
-    assert info["val_ratio"] > 0
-    assert info["train_count"] > 0
-    assert info["val_count"] > 0
-    assert info["train_count"] + info["val_count"] == len(list(toy_chips.glob("*.tif")))
-    assert set(info["train_chip_names"]).isdisjoint(info["val_chip_names"])
+    assert info["strategy"] == "spatial"
+    names = info["train_chip_names"] + info["val_chip_names"] + info["test_chip_names"]
+    assert min(info["train_count"], info["val_count"], info["test_count"]) > 0
+    assert len(set(names)) == len(names) and set(names) <= {p.name for p in toy_chips.glob("*.tif")}
     assert info == _split(toy_chips, toy_labels, base_hyperparameters)
 
 
@@ -86,10 +85,17 @@ def test_train_model_gsd(
 
 
 def test_evaluate_model(
-    toy_chips: Path, toy_labels: Path, base_hyperparameters: dict[str, Any], tiny_weights: str
+    toy_chips: Path,
+    toy_labels: Path,
+    base_hyperparameters: dict[str, Any],
+    tiny_weights: str,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    from models.ffdamage_xbd import pipeline
     from models.ffdamage_xbd.pipeline import evaluate_model
 
+    intervals: list[dict[str, Any]] = []
+    monkeypatch.setattr(pipeline, "log_metric_intervals", intervals.append)
     hp = {**base_hyperparameters, **TINY_HP}
     info = _split(toy_chips, toy_labels, hp)
     model = _train(toy_chips, toy_labels, hp, tiny_weights, info)
@@ -114,6 +120,60 @@ def test_evaluate_model(
         assert 0.0 <= metrics[key] <= 1.0
     assert metrics["duplicates_per_building"] >= 0.0
     assert metrics["inspections_per_damaged"] >= 0.0
+    [logged] = intervals
+    assert logged["block_size"] == info["block_size"]
+    assert set(logged["metrics"]) == set(logged["change"]) == set(metrics) - {"score_threshold"}
+    assert all(low <= high for low, high in logged["metrics"].values())
+
+
+def test_chip_counts_add_up_to_building_metrics() -> None:
+    """Counts summed over chips give the values of ffdamage's building_metrics on all chips at once."""
+    import pandas as pd
+    from ffdamage.metrics import building_metrics
+
+    from fair.stac.splits import sum_counts
+    from models.ffdamage_xbd.pipeline import _chip_counts, metrics_from_counts
+
+    def square(x: float, y: float) -> str:
+        return f"POLYGON (({x} {y}, {x + 10} {y}, {x + 10} {y + 10}, {x} {y + 10}, {x} {y}))"
+
+    a, b, c = "OAM-10-20-18", "OAM-11-20-18", "OAM-12-20-18"
+    images = pd.DataFrame({"image_id": [a, b, c], "gsd": 0.5})
+    gt = pd.DataFrame.from_records(
+        [
+            (a, 0, 1.0, square(10, 10), 15, 15),
+            (a, 0, 0.0, square(50, 50), 55, 55),
+            (a, -1, float("nan"), square(90, 90), 95, 95),  # ignored building
+            (b, 0, 1.0, square(10, 10), 15, 15),
+            (b, 0, float("nan"), square(50, 50), 55, 55),
+        ],
+        columns=["image_id", "damage", "damaged", "wkt", "px", "py"],
+    )
+    pred = pd.DataFrame.from_records(
+        [
+            (a, 0.9, 0.8, 15, 15),  # damaged building found
+            (a, 0.7, 0.6, 16, 16),  # duplicate
+            (a, 0.8, 0.9, 95, 95),  # on the ignored building
+            (a, 0.6, 0.1, 200, 200),  # phantom
+            (a, 0.1, 0.9, 55, 55),  # below the cutoff
+            (b, 0.9, 0.3, 15, 15),  # damaged building found, not flagged
+            (b, 0.5, 0.7, 55, 55),
+            (b, 0.95, 0.9, 200, 200),  # phantom
+        ],
+        columns=["image_id", "score", "p_damaged", "px", "py"],
+    )
+    names = [f"{i}.tif" for i in (a, b, c)]
+    counts = _chip_counts(pred, gt, images, 0.5, 0.4, names)
+    assert set(counts) == set(names) and set(counts[names[2]].values()) == {0}
+    expected = building_metrics(pred, gt, images, 0.4, damage_threshold=0.5)
+    assert expected["n_duplicate"] and expected["n_phantom"] and expected["n_ignored"]
+    assert metrics_from_counts(sum_counts(counts)) == {
+        "building_recall": expected["recall"],
+        "damaged_recall": expected["damaged_recall"],
+        "precision": expected["precision"],
+        "duplicates_per_building": expected["duplicates_per_gt"],
+        "inspections_per_damaged": expected["inspections_per_damaged"],
+    }
 
 
 def test_export_onnx(
@@ -195,7 +255,7 @@ def toy_frames(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, Path]:
                 "geometry": {"type": "Polygon", "coordinates": [ring]},
             }
         )
-        meta[name] = {"gsd_m": 0.25, "split": "val" if k == 3 else "train"}
+        meta[name] = {"gsd_m": 0.25, "split": {2: "test", 3: "val"}.get(k, "train")}
     meta["DJI_0000.JPG"]["corners"] = [[85.0, 28.0], [85.0003, 28.0], [85.0003, 27.9998], [85.0, 27.9998]]
     (images / "images.json").write_text(json.dumps(meta))
     labels = root / "labels.geojson"
@@ -204,18 +264,25 @@ def toy_frames(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, Path]:
 
 
 def test_frames_pipeline(
-    toy_frames: tuple[Path, Path], base_hyperparameters: dict[str, Any], tiny_merged_weights: str
+    toy_frames: tuple[Path, Path],
+    base_hyperparameters: dict[str, Any],
+    tiny_merged_weights: str,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Raw-frame dataset: predefined split from images.json, LoRA training, evaluation and frame prediction."""
     import onnxruntime as ort
 
+    from models.ffdamage_xbd import pipeline
     from models.ffdamage_xbd.pipeline import evaluate_model, export_onnx, predict
 
+    intervals: list[dict[str, Any]] = []
+    monkeypatch.setattr(pipeline, "log_metric_intervals", intervals.append)
     images, labels = toy_frames
     hp = {**base_hyperparameters, **TINY_HP, "gsd_m": 0.5, "lora_rank": 2}
     info = _split(images, labels, hp)
     assert info["strategy"] == "predefined"
-    assert info["val_chip_names"] == ["DJI_0003.JPG"] and len(info["train_chip_names"]) == 3
+    assert info["val_chip_names"] == ["DJI_0003.JPG"] and info["test_chip_names"] == ["DJI_0002.JPG"]
+    assert len(info["train_chip_names"]) == 2
     model = _train(images, labels, hp, tiny_merged_weights, info)
     assert model.ffdamage_meta["gsd_m"] == 0.5
     metrics = evaluate_model.entrypoint(
@@ -228,6 +295,7 @@ def test_frames_pipeline(
         num_classes=2,
     )
     assert 0.0 <= metrics["building_recall"] <= 1.0
+    assert intervals == []  # windows of raw frames are not x-y-z tiles
     session = ort.InferenceSession(export_onnx.entrypoint(trained_model=model, hyperparameters=hp))
     fc = predict(session, {"image": str(images)}, {"confidence_threshold": 0.0, "window": 64, "overlap": 0})
     assert fc["type"] == "FeatureCollection" and fc["features"]
@@ -246,6 +314,19 @@ def test_frames_pipeline(
     from fair.stac.validators import validate_predictions_geojson
 
     assert validate_predictions_geojson(fc) == []
+
+
+def test_frames_without_a_test_split_are_refused(
+    toy_frames: tuple[Path, Path], base_hyperparameters: dict[str, Any], tmp_path: Path
+) -> None:
+    images, labels = toy_frames
+    for frame in images.iterdir():
+        (tmp_path / frame.name).symlink_to(frame)
+    meta = json.loads((images / "images.json").read_text())
+    (tmp_path / "images.json").unlink()
+    (tmp_path / "images.json").write_text(json.dumps({k: {**v, "split": "train"} for k, v in meta.items()}))
+    with pytest.raises(ValueError, match="train, val or test"):
+        _split(tmp_path, labels, base_hyperparameters)
 
 
 def test_training_labels(tmp_path: Path) -> None:

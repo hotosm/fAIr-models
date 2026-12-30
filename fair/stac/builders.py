@@ -670,6 +670,7 @@ def build_local_model_item(
     geometry: dict[str, Any] | None = None,
     metrics: dict[str, Any] | None = None,
     baseline_metrics: dict[str, Any] | None = None,
+    metric_intervals: dict[str, Any] | None = None,
     labeled_chip_count: int | None = None,
     thumbnail_href: str | None = None,
     predecessor_version_href: str | None = None,
@@ -758,6 +759,8 @@ def build_local_model_item(
         properties["fair:metrics"] = dict(metrics)
     if baseline_metrics:
         properties["fair:baseline_metrics"] = dict(baseline_metrics)
+    if metric_intervals:
+        properties["fair:metrics_interval"] = dict(metric_intervals)
 
     if training_started_at:
         properties["fair:training_started_at"] = training_started_at

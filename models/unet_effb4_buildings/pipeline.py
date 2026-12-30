@@ -8,13 +8,11 @@ Architecture: smp.Unet(encoder_name="efficientnet-b4", encoder_weights=None,
               the watershed decoding.
 
 Fine-tuning: encoder frozen, decoder trained on all four output channels with the base
-training's targets and loss (train.py); spatial block split (block_size=4 on OAM tile coords).
+training's targets and loss (train.py); spatial block split (blocks about 300 m across on OAM tile coords).
 
 The fAIr client imports this module without torch, so the steps load train.py when they run.
 """
 
-import random
-import re
 from typing import Annotated, Any
 
 import mlflow
@@ -22,10 +20,11 @@ from zenml import log_metadata, pipeline, step
 
 from fair.inference import predict_in_blocks
 from fair.stac.inputs import IMAGE_INPUT
+from fair.stac.splits import block_intervals, spatial_split, sum_counts
 from fair.utils.data import resolve_directory
 from fair.zenml.instrumentation import log_evaluation_results, mlflow_training_context
 from fair.zenml.materializers import ONNXMaterializer
-from fair.zenml.metrics import log_baseline_metrics, log_loss_history
+from fair.zenml.metrics import log_baseline_metrics, log_loss_history, log_metric_intervals
 
 from .predict import postprocess as postprocess
 from .predict import predict as predict
@@ -40,52 +39,8 @@ NUM_OUTPUT_CHANNELS = 4
 # ---------------------------------------------------------------------------
 
 
-_TILE_NAME = re.compile(r"(\d+)-(\d+)-(\d+)\.tif$")
-
-
 def _chip_names(chips_path: str) -> list[str]:
     return sorted(p.name for p in resolve_directory(chips_path, "OAM-*").rglob("OAM-*.tif"))
-
-
-def _tile_blocks(chip_names: list[str], block_size: int) -> dict[Any, list[str]]:
-    blocks: dict[Any, list[str]] = {}
-    for name in sorted(chip_names):
-        match = _TILE_NAME.search(name)
-        key = (int(match[1]) // block_size, int(match[2]) // block_size) if match else name
-        blocks.setdefault(key, []).append(name)
-    return blocks
-
-
-def _spatial_block_split(
-    chip_names: list[str], val_ratio: float, seed: int, block_size: int
-) -> tuple[list[str], list[str], int]:
-    """Assign whole (x // block_size, y // block_size) tile blocks to val until it holds about val_ratio of chips.
-
-    Blocks are taken in seeded random order and skipped when they would overshoot the target by more
-    than half. Chips whose names don't end in a tile x-y-z form one block each (a random chip split).
-    When all chips fall in one block, the block size is halved until they span at least two, down to
-    single chips. Returns the train names, the val names and the block size used.
-    """
-    blocks = _tile_blocks(chip_names, block_size)
-    while len(blocks) < 2 and block_size > 1:
-        block_size //= 2
-        blocks = _tile_blocks(chip_names, block_size)
-    if len(blocks) < 2:
-        raise ValueError(f"need at least two chips to split into train and val, got {len(chip_names)}")
-
-    keys = sorted(blocks, key=str)
-    random.Random(seed).shuffle(keys)
-    target = max(1, round(len(chip_names) * val_ratio))
-    val: list[str] = []
-    for key in keys:
-        if len(val) >= target:
-            break
-        if len(val) + len(blocks[key]) <= target * 1.5:
-            val.extend(blocks[key])
-    if not val or len(val) == len(chip_names):
-        val = list(blocks[min(blocks, key=lambda k: len(blocks[k]))])
-    val_set = set(val)
-    return [n for n in sorted(chip_names) if n not in val_set], sorted(val), block_size
 
 
 # ---------------------------------------------------------------------------
@@ -99,30 +54,13 @@ def split_dataset(
     dataset_labels: str,
     hyperparameters: dict[str, Any],
 ) -> Annotated[dict[str, Any], "split_info"]:
-    val_ratio = hyperparameters.get("val_ratio", 0.2)
-    seed = hyperparameters.get("split_seed", 42)
-    block_size = hyperparameters.get("block_size", 4)
-    sample_fraction = hyperparameters.get("sample_fraction", 1.0)
-
-    chip_names = _chip_names(dataset_chips[IMAGE_INPUT])
-    if sample_fraction < 1.0:
-        chip_names = chip_names[:: max(1, round(1 / sample_fraction))]
-    train_chip_names, val_chip_names, block_size = _spatial_block_split(chip_names, val_ratio, seed, block_size)
-
-    split_info = {
-        "strategy": "spatial_block",
-        "val_ratio": val_ratio,
-        "seed": seed,
-        "block_size": block_size,
-        "train_count": len(train_chip_names),
-        "val_count": len(val_chip_names),
-        "train_chip_names": train_chip_names,
-        "val_chip_names": val_chip_names,
-        "description": (
-            f"Spatial block split: chips grouped into {block_size}x{block_size} OAM tile blocks, whole blocks "
-            "assigned to train or val. RandomGeoSampler over train chips, GridGeoSampler over val chips."
-        ),
-    }
+    split_info = spatial_split(
+        _chip_names(dataset_chips[IMAGE_INPUT]),
+        hyperparameters.get("val_ratio", 0.2),
+        hyperparameters.get("test_ratio", 0.1),
+        hyperparameters.get("split_seed", 42),
+        labels=dataset_labels,
+    )
     log_metadata(metadata={"fair/split": split_info})
     return split_info
 
@@ -217,20 +155,22 @@ def evaluate_model(
     num_classes: int = 2,
     class_names: list[str] | None = None,
 ) -> Annotated[dict[str, Any], "metrics"]:
-    """Pixel IoU and instance precision / recall / F1 / panoptic quality on the val chips, decoded as `predict`
+    """Pixel IoU and instance precision / recall / F1 / panoptic quality on the test chips, decoded as `predict`
     decodes them with the default inference parameters, for the fine-tuned model and, as its baseline, the base
     model."""
     from . import train
 
     device = train.device()
     by_name = {p.name: p for p in resolve_directory(dataset_chips[IMAGE_INPUT], "OAM-*").rglob("OAM-*.tif")}
-    val_chips = [by_name[name] for name in split_info["val_chip_names"]]
+    test_chips = [by_name[name] for name in split_info["test_chip_names"]]
     polygons = train.label_polygons(dataset_labels)
 
-    metrics = train.evaluate(trained_model, device, val_chips, polygons)
+    fine = train.chip_counts(trained_model, device, test_chips, polygons)
+    metrics = train.pooled_scores(sum_counts(fine))
     log_evaluation_results(metrics)
-    base = train.load_base_model(base_model_weights, device)
-    log_baseline_metrics(train.evaluate(base, device, val_chips, polygons))
+    base = train.chip_counts(train.load_base_model(base_model_weights, device), device, test_chips, polygons)
+    log_baseline_metrics(train.pooled_scores(sum_counts(base)))
+    log_metric_intervals(block_intervals(fine, train.interval_scores, split_info["block_size"], baseline_counts=base))
     return metrics
 
 

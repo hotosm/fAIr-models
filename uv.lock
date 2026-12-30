@@ -989,11 +989,13 @@ k8s = [
     { name = "opentelemetry-proto" },
     { name = "pypgstac", extra = ["psycopg"] },
     { name = "pystac-client" },
+    { name = "scipy" },
     { name = "shapely" },
     { name = "zenml", extra = ["connectors-aws", "connectors-kubernetes", "s3fs", "server"] },
 ]
 pipeline = [
     { name = "mlflow" },
+    { name = "scipy" },
     { name = "zenml" },
 ]
 serve = [
@@ -1010,6 +1012,7 @@ test = [
     { name = "mlflow" },
     { name = "pytest" },
     { name = "pytest-cov" },
+    { name = "scipy" },
     { name = "zenml", extra = ["server"] },
 ]
 
@@ -1083,6 +1086,9 @@ requires-dist = [
     { name = "rasterio", marker = "extra == 'hf'", specifier = ">=1.4" },
     { name = "reverse-geocode", specifier = ">=1.6.6" },
     { name = "s3fs", marker = "extra == 'serve'", specifier = ">=2025.3.0" },
+    { name = "scipy", marker = "extra == 'k8s'", specifier = ">=1.17" },
+    { name = "scipy", marker = "extra == 'pipeline'", specifier = ">=1.17" },
+    { name = "scipy", marker = "extra == 'test'", specifier = ">=1.17" },
     { name = "shapely", marker = "extra == 'k8s'", specifier = ">=2.0" },
     { name = "shapely", marker = "extra == 'serve'", specifier = ">=2.0" },
     { name = "starlette", marker = "extra == 'serve'", specifier = ">=0.40,<0.46" },

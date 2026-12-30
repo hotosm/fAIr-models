@@ -11,7 +11,7 @@ loss is kept.
 
 import math
 import os
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -21,6 +21,8 @@ import shapely
 import torch
 import torch.nn.functional as F
 from torch import Tensor
+
+from fair.stac.splits import sum_counts
 
 from . import data, outlines, post
 from .net import CHIP, SIZE, BuildingNet
@@ -240,25 +242,36 @@ def chip_maps(
     return out
 
 
+def chip_counts(maps: np.ndarray, truth: np.ndarray, settings: post.Settings) -> dict[str, float]:
+    """One chip's pixel and instance counts for `pooled_scores`; instances match at IoU > 0.5."""
+    pred = outlines.instance_map(maps, **settings.flow())
+    p, t = int(pred.max()), int(truth.max())
+    pairs = np.bincount(pred.ravel().astype(np.int64) * (t + 1) + truth.ravel(), minlength=(p + 1) * (t + 1))
+    pairs = pairs.reshape(p + 1, t + 1)
+    both = pairs[1:, 1:].astype(np.float64)
+    area_pred, area_true = pairs[1:].sum(1)[:, None], pairs[:, 1:].sum(0)[None]
+    iou = both / np.maximum(area_pred + area_true - both, 1)
+    return {
+        "inter": int(((pred > 0) & (truth > 0)).sum()),
+        "union": int(((pred > 0) | (truth > 0)).sum()),
+        "tp": int((iou > 0.5).sum()),
+        "iou_sum": float(iou[iou > 0.5].sum()),
+        "n_pred": int((area_pred > 0).sum()),
+        "n_true": int((area_true > 0).sum()),
+    }
+
+
 def score(chips: Sequence[tuple[np.ndarray, np.ndarray]], settings: post.Settings) -> dict[str, float]:
     """Pixel IoU and instance precision, recall, F1 and panoptic quality of `settings` on `chip_maps`, pooled over the
-    chips. A predicted and a true instance match at IoU > 0.5, which makes the match unique."""
-    inter = union = tp = n_pred = n_true = 0
-    iou_sum = 0.0
-    for maps, truth in chips:
-        pred = outlines.instance_map(maps, **settings.flow())
-        inter += int(((pred > 0) & (truth > 0)).sum())
-        union += int(((pred > 0) | (truth > 0)).sum())
-        p, t = int(pred.max()), int(truth.max())
-        pairs = np.bincount(pred.ravel().astype(np.int64) * (t + 1) + truth.ravel(), minlength=(p + 1) * (t + 1))
-        pairs = pairs.reshape(p + 1, t + 1)
-        both = pairs[1:, 1:].astype(np.float64)
-        area_pred, area_true = pairs[1:].sum(1)[:, None], pairs[:, 1:].sum(0)[None]
-        iou = both / np.maximum(area_pred + area_true - both, 1)
-        tp += int((iou > 0.5).sum())
-        iou_sum += float(iou[iou > 0.5].sum())
-        n_pred += int((area_pred > 0).sum())
-        n_true += int((area_true > 0).sum())
+    chips."""
+    counts = {str(i): chip_counts(maps, truth, settings) for i, (maps, truth) in enumerate(chips)}
+    return pooled_scores(sum_counts(counts))
+
+
+def pooled_scores(counts: Mapping[str, float]) -> dict[str, float]:
+    """Pixel IoU and instance precision, recall, F1 and panoptic quality from summed `chip_counts`."""
+    inter, union, tp, iou_sum = (counts.get(key, 0) for key in ("inter", "union", "tp", "iou_sum"))
+    n_pred, n_true = counts.get("n_pred", 0), counts.get("n_true", 0)
     precision = tp / n_pred if n_pred else 0.0
     recall = tp / n_true if n_true else 0.0
     return {
@@ -270,8 +283,8 @@ def score(chips: Sequence[tuple[np.ndarray, np.ndarray]], settings: post.Setting
     }
 
 
-def evaluate(
-    run: post.Run, chips_dir: Path, names: Sequence[str], labels: data.Labels, settings: post.Settings
-) -> dict[str, float]:
-    """`score` of `settings` on the chips `names`."""
-    return score(chip_maps(run, chips_dir, names, labels, settings.sliding_stride), settings)
+def interval_scores(counts: Mapping[str, float]) -> dict[str, float]:
+    """`pooled_scores` for `block_intervals`, raising where recall has no true building to count."""
+    if not counts.get("n_true"):
+        raise ZeroDivisionError("no true building in these chips")
+    return pooled_scores(counts)

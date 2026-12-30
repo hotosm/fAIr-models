@@ -5,8 +5,11 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+import mercantile
 import numpy as np
 import pytest
+
+from fair.stac.splits import chip_tile
 
 
 class _StubSession:
@@ -77,7 +80,10 @@ def test_predict_clips_grid_to_bbox(toy_chips: Path) -> None:
     params = {"confidence_threshold": 0.5}
 
     full = predict(session, {"image": str(toy_chips)}, params)
-    clipped = predict(session, {"image": str(toy_chips)}, params, bbox=[85.5, 27.6, 85.5002, 27.6004])
+    tiles = sorted(chip_tile(chip.name) for chip in toy_chips.glob("OAM-*.tif"))
+    west, south, _, north = mercantile.bounds(tiles[0])
+    east = mercantile.bounds(tiles[len(tiles) // 2 - 1]).east
+    clipped = predict(session, {"image": str(toy_chips)}, params, bbox=[west, south, east, north])
 
     full_cells = {json.dumps(feature["geometry"]) for feature in full["features"]}
     clipped_cells = {json.dumps(feature["geometry"]) for feature in clipped["features"]}
@@ -94,9 +100,8 @@ def test_predict_on_part_of_the_area_returns_cells_of_the_whole_area(toy_chips: 
     """Offline prediction runs block by block, so cells from a block line up with those of the whole area."""
     from models.yolo_swag_waste_grid_segmentation.predict import predict
 
-    for chip in toy_chips.glob("OAM-*.tif"):
-        if not chip.stem.endswith("-00"):
-            (tmp_path / chip.name).symlink_to(chip)
+    for chip in sorted(toy_chips.glob("OAM-*.tif"))[1:]:
+        (tmp_path / chip.name).symlink_to(chip)
     session = _StubSession(_probabilities_for_waste_confidence(0.9))
     params = {"confidence_threshold": 0.5}
 
@@ -104,7 +109,7 @@ def test_predict_on_part_of_the_area_returns_cells_of_the_whole_area(toy_chips: 
     part = {json.dumps(f["geometry"]) for f in predict(session, {"image": str(tmp_path)}, params)["features"]}
 
     assert part
-    assert part <= whole
+    assert part < whole
 
 
 def test_predict_requires_a_confidence_threshold(toy_chips: Path) -> None:

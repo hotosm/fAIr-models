@@ -16,7 +16,7 @@ detail they cover.
 - `infra/` holds the local compose stack and the Kubernetes deployment, `docs/` the published docs,
   and `scripts/` the validation and smoke-test entrypoints.
 
-The four models under `models/` are the reference implementations. Copy the one closest to your task.
+The models under `models/` are the reference implementations. Copy the one closest to your task.
 
 ## Rules
 
@@ -82,15 +82,15 @@ docker run --rm --entrypoint "" -e FAIR_FORCE_CPU=1 -v "$PWD:/workspace" -w /wor
 Before quoting or approving a score, check:
 
 1. Train, validation and test areas don't overlap, and test doesn't touch train or validation. Open
-   the `splits` asset over the imagery: neighboring tiles share roofs, fields and light, so a test
-   tile next to a training tile scores near copies.
-2. Report the score from a test split that training never read, with `test_count`, and
-   `test_chip_names` or a `test` area in `split_areas`, in `split_info`. Anything chosen on
+   the `splits` asset over the imagery: a test tile next to a training tile scores near copies.
+   `fair.stac.splits.spatial_split` makes such a split. Single held-out chips without a gap fail
+   this check, whatever `strategy` says.
+2. Report the score from a test split that training never read. `split_info` records it as
+   `test_count` with `test_chip_names` or a `test` area in `split_areas`. Anything chosen on
    validation (best checkpoint, early stopping, a tuned threshold) makes a validation score
    optimistic.
 3. Each split holds enough samples to score. With 68 samples, one sample moves accuracy by about
-   1.5 points. A split that falls back to holding out single chips, because the data fits in one
-   block, scores neighboring chips; record it as `random` in `strategy`.
+   1.5 points.
 4. A fine-tune that beats its base model by a wide margin on a few samples from the training scene
    may have learned that scene. Compare both on another area before trusting the gain.
 

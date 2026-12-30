@@ -150,8 +150,16 @@ def test_evaluate_matches_instances(monkeypatch: pytest.MonkeyPatch, toy_chips: 
     monkeypatch.setattr(post, "predict_maps", lambda run, rgb, stride: np.zeros((4, *next(shapes).shape)))
     found = iter(preds)
     monkeypatch.setattr(train.outlines, "instance_map", lambda maps, **_: next(found))
-    metrics = train.evaluate(cast(Any, None), toy_chips, names, labels, post.Settings())
+    settings = post.Settings()
+    metrics = train.score(train.chip_maps(cast(Any, None), toy_chips, names, labels, settings.sliding_stride), settings)
     assert metrics["instance_precision"] == 1.0
     assert metrics["instance_recall"] == pytest.approx(5 / 6)
     assert metrics["panoptic_quality"] == pytest.approx(5 / (5 + 0.5))
     assert 0.8 < metrics["pixel_iou"] < 1.0
+
+
+def test_interval_scores_raise_without_a_true_building() -> None:
+    counts = {"inter": 5, "union": 8, "tp": 1, "iou_sum": 0.6, "n_pred": 2, "n_true": 2}
+    assert train.interval_scores(counts) == train.pooled_scores(counts)
+    with pytest.raises(ZeroDivisionError):
+        train.interval_scores({**counts, "tp": 0, "iou_sum": 0, "n_true": 0})

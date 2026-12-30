@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from unittest.mock import Mock
 
 import numpy as np
 import onnx
@@ -22,7 +23,7 @@ from shapely.geometry import shape
 
 from models.unet_effb4_buildings import pipeline
 from models.unet_effb4_buildings.decode import IMAGENET_MEAN, IMAGENET_STD, d4_mean, d4_views
-from models.unet_effb4_buildings.pipeline import _spatial_block_split, export_onnx, split_dataset, train_model
+from models.unet_effb4_buildings.pipeline import export_onnx, split_dataset, train_model
 from models.unet_effb4_buildings.predict import postprocess, predict, preprocess
 from models.unet_effb4_buildings.train import build_model, dist4_loss, dist4_targets, instance_scores, normalise_batch
 
@@ -248,9 +249,8 @@ def test_finetune_loss_reaches_every_output_channel() -> None:
 # ---------------------------------------------------------------------------
 
 TOY_HYPERPARAMETERS: dict = {
-    "val_ratio": 0.5,
+    "val_ratio": 0.2,
     "split_seed": 42,
-    "block_size": 1,
     "samples_per_epoch": 4,
     "batch_size": 2,
     "epochs": 1,
@@ -265,37 +265,10 @@ def test_split_dataset(generate_toy_dataset: dict[str, Path]) -> None:
         dataset_labels=str(generate_toy_dataset["labels"]),
         hyperparameters=TOY_HYPERPARAMETERS,
     )
-    assert info["strategy"] == "spatial_block"
-    assert 0.0 < info["val_ratio"] < 1.0
-    train, val = set(info["train_chip_names"]), set(info["val_chip_names"])
-    assert train and val and not train & val
-    assert train | val == {p.name for p in generate_toy_dataset["chips"].glob("*.tif")}
-    assert (info["train_count"], info["val_count"]) == (len(train), len(val))
-
-
-def test_spatial_block_split_keeps_blocks_whole() -> None:
-    names = [f"OAM-{x}-{y}-19.tif" for x in range(386688, 386694) for y in range(220236, 220242)]
-    train, val, used = _spatial_block_split(names, val_ratio=0.2, seed=42, block_size=4)
-    assert used == 4
-    assert sorted(train + val) == sorted(names) and not set(train) & set(val)
-
-    def block(name: str) -> tuple[int, int]:
-        x, y = name.split("-")[1:3]
-        return int(x) // 4, int(y) // 4
-
-    assert not {block(n) for n in train} & {block(n) for n in val}
-    assert 0 < len(val) <= len(names) * 0.2 * 1.5
-
-
-def test_spatial_block_split_shrinks_blocks_for_a_small_area() -> None:
-    # 2x2 chips inside one 4x4 block and one 2x2 block: only single-chip blocks can split them
-    names = [f"OAM-{x}-{y}-19.tif" for x in (386688, 386689) for y in (220236, 220237)]
-    train, val, used = _spatial_block_split(names, val_ratio=0.2, seed=42, block_size=4)
-    assert used == 1
-    assert train and val and sorted(train + val) == sorted(names)
-
-    with pytest.raises(ValueError, match="at least two chips"):
-        _spatial_block_split(names[:1], val_ratio=0.2, seed=42, block_size=4)
+    splits = [set(info[f"{key}_chip_names"]) for key in ("train", "val", "test")]
+    assert all(splits) and sum(map(len, splits)) == len(set().union(*splits))
+    assert set().union(*splits) <= {p.name for p in generate_toy_dataset["chips"].glob("*.tif")}
+    assert [info[f"{key}_count"] for key in ("train", "val", "test")] == list(map(len, splits))
 
 
 def _train_one_epoch(toy: dict[str, Path]):
@@ -327,7 +300,11 @@ def test_evaluate_model(generate_toy_dataset: dict[str, Path], tmp_path: Path, m
     base_weights = tmp_path / "base.pth"
     torch.save(model.state_dict(), base_weights)
     baselines: list[dict] = []
+    intervals: list[dict] = []
     monkeypatch.setattr(pipeline, "log_baseline_metrics", baselines.append)
+    monkeypatch.setattr(pipeline, "log_metric_intervals", intervals.append)
+    block_intervals = Mock(wraps=pipeline.block_intervals)
+    monkeypatch.setattr(pipeline, "block_intervals", block_intervals)
 
     metrics = pipeline.evaluate_model.entrypoint(
         trained_model=model,
@@ -345,6 +322,12 @@ def test_evaluate_model(generate_toy_dataset: dict[str, Path], tmp_path: Path, m
     assert all(0.0 <= value <= 1.0 for value in metrics.values()), metrics
     # the base weights are the trained ones here, so the baseline must score the same
     assert baselines == [metrics]
+    # The toy test split is one group of touching blocks, which gives no interval.
+    assert (intervals[0]["groups"], intervals[0]["metrics"]) == (1, {})
+    counts, scores, _ = block_intervals.call_args.args
+    base = block_intervals.call_args.kwargs["baseline_counts"]
+    assert set(counts) == set(base) == set(info["test_chip_names"])
+    assert scores(pipeline.sum_counts(counts)) == scores(pipeline.sum_counts(base)) == metrics
 
 
 def test_instance_scores_match_at_iou_above_half() -> None:
@@ -383,3 +366,12 @@ def test_run_inference_predicts_a_large_area_block_by_block(block_tile_counts) -
     from models.unet_effb4_buildings import pipeline
 
     assert block_tile_counts(pipeline, "image") == [256, 96, 96, 36]
+
+
+def test_interval_scores_raise_without_a_true_building() -> None:
+    from models.unet_effb4_buildings.train import interval_scores, pooled_scores
+
+    counts = {"inter": 5, "union": 8, "tp": 1, "iou_sum": 0.6, "n_pred": 2, "n_true": 2}
+    assert interval_scores(counts) == pooled_scores(counts)
+    with pytest.raises(ZeroDivisionError):
+        interval_scores({**counts, "tp": 0, "iou_sum": 0, "n_true": 0})

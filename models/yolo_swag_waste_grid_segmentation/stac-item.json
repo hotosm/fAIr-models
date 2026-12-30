@@ -190,10 +190,10 @@
       "inference.cell_size_m": 5
     },
     "fair:split_spec": {
-      "strategy": "grid_5m_stratified_grouped",
+      "strategy": "spatial",
       "default_ratio": 0.1,
       "seed": 42,
-      "description": "Mosaic chips and build a 5 m x 5 m grid. Cells from each waste polygon and each background polygon remain in one split."
+      "description": "Neighboring tiles stay together: whole blocks of tiles are set aside for testing, then for validation, and the rest train the model. Tiles next to a test tile, or sharing a labeled feature such as a road with one, are left out of all three. Each label class is spread across the three in about its share, and of 10 tries the best balanced split is kept. Each 5 m grid cell takes the split of the chip holding its centre."
     },
     "fair:hyperparameters_spec": [
       {
@@ -226,7 +226,7 @@
         "default": 0.1,
         "min": 0.05,
         "max": 0.5,
-        "description": "Target fraction of source label-polygon groups held out for validation"
+        "description": "Share of chips held out as spatial validation blocks, used to choose the checkpoint."
       },
       {
         "key": "test_ratio",
@@ -234,7 +234,7 @@
         "default": 0.1,
         "min": 0.05,
         "max": 0.5,
-        "description": "Target fraction of source label-polygon groups held out for final evaluation"
+        "description": "Share of chips held out as spatial test blocks, which the reported scores come from."
       },
       {
         "key": "confidence_threshold",

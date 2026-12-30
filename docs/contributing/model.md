@@ -153,52 +153,51 @@ def training_pipeline(
 
 #### split_dataset
 
-Read `val_ratio`, and `split_seed` when the split uses a seed, from `hyperparameters`, split the
-chips, log the result as `fair/split` metadata and return it.
-[Split so validation looks like a new area](#split-so-validation-looks-like-a-new-area) shows
+Read `val_ratio`, `test_ratio` and `split_seed` from `hyperparameters`, split the chips, log the
+result as `fair/split` metadata and return it.
+[Split so test sits apart from training](#split-so-test-sits-apart-from-training) explains
 `spatial_split`.
 
 ```python
+from fair.stac.splits import spatial_split
+
+
 @step
 def split_dataset(
     dataset_chips: dict[str, str],
     dataset_labels: str,
     hyperparameters: dict[str, Any],
 ) -> Annotated[dict[str, Any], "split_info"]:
-    val_ratio = hyperparameters.get("val_ratio", 0.2)
-    seed = hyperparameters.get("split_seed", 42)
-    train, val = spatial_split(chip_paths(dataset_chips["image"]), val_ratio, seed)
-    split_info = {
-        "strategy": "spatial",
-        "val_ratio": val_ratio,
-        "seed": seed,
-        "train_count": len(train),
-        "val_count": len(val),
-        "train_chip_names": [chip.name for chip in train],
-        "val_chip_names": [chip.name for chip in val],
-        "description": "Whole 4 x 4 tile blocks go to val until val_ratio of the chips are there.",
-    }
+    split_info = spatial_split(
+        [chip.name for chip in chip_paths(dataset_chips["image"])],
+        hyperparameters.get("val_ratio", 0.2),
+        hyperparameters.get("test_ratio", 0.1),
+        hyperparameters.get("split_seed", 42),
+        labels=dataset_labels,
+    )
     log_metadata(metadata={"fair/split": split_info})
     return split_info
 ```
 
-| Key                                  | Description                                                                                                                                   |
-| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `strategy`                           | `spatial`, `random` or a name of your own                                                                                                     |
-| `val_ratio`, `seed`                  | The ratio and seed used                                                                                                                       |
-| `train_count`, `val_count`           | Number of samples in each split                                                                                                               |
-| `description`                        | How the split works                                                                                                                           |
-| `train_chip_names`, `val_chip_names` | Chip file names in each split, ending in the tile's `x-y-z`, such as `OAM-24134-13734-15.tif`; required unless `split_areas` gives that split |
-| `test_count`, `test_chip_names`      | Test split that `evaluate_model` scores; `test_chip_names` unless `split_areas` gives the test area. Review checks it; promotion doesn't      |
-| `split_areas`                        | GeoJSON geometries in EPSG:4326 keyed `train`, `val`, `test`, for a model that splits something other than whole chips                        |
+| Key                                      | Description                                                                                                                                   |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `strategy`                               | `spatial` from `spatial_split`, or a name of your own for a split it can't make                                                               |
+| `val_ratio`, `test_ratio`, `seed`        | The ratios, and the seed `spatial_split` kept, which can differ from `split_seed` because it tries several                                    |
+| `train_count`, `val_count`, `test_count` | Number of samples in each split                                                                                                               |
+| `description`                            | How the split works                                                                                                                           |
+| `train_chip_names`, `val_chip_names`     | Chip file names in each split, ending in the tile's `x-y-z`, such as `OAM-24134-13734-15.tif`; required unless `split_areas` gives that split |
+| `test_chip_names`                        | Chip file names in the test split, unless `split_areas` gives it. Review requires it; promotion doesn't                                       |
+| `split_areas`                            | GeoJSON geometries in EPSG:4326 keyed `train`, `val`, `test`, for a model that splits something other than whole chips                        |
+
+`spatial_split` also records `gap_tiles`, `tries`, `min_piece`, the `block_size` it ended on,
+`left_out_count` and, when it has labels, each class's share of labels in each split
+(`class_shares`).
 
 Promotion publishes each split's area, its `split_areas` geometry or the union of its chip tiles,
 in the local model's `splits` asset, tagged with
 [`ml-aoi:split`](https://github.com/stac-extensions/ml-aoi/tree/v0.2.0). It fails when the train or
 val split lacks an area, a chip name doesn't end in a valid `x-y-z` tile, a geometry is invalid, or
-two areas overlap. It accepts shared edges;
-[Split so validation looks like a new area](#split-so-validation-looks-like-a-new-area) asks for a
-gap around test.
+two areas overlap. Areas may share an edge.
 
 #### train_model
 
@@ -234,8 +233,8 @@ def train_model(
     return best_weights
 ```
 
-`load_model`, `build_loader`, `run_epoch`, `val_loss`, `score` and `checkpoint_bytes` stand for the
-model's own code. `CheckpointBytesMaterializer` is in `fair.zenml.materializers`,
+`chip_paths`, `load_model`, `build_loader`, `run_epoch`, `val_loss`, `score` and `checkpoint_bytes`
+stand for the model's own code. `CheckpointBytesMaterializer` is in `fair.zenml.materializers`,
 `mlflow_training_context` in `fair.zenml.instrumentation` and `log_loss_history` in
 `fair.zenml.metrics`.
 
@@ -246,8 +245,8 @@ trainable model whose promoted fine-tune lacks it.
 #### evaluate_model
 
 `train_model` picks its checkpoint on val, so a val score favors the fine-tune. `evaluate_model`
-scores the test split, as the waste model does. `evaluate_model` also scores `base_model_weights` on
-the same split and logs that with `fair.zenml.metrics.log_baseline_metrics`. The baseline is required:
+scores the test split, then scores `base_model_weights` on the same split
+and logs that with `fair.zenml.metrics.log_baseline_metrics`. The baseline is required:
 promotion fails without it, and fAIr shows each score's change from it.
 
 ```python
@@ -261,7 +260,7 @@ def evaluate_model(
     base_model_weights: str,
     class_names: list[str] | None = None,
 ) -> Annotated[dict[str, Any], "metrics"]:
-    loader = build_loader(dataset_chips["image"], dataset_labels, split_info, split="val")
+    loader = build_loader(dataset_chips["image"], dataset_labels, split_info, split="test")
     metrics = compute_metrics(load_model(io.BytesIO(trained_model)), loader)
     log_evaluation_results(metrics)
     log_baseline_metrics(compute_metrics(load_model(resolve_path(base_model_weights)), loader))
@@ -275,6 +274,21 @@ per-class metrics.
 Both sets of metrics use the keys in [`fair:metrics_spec`](model-item.md#fairmetrics_spec), with
 per-class keys named after `classification:classes`, such as `road_iou`. Promotion fails when a
 declared key is missing.
+
+A test split of a few blocks gives a score that moves with the blocks in it
+([Spread of the score](../decisions/0001-spatial-test-split.md#spread-of-the-score)). Count what
+each metric is built from per test chip, then log the interval with
+`fair.stac.splits.block_intervals` and `fair.zenml.metrics.log_metric_intervals`:
+
+```python
+fine, base = chip_counts(model, loader), chip_counts(base_model, loader)
+log_metric_intervals(block_intervals(fine, metrics_from_counts, split_info["block_size"], baseline_counts=base))
+```
+
+`chip_counts` and `metrics_from_counts` stand for the model's own code: the first returns
+`{chip name: {"tp": 3, ...}}`, the second turns summed counts into the metrics, and raises
+`ZeroDivisionError` or `ValueError` when they can't be scored. Promotion publishes the result as
+`fair:metrics_interval`, and works without it.
 
 #### export_onnx
 
@@ -408,34 +422,27 @@ for layer in model.encoder.modules():
         layer.eval()
 ```
 
-### Split so validation looks like a new area
+### Split so test sits apart from training
 
 Neighboring tiles look alike, so a random split scores the model on near copies of its training
-tiles. Neighboring samples stay in one split: assign whole blocks of tiles to validation, as the
-[evaluation page](https://hotosm.github.io/fAIr/overview/evaluation/) describes. Record `random`
-in `strategy` when the pipeline falls back to a random split.
+tiles. `fair.stac.splits.spatial_split` puts whole blocks of tiles in test, then in validation, and
+leaves out a gap around test. Given `labels` (GeoJSON in EPSG:4326), it also leaves out every chip
+touching a label that reaches into test and balances label classes across the splits. Its docstring
+lists the options, and
+[Score models on a spatial test split](../decisions/0001-spatial-test-split.md) gives the reasons.
+It raises a `ValueError` when the dataset is too small to split; with validation 0.2 and test 0.1
+it needs about 20 to 25 chips. A model that splits something
+other than chips gives `split_areas` with the same separation; promotion doesn't check the gap.
 
-Hold out test blocks the same way, and leave at least one tile between test and the other splits:
-promotion accepts shared edges, but a test tile next to a training tile scores near copies.
+[![Drone imagery with roads drawn in black and tiles tinted red, blue and yellow, hatched around the yellow blocks](../decisions/images/spatial-split-roads-stellenbosch.webp){ width="520" }](../decisions/images/spatial-split-roads-stellenbosch.webp)
 
-On a small dataset, train less so the fine-tune keeps what the base model knows: freeze the encoder
-and train the head, or take fewer epochs, and keep the base weights when no epoch beats them on val.
-Raise an error that tells the user to label a larger area only when the dataset can't fill three
-splits with that gap.
+The default split of a roads dataset in Kayamandi, Stellenbosch: test is yellow, validation blue,
+train red, and hatched tiles are left out. The decision record shows eight more datasets. Imagery:
+[Integrated Aerial Systems](https://api.imagery.hotosm.org/stac/collections/openaerialmap/items/6939920491e1cc75b4a05d2b),
+[CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/), via OpenAerialMap, tinted. Roads: © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), [ODbL](https://opendatacommons.org/licenses/odbl/).
 
-```python
-def spatial_split(chips: list[Path], val_ratio: float, seed: int, block_size: int = 4):
-    blocks: dict[tuple[int, int], list[Path]] = {}
-    for chip in chips:
-        x, y, _ = (int(part) for part in chip.stem.split("-")[-3:])
-        blocks.setdefault((x // block_size, y // block_size), []).append(chip)
-    keys = sorted(blocks)
-    random.Random(seed).shuffle(keys)
-    val: list[Path] = []
-    while len(keys) > 1 and len(val) < len(chips) * val_ratio:
-        val.extend(blocks.pop(keys.pop()))
-    return [chip for group in blocks.values() for chip in group], val
-```
+On a small dataset, train less: [protect the pretrained weights](#protect-the-pretrained-weights),
+take fewer epochs and [keep the best checkpoint](#keep-the-best-checkpoint).
 
 ## Weights
 
@@ -613,7 +620,7 @@ shows the command with pre and post imagery.
 
 To read the scores, open the model picker, pick the fine-tuned model and click View details.
 "Accuracy" lists each metric in `fair:metrics_spec` with the fine-tuned score and its change from
-the base model's score on the same split. "Data splits" maps the train and validation areas.
+the base model's score on the same split. "Data splits" maps the train, validation and test areas.
 
 [![Model details of a fine-tuned DINOv3 ConvNeXt buildings model, with each score and its change from the base model](images/try-details-scores.jpg){ width="520" }](images/try-details-scores.jpg)
 

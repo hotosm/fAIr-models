@@ -93,17 +93,17 @@
       {
         "key": "pixel_iou",
         "name": "Pixel IoU",
-        "description": "Building pixel IoU over the held-out chips: predicted building pixels against labelled ones."
+        "description": "Building pixel IoU over the test chips: predicted building pixels against labelled ones."
       },
       {
         "key": "instance_precision",
         "name": "Instance Precision @ IoU>0.5",
-        "description": "Share of predicted buildings that match a ground-truth building at IoU > 0.5, over the held-out chips."
+        "description": "Share of predicted buildings that match a ground-truth building at IoU > 0.5, over the test chips."
       },
       {
         "key": "instance_recall",
         "name": "Instance Recall @ IoU>0.5",
-        "description": "Share of ground-truth buildings matched by a predicted building at IoU > 0.5, over the held-out chips."
+        "description": "Share of ground-truth buildings matched by a predicted building at IoU > 0.5, over the test chips."
       },
       {
         "key": "instance_f1",
@@ -113,7 +113,7 @@
       {
         "key": "panoptic_quality",
         "name": "Panoptic Quality",
-        "description": "Sum of matched IoUs divided by TP + FP/2 + FN/2, with matches at IoU > 0.5, over the held-out chips."
+        "description": "Sum of matched IoUs divided by TP + FP/2 + FN/2, with matches at IoU > 0.5, over the test chips."
       }
     ],
     "mlm:input": [
@@ -224,7 +224,6 @@
       "training.batch_size": 8,
       "training.learning_rate": 0.0002,
       "training.val_ratio": 0.2,
-      "training.block_size": 4,
       "training.tune_postprocess_trials": 15,
       "inference.confidence_threshold": 0.68,
       "inference.outlines": "regular"
@@ -245,8 +244,7 @@
       "strategy": "spatial",
       "default_ratio": 0.2,
       "seed": 42,
-      "block_size": 4,
-      "description": "Spatial block split based on OAM-x-y-z chip names. Chips are grouped into (x // block_size, y // block_size, zoom) blocks, and whole blocks go to val until val_ratio of the chips are there. The last block in the shuffled order always stays in train. Chips with other names, or a single block, fall back to a seeded random split."
+      "description": "Neighboring tiles stay together: whole blocks of tiles are set aside for testing, then for validation, and the rest train the model. Tiles next to a test tile, or sharing a labeled feature such as a road with one, are left out of all three. Each label class is spread across the three in about its share, and of 10 tries the best balanced split is kept."
     },
     "fair:hyperparameters_spec": [
       {
@@ -295,15 +293,7 @@
         "default": 0.2,
         "min": 0.05,
         "max": 0.5,
-        "description": "Share of chips held out for spatial validation. Blocks are added to val until this share of the chips is reached."
-      },
-      {
-        "key": "block_size",
-        "type": "int",
-        "default": 4,
-        "min": 1,
-        "max": 32,
-        "description": "Side length, in OAM tiles, of the spatial blocks that keep neighboring chips together. Larger blocks separate train and val more strongly. It rarely needs changing."
+        "description": "Share of chips held out as spatial validation blocks, used to choose the checkpoint."
       },
       {
         "key": "tune_postprocess_trials",

@@ -2,16 +2,18 @@
 
 import io
 import tempfile
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Annotated, Any
 
 from zenml import log_metadata, pipeline, step
 
 from fair.inference import predict_in_blocks
+from fair.stac.splits import block_intervals, spatial_split, sum_counts
 from fair.utils.data import resolve_path
 from fair.zenml.instrumentation import log_evaluation_results, mlflow_training_context
 from fair.zenml.materializers import CheckpointBytesMaterializer, ONNXMaterializer
-from fair.zenml.metrics import log_baseline_metrics, log_loss_history
+from fair.zenml.metrics import log_baseline_metrics, log_loss_history, log_metric_intervals
 
 from .imagery import chip_paths
 from .predict import postprocess as postprocess
@@ -23,13 +25,12 @@ from .predict import preprocess as preprocess
 def split_dataset(
     dataset_chips: dict[str, str], dataset_labels: str, hyperparameters: dict[str, Any]
 ) -> Annotated[dict[str, Any], "split_info"]:
-    from .training import spatial_split
-
     info = spatial_split(
-        chip_paths(dataset_chips["image"]),
+        [path.name for path in chip_paths(dataset_chips["image"])],
         hyperparameters.get("val_ratio", 0.2),
+        hyperparameters.get("test_ratio", 0.1),
         hyperparameters.get("split_seed", 42),
-        hyperparameters.get("block_size", 4),
+        labels=dataset_labels,
     )
     log_metadata(metadata={"fair/split": info})
     return info
@@ -130,25 +131,37 @@ def evaluate_model(
 
     from .training import IGNORE, load_model
 
-    loader = _loader(dataset_chips["image"], dataset_labels, split_info["val_chip_names"], hyperparameters, False)
+    loader = _loader(dataset_chips["image"], dataset_labels, split_info["test_chip_names"], hyperparameters, False)
 
-    def score(model: Any) -> dict[str, Any]:
+    def counts(model: Any) -> dict[str, dict[str, int]]:
         model.eval()
-        tp = predicted = actual = 0
+        names = iter(path.name for path in loader.dataset.paths)
+        found = {}
         with torch.inference_mode():
             for images, labels in loader:
                 valid = labels != IGNORE
                 pred = (model(images).argmax(dim=1) == 1) & valid
                 road = labels == 1
-                tp += int((pred & road).sum())
-                predicted += int(pred.sum())
-                actual += int(road.sum())
-        return {"road_f1": 2 * tp / max(predicted + actual, 1), "road_iou": tp / max(predicted + actual - tp, 1)}
+                for chip_pred, chip_road in zip(pred, road, strict=True):
+                    found[next(names)] = {
+                        "tp": int((chip_pred & chip_road).sum()),
+                        "predicted": int(chip_pred.sum()),
+                        "actual": int(chip_road.sum()),
+                    }
+        return found
 
-    metrics = score(load_model(io.BytesIO(trained_model)))
+    fine, base = counts(load_model(io.BytesIO(trained_model))), counts(load_model(resolve_path(base_model_weights)))
+    metrics = road_metrics(sum_counts(fine))
     log_evaluation_results(metrics)
-    log_baseline_metrics(score(load_model(resolve_path(base_model_weights))))
+    log_baseline_metrics(road_metrics(sum_counts(base)))
+    log_metric_intervals(block_intervals(fine, road_metrics, split_info["block_size"], baseline_counts=base))
     return metrics
+
+
+def road_metrics(counts: Mapping[str, float]) -> dict[str, float]:
+    """Road F1 and IoU from summed road-pixel counts."""
+    tp, both = counts["tp"], counts["predicted"] + counts["actual"]
+    return {"road_f1": 2 * tp / max(both, 1), "road_iou": tp / max(both - tp, 1)}
 
 
 @step(output_materializers={"onnx_model": ONNXMaterializer})

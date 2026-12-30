@@ -45,6 +45,11 @@
         "pr": 125,
         "sha": "8616f6eec96f4f23a600a92dc4a81a000b562a8a",
         "name": "ltdetr_pothole"
+      },
+      {
+        "pr": 126,
+        "sha": "79094254b759ee626f0beddf3d9cbee848c0aebe",
+        "name": "unet_resnet34_water"
       }
     ]
   }

@@ -566,7 +566,7 @@
       "rel": "fair:finetune-example",
       "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/dinov3_vits16_natural_water/finetune-example.json",
       "type": "application/geo+json",
-      "title": "2017-09-27_petrovskoe natural water fine-tune example"
+      "title": "Kolleh Town natural water fine-tune example"
     }
   ]
 }

@@ -25,7 +25,7 @@ GeoAI models (WASH category). It supports fine-tuning in fAIr.
 | `stac-item.json` | STAC-MLM metadata, final metrics, split spec, hyperparameters, HF asset links |
 | `sample/` | Packed sample dataset (36 chips at Petrovskoe, held-out test area) |
 | `splits.geojson` | Train / validation / test areas for the final dataset |
-| `finetune-example.json`, `finetune-labels.geojson` | Fine-tune example: 96 chips at Petrovskoe (test area) with mask-derived water polygons |
+| `finetune-example.json`, `finetune-labels.geojson` | Fine-tune example: 15 chips / 48 water polygons at Kolleh Town (Sierra Leone, held-out test area) with mask-derived water polygons |
 | `notebooks/` | Colab notebooks from `geoai-wbi/notebooks/`: `dinov3_upernet.ipynb` (base training), `test_pipeline_colab.ipynb` (fAIr pipelines), `water_test_serve.ipynb` (test-serve check) |
 | `scripts/` | Helpers to build sample, splits/fine-tune example, checkpoint, and score the base model |
 

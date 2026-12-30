@@ -35,7 +35,7 @@ jobs:
             gh workflow run staging-preview.yml --repo "$GITHUB_REPOSITORY" --ref develop -f pr="$PR"
           fi
       - name: Delete the pull request's pr-<N> images
-        if: github.event.action == 'closed'
+        if: github.event.action == 'closed' || github.event.action == 'unlabeled'
         run: |
           models=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --jq '.[].filename | select(startswith("models/")) | split("/")[1]')
           for model in $(sort -u <<< "$models"); do

@@ -17,6 +17,7 @@ Copy the model closest to your task, and keep its file, step and test names.
 | ------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | DINOv3 ConvNeXt buildings | Building outlines (instances)       | [`models/dinov3_convnext_buildings/`](https://github.com/hotosm/fAIr-models/tree/develop/models/dinov3_convnext_buildings)                 |
 | YOLO SWAG waste grid      | Grid classification of waste        | [`models/yolo_swag_waste_grid_segmentation/`](https://github.com/hotosm/fAIr-models/tree/develop/models/yolo_swag_waste_grid_segmentation) |
+| YOLO rooftop tanks        | Rooftop water tanks (boxes)         | [`models/yolo_rooftop_tank_detection/`](https://github.com/hotosm/fAIr-models/tree/develop/models/yolo_rooftop_tank_detection)             |
 | DINOv3 damage             | Building damage, pre and post input | [`models/dinov3_damage/`](https://github.com/hotosm/fAIr-models/tree/develop/models/dinov3_damage)                                         |
 | ChesapeakeRSC v2 roads    | Road centerlines                    | [`models/chesapeake_rsc_v2/`](https://github.com/hotosm/fAIr-models/tree/develop/models/chesapeake_rsc_v2)                                 |
 

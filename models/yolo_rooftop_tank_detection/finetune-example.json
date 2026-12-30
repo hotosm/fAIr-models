@@ -1,0 +1,97 @@
+{
+  "type": "Feature",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://stac-extensions.github.io/label/v1.0.1/schema.json",
+    "https://stac-extensions.github.io/web-map-links/v1.3.0/schema.json"
+  ],
+  "id": "yolo-rooftop-tank-detection-finetune-example",
+  "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+      [
+        [
+          37.64276505,
+          0.05784987
+        ],
+        [
+          37.64465332,
+          0.05784987
+        ],
+        [
+          37.64465332,
+          0.06145476
+        ],
+        [
+          37.64276505,
+          0.06145476
+        ],
+        [
+          37.64276505,
+          0.05784987
+        ]
+      ]
+    ]
+  },
+  "bbox": [
+    37.64276505,
+    0.05784987,
+    37.64465332,
+    0.06145476
+  ],
+  "properties": {
+    "title": "Meru rooftop tanks fine-tune example",
+    "description": "Rooftop water tanks in Makutano, Meru, Kenya, over a drone image of 11 November 2026 on OpenAerialMap (CC BY 4.0, Utana Kinuthia). The base model trained on Kathmandu and Dhaka only and never saw this area.",
+    "datetime": "2026-11-11T00:00:00Z",
+    "dataset:zoom": 21,
+    "dataset:labels": 181,
+    "label:description": "Boxes around rooftop water tanks, split at zoom-21 tile borders; EdgeTAM-assisted, with missed tanks added by eye.",
+    "label:type": "vector",
+    "label:properties": [
+      "class"
+    ],
+    "label:classes": [
+      {
+        "name": "class",
+        "classes": [
+          "rooftop_tank"
+        ]
+      }
+    ],
+    "label:tasks": [
+      "detection"
+    ],
+    "label:methods": [
+      "manual"
+    ],
+    "label:overviews": [
+      {
+        "property_key": "class",
+        "counts": [
+          {
+            "name": "rooftop_tank",
+            "count": 181
+          }
+        ]
+      }
+    ]
+  },
+  "links": [
+    {
+      "rel": "xyz",
+      "href": "https://tiles.imagery.hotosm.org/raster/collections/openaerialmap/items/18e31a32-863b-4a7c-8565-c3ea18774e73/tiles/WebMercatorQuad/{z}/{x}/{y}?assets=visual&bidx=1&bidx=2&bidx=3",
+      "type": "image/jpeg",
+      "title": "OpenAerialMap - Meru Makutano"
+    }
+  ],
+  "assets": {
+    "labels": {
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/yolo_rooftop_tank_detection/finetune-labels.geojson",
+      "type": "application/geo+json",
+      "roles": [
+        "labels",
+        "labels-vector"
+      ]
+    }
+  }
+}

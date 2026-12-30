@@ -9,7 +9,7 @@ A review checks that a mapper can use the model in a real project and that every
 pull request holds, against a source or a rerun.
 
 [Contributing a model](../../../docs/contributing/model.md) sets the rules. Run the steps in
-order. If `just try` in step 4 fails, report that and skip steps 3.2, 6, 7.2 and 8.
+order. If `just try` in step 4 fails, report that and skip steps 3.2, 6, 7.3 and 8.
 
 Open the review with one line naming what passed, such as the split or the scores. Then write
 each finding with the file and line, what is wrong, the evidence, and the fix.
@@ -91,13 +91,15 @@ each finding with the file and line, what is wrong, the evidence, and the fix.
 ## 7. Metric
 
 1. The metric fits the task. A model whose objects are counted reports object-level scores as well
-   as pixel scores. The score beats a dummy classifier that predicts the most common class in the
-   test area everywhere, and one that predicts classes at random in their test shares.
-2. The scores don't mislead. Compare them with the predictions on the test tiles: a high score
+   as pixel scores.
+2. Each pixel or cell score beats two dummy predictions on the same test labels: one class
+   everywhere, for whichever class scores highest, and classes drawn at random in the shares they
+   have in the test labels. Object-level scores have no such dummy; step 6.3 is their baseline.
+3. The scores don't mislead. Compare them with the predictions on the test tiles: a high score
    next to poor output, or labels dropped before scoring, is a finding.
-3. `evaluate_model` logs `block_intervals` with `log_metric_intervals`. A change from the base
+4. `evaluate_model` logs `block_intervals` with `log_metric_intervals`. A change from the base
    model whose interval holds 0 can't be told from 0 on these test blocks; report it that way.
-4. `fair:metrics_spec` describes each metric so a mapper can read it.
+5. `fair:metrics_spec` describes each metric so a mapper can read it.
 
 ## 8. Output and model card
 

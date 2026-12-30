@@ -7,6 +7,11 @@
         "name": "unet_solar_pv"
       },
       {
+        "pr": 82,
+        "sha": "8bdf46b15e5cb43bd4f602502bd105c58f271044",
+        "name": "unet_drainage_channels"
+      },
+      {
         "pr": 90,
         "sha": "bfe5c1b33f430c111379a34f15f46fb120a4dd63",
         "name": "rfdetr_n_solar_panels"

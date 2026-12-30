@@ -118,8 +118,11 @@ def test_a_list_of_folder_names_and_a_commit_are_accepted() -> None:
 def test_register_writes_a_comment_with_the_try_now_link_and_the_log(
     monkeypatch, tmp_path: Path, returncode: int, expected: str
 ) -> None:
+    commands = []
+
     class Process:
-        def __init__(self, *args, **kwargs) -> None:
+        def __init__(self, command: list[str], **kwargs) -> None:
+            commands.append(command)
             self.stdout = ["[5/9] register base model ok (3s)\n", "    base model unet-pr-9 active (category other)\n"]
             self.returncode = returncode
 
@@ -144,3 +147,4 @@ def test_register_writes_a_comment_with_the_try_now_link_and_the_log(
     assert "Sign in on https://stage.ai.hotosm.org" in comment
     assert "<details><summary>Run log</summary>" in comment
     assert "register base model ok" in comment
+    assert commands[0][-1] == "--public"

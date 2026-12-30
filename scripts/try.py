@@ -336,9 +336,11 @@ class Trial:
         self.category = ""
         self.base_model_id = ""
         self.dataset_id = ""
+        self.dataset_row_id = 0
         self.class_map: dict[str, str] = {}
         self.training_id = 0
         self.local_model_id = ""
+        self.local_model_row_id = 0
         self.local_model_title = ""
 
     def steps(self) -> list[tuple[str, Callable[[], str]]]:
@@ -574,7 +576,7 @@ class Trial:
         created = self.api.post("/datasets/build/", data=fields, files=labels)
         dataset = self.api.wait(f"/datasets/{created['id']}/", {"built", "failed"}, 1800)
         require(dataset["status"] == "built", f"dataset build failed: {dataset['error'] or WORKER_LOGS}")
-        self.dataset_id = created["stac_id"]
+        self.dataset_id, self.dataset_row_id = created["stac_id"], created["id"]
         self.class_map = data.class_map
         return f"dataset {self.dataset_id} from {data.origin} at zoom {data.zoom}"
 
@@ -595,7 +597,7 @@ class Trial:
             self.args.train_timeout,
         )
         require(training["status"] == "completed", f"training {training['status']}: {WORKER_LOGS}")
-        self.training_id = created["id"]
+        self.training_id, self.local_model_row_id = created["id"], training["local_model"]
         return f"training {self.training_id} completed"
 
     def publish(self) -> str:
@@ -608,7 +610,11 @@ class Trial:
             },
         )
         self.local_model_id = published["local_model_stac_id"]
-        return f"local model {self.local_model_id} ({self.local_model_title})"
+        if self.args.public:
+            self.api.post(f"/local-models/{self.local_model_row_id}/publish/")
+            self.api.post(f"/datasets/{self.dataset_row_id}/publish/")
+        visibility = "public" if self.args.public else "private"
+        return f"{visibility} local model {self.local_model_id} ({self.local_model_title})"
 
     def scores(self) -> str:
         found = self.api.get(f"/local-models/?stac_item_id={self.local_model_id}&expand=stac")["results"]
@@ -650,6 +656,7 @@ def parse_arguments() -> argparse.Namespace:
     parser.add_argument(
         "--fair-py-ops", action="store_true", help="run fAIr's api and worker on this checkout's fair package"
     )
+    parser.add_argument("--public", action="store_true", help="make the dataset and the local model public")
     parser.add_argument("--train-timeout", type=int, default=7200, help="seconds to wait for training")
     parser.add_argument("--fair-ref", default="develop", help="fAIr branch or tag for the compose file")
     parser.add_argument("--env-file", type=Path, help="fAIr settings; default: fAIr's env_example")

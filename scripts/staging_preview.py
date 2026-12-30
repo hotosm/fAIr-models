@@ -82,7 +82,19 @@ class StagingPreview:
         passed, log, ready = True, [], []
         for name in self.models:
             note(f"### models/{name} on {STAGING}\n```")
-            command = ["uv", "run", str(TRY), str(self.pr), "--model", name, "--remote", self.sha, "--api", STAGING]
+            command = [
+                "uv",
+                "run",
+                str(TRY),
+                str(self.pr),
+                "--model",
+                name,
+                "--remote",
+                self.sha,
+                "--api",
+                STAGING,
+                "--public",
+            ]
             with subprocess.Popen(command, stdout=subprocess.PIPE, text=True) as process:
                 assert process.stdout is not None
                 for line in process.stdout:

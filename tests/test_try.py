@@ -143,10 +143,32 @@ def test_finetune_example_gives_its_imagery_and_downloaded_labels(tmp_path: Path
 def test_fine_tune_sends_the_example_class_map(tmp_path: Path) -> None:
     trial = _trial("dinov3_convnext_buildings", overrides=None, train_timeout=1)
     trial.base_model_id, trial.dataset_id, trial.class_map = "base", "dataset", {"class=yes": "building"}
-    trial.api = FakeApi(record={"status": "completed"})
+    trial.api = FakeApi(record={"status": "completed", "local_model": 8})
     trial.fine_tune()
 
     assert trial.api.posted["class_map"] == {"class=yes": "building"}
+    assert trial.local_model_row_id == 8
+
+
+@pytest.mark.parametrize(
+    ("public", "expected"),
+    [
+        (True, ["/trainings/3/publish/", "/local-models/8/publish/", "/datasets/5/publish/"]),
+        (False, ["/trainings/3/publish/"]),
+    ],
+)
+def test_publish_makes_the_dataset_and_local_model_public_only_when_asked(public: bool, expected: list[str]) -> None:
+    class PublishingApi(FakeApi):
+        def post(self, path: str, payload: dict | None = None) -> dict:
+            super().post(path, payload)
+            return {"local_model_stac_id": "local"}
+
+    trial = _trial("dinov3_convnext_buildings", public=public)
+    trial.training_id, trial.dataset_row_id, trial.local_model_row_id = 3, 5, 8
+    trial.api = PublishingApi()
+    trial.publish()
+
+    assert trial.api.paths == expected
 
 
 def test_finetune_example_reads_develop_urls_into_this_repository_from_the_checkout(

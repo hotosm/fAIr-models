@@ -25,8 +25,11 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 FROM python:3.13.13-slim-trixie AS runtime
 WORKDIR /app
 
+# Triton JIT-compiles a small CUDA helper C extension on first GPU use, so the
+# training runtime needs a C/C++ compiler and libc headers even though the
+# builder stage had them.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    libexpat1 \
+    gcc g++ libc6-dev libexpat1 \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=builder /usr/local/lib/python3.13/site-packages /usr/local/lib/python3.13/site-packages

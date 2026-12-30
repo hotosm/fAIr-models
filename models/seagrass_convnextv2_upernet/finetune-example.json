@@ -10,22 +10,22 @@
     "type": "Polygon",
     "coordinates": [
       [
-        [125.694408417, -8.531963258],
-        [125.694408417, -8.531453972],
-        [125.693721771, -8.531453972],
-        [125.693721771, -8.531963258],
-        [125.694408417, -8.531963258]
+        [125.694236755, -8.531963258],
+        [125.694236755, -8.531453972],
+        [125.69355011, -8.531453972],
+        [125.69355011, -8.531963258],
+        [125.694236755, -8.531963258]
       ]
     ]
   },
-  "bbox": [125.693721771, -8.531963258, 125.694408417, -8.531453972],
+  "bbox": [125.69355011, -8.531963258, 125.694236755, -8.531453972],
   "properties": {
     "title": "Hera seagrass fine-tune example (part of Tasking Manager project 55910)",
-    "description": "Seagrass meadows mapped in Tasking Manager project 55910 near Hera, Timor-Leste, on OpenAerialMap drone imagery 'Avenida Hera_30-04-2026' (CC BY 4.0): a block of 16 x 12 zoom-23 tiles (192 chips, about 76 x 57 m) about half covered by seagrass, with the labels of fAIr-guru-td-seagrass v0.1.1 on those tiles. The base model didn't train on this area.",
+    "description": "Seagrass meadows mapped in Tasking Manager project 55910 near Hera, Timor-Leste, on OpenAerialMap drone imagery 'Avenida Hera_30-04-2026' (CC BY 4.0): a block of 16 x 12 zoom-23 tiles (192 chips, about 76 x 57 m), outside the test tiles of the base model, about two thirds covered by seagrass, with the labels of fAIr-guru-td-seagrass v0.1.1 on those tiles. It was picked for its complete labels: 2 of its chips may hold seagrass the mappers did not label. The base model didn't train on this area.",
     "datetime": "2026-10-26T10:53:43.335160Z",
     "license": "ODbL-1.0",
     "dataset:zoom": 23,
-    "dataset:labels": 1555,
+    "dataset:labels": 1748,
     "label:description": "OSM Sandbox `seamark:type` labels from Tasking Manager project 55910.",
     "label:type": "vector",
     "label:properties": ["class"],
@@ -43,7 +43,7 @@
         "counts": [
           {
             "name": "seagrass",
-            "count": 1555
+            "count": 1748
           }
         ]
       }

@@ -17,7 +17,7 @@ from ss_hot.tiles import chip_scale
 
 from models.seagrass_convnextv2_upernet import pipeline
 
-METRICS = {"seagrass_iou", "seagrass_f1", "seagrass_precision", "seagrass_recall"}
+METRICS = {"seagrass_iou", "seagrass_f1", "seagrass_precision", "seagrass_recall", "mean_iou"}
 TRAIN_PARAMS = {"epochs": 1, "batch_size": 2, "warmup_steps": 0}
 
 
@@ -52,11 +52,15 @@ def trained(toy_chips, toy_labels, split, base_weights) -> bytes:
         )
 
 
+def _blocks(names):
+    """The (x // 4, y // 4) block of each chip: the unit the split keeps together."""
+    return {(int(x) // 4, int(y) // 4) for x, y in (name.split("-")[1:3] for name in names)}
+
+
 def test_split_dataset(split):
     assert split["train_count"] == split["val_count"] == 2
     assert set(split["train_chip_names"]).isdisjoint(split["val_chip_names"])
-    blocks = {name.split("-")[1] for name in split["val_chip_names"]}
-    assert {int(x) // 4 for x in blocks} != {int(name.split("-")[1]) // 4 for name in split["train_chip_names"]}
+    assert _blocks(split["train_chip_names"]).isdisjoint(_blocks(split["val_chip_names"]))
     train, val = spatial_split(["OAM-0-0-23.tif", "OAM-1-0-23.tif"], 0.2, 42)
     assert not train or not val  # one block cannot be split
 
@@ -123,7 +127,7 @@ def test_tune_postprocess(trained, toy_chips, toy_labels, split, monkeypatch):
     assert tune["fitted_on_train"] in pipeline.THRESHOLD_SWEEP
     # the fitted threshold is kept only when it beats the default on val
     if params["confidence_threshold"] != tune["default"]:
-        assert tune["val_iou_fitted"] > tune["val_iou_default"]
+        assert tune["val_mean_iou_fitted"] > tune["val_mean_iou_default"]
 
 
 def test_evaluate_model_scores_at_the_tuned_threshold(trained, toy_chips, toy_labels, split, base_weights, monkeypatch):

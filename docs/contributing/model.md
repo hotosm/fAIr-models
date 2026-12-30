@@ -189,14 +189,16 @@ def split_dataset(
 | `train_count`, `val_count`           | Number of samples in each split                                                                                                               |
 | `description`                        | How the split works                                                                                                                           |
 | `train_chip_names`, `val_chip_names` | Chip file names in each split, ending in the tile's `x-y-z`, such as `OAM-24134-13734-15.tif`; required unless `split_areas` gives that split |
-| `test_chip_names`                    | Optional test split                                                                                                                           |
+| `test_count`, `test_chip_names`      | Test split that `evaluate_model` scores; `test_chip_names` unless `split_areas` gives the test area. Review checks it; promotion doesn't      |
 | `split_areas`                        | GeoJSON geometries in EPSG:4326 keyed `train`, `val`, `test`, for a model that splits something other than whole chips                        |
 
 Promotion publishes each split's area, its `split_areas` geometry or the union of its chip tiles,
 in the local model's `splits` asset, tagged with
 [`ml-aoi:split`](https://github.com/stac-extensions/ml-aoi/tree/v0.2.0). It fails when the train or
 val split lacks an area, a chip name doesn't end in a valid `x-y-z` tile, a geometry is invalid, or
-two areas overlap. Shared edges are fine.
+two areas overlap. It accepts shared edges;
+[Split so validation looks like a new area](#split-so-validation-looks-like-a-new-area) asks for a
+gap around test.
 
 #### train_model
 
@@ -244,10 +246,9 @@ trainable model whose promoted fine-tune lacks it.
 #### evaluate_model
 
 `train_model` picks its checkpoint on val, so a val score favors the fine-tune. `evaluate_model`
-scores the test split when `split_info` has one, as the waste model does, and otherwise val. It
-also scores `base_model_weights` on the same split and logs that with
-`fair.zenml.metrics.log_baseline_metrics`. The baseline is required: promotion fails without it,
-and fAIr shows each score's change from it.
+scores the test split, as the waste model does. `evaluate_model` also scores `base_model_weights` on
+the same split and logs that with `fair.zenml.metrics.log_baseline_metrics`. The baseline is required:
+promotion fails without it, and fAIr shows each score's change from it.
 
 ```python
 @step
@@ -413,6 +414,14 @@ Neighboring tiles look alike, so a random split scores the model on near copies 
 tiles. Neighboring samples stay in one split: assign whole blocks of tiles to validation, as the
 [evaluation page](https://hotosm.github.io/fAIr/overview/evaluation/) describes. Record `random`
 in `strategy` when the pipeline falls back to a random split.
+
+Hold out test blocks the same way, and leave at least one tile between test and the other splits:
+promotion accepts shared edges, but a test tile next to a training tile scores near copies.
+
+On a small dataset, train less so the fine-tune keeps what the base model knows: freeze the encoder
+and train the head, or take fewer epochs, and keep the base weights when no epoch beats them on val.
+Raise an error that tells the user to label a larger area only when the dataset can't fill three
+splits with that gap.
 
 ```python
 def spatial_split(chips: list[Path], val_ratio: float, seed: int, block_size: int = 4):
@@ -638,7 +647,8 @@ Fill in the
 - [ ] The pull request changes one model directory
 - [ ] `README.md` explains the model to another developer, with its accuracy as in [README.md](#readmemd)
 - [ ] `split_dataset` keeps neighboring samples in one split
-- [ ] `evaluate_model` scores the test split, or val when there is none, and logs the base model's scores on it
+- [ ] `evaluate_model` scores a test split that doesn't touch train or val
+- [ ] `evaluate_model` logs the base model's scores on the same split
 - [ ] Classes trained from OSM labels declare `fair:osm_tags`
 - [ ] Weights and all other assets and links outside this repository are pinned to a commit where the host allows
 - [ ] Try-now returns within 60 seconds, cold start excluded, at every zoom and parameter value it allows, on 2 CPUs and 3 GiB; CI times only the minimum zoom with the default parameters

@@ -77,6 +77,23 @@ docker run --rm --entrypoint "" -e FAIR_FORCE_CPU=1 -v "$PWD:/workspace" -w /wor
 6. Try-now returns within 60 seconds, cold start excluded, at every zoom and parameter value the
    try-now page allows, on 2 CPUs and 3 GiB.
 
+## Splits and scores
+
+Before quoting or approving a score, check:
+
+1. Train, validation and test areas don't overlap, and test doesn't touch train or validation. Open
+   the `splits` asset over the imagery: neighboring tiles share roofs, fields and light, so a test
+   tile next to a training tile scores near copies.
+2. Report the score from a test split that training never read, with `test_count`, and
+   `test_chip_names` or a `test` area in `split_areas`, in `split_info`. Anything chosen on
+   validation (best checkpoint, early stopping, a tuned threshold) makes a validation score
+   optimistic.
+3. Each split holds enough samples to score. With 68 samples, one sample moves accuracy by about
+   1.5 points. A split that falls back to holding out single chips, because the data fits in one
+   block, scores neighboring chips; record it as `random` in `strategy`.
+4. A fine-tune that beats its base model by a wide margin on a few samples from the training scene
+   may have learned that scene. Compare both on another area before trusting the gain.
+
 ## Pull requests
 
 Branch from `develop` and target `develop`, one concern per pull request. A model pull request

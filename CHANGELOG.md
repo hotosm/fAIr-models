@@ -12,6 +12,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - add ZenML integration for model promotion and STAC catalog synchronization
 - implement STAC catalog management and builders for datasets and models
 
+## v0.11.0 (2026-12-30)
+
+### Feat
+
+- score merged models on a gap-separated spatial test split
+- map dataset classes to a model nodata class
+- make staging preview datasets and local models public
+
+### Fix
+
+- **instruction**: update agents instructions on score inflate issue
+- report the failed step error when a try training fails
+- mount a memory-backed /dev/shm in pipeline pods
+- pin a pr preview's develop links to its commit
+- send every label geometry type from just try
+
 ## v0.10.1 (2026-12-28)
 
 ### Fix

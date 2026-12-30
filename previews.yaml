@@ -7,6 +7,11 @@
         "name": "unet_solar_pv"
       },
       {
+        "pr": 78,
+        "sha": "e0ff9ddb7acb6c246f67cdcd7407dd9223ae435c",
+        "name": "unet_roof_material"
+      },
+      {
         "pr": 82,
         "sha": "8bdf46b15e5cb43bd4f602502bd105c58f271044",
         "name": "unet_drainage_channels"

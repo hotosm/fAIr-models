@@ -8,15 +8,23 @@
   "id": "mosquito-breeding-sites-finetune-example",
   "geometry": {
     "type": "Polygon",
-    "coordinates": []
+    "coordinates": [
+      [
+        [85.2786255, 27.6864163],
+        [85.2786255, 27.6872523],
+        [85.2763081, 27.6872523],
+        [85.2763081, 27.6864163],
+        [85.2786255, 27.6864163]
+      ]
+    ]
   },
-  "bbox": [],
+  "bbox": [85.2763081, 27.6864163, 85.2786255, 27.6872523],
   "properties": {
-    "title": "Mosquito breeding site fine-tune example",
-    "description": "TODO: an area the base model didn't train on.",
+    "title": "Kirtipur mosquito breeding site fine-tune example",
+    "description": "Tires, waste and water tanks in a neighborhood of Kirtipur, Nepal, drawn on OpenAerialMap imagery (Togglecorp, CC BY 4.0). The base model didn't train on this scene.",
     "datetime": "2026-12-28T00:00:00Z",
-    "dataset:zoom": null,
-    "label:description": "TODO",
+    "dataset:zoom": 22,
+    "label:description": "Hand-drawn outlines of all visible tires, waste and water tanks inside the area; `class` names the type.",
     "label:type": "vector",
     "label:properties": ["class"],
     "label:classes": [
@@ -26,18 +34,37 @@
       }
     ],
     "label:tasks": ["detection"],
-    "label:methods": ["manual"]
+    "label:methods": ["manual"],
+    "label:overviews": [
+      {
+        "property_key": "class",
+        "counts": [
+          {
+            "name": "tires",
+            "count": 1
+          },
+          {
+            "name": "waste",
+            "count": 9
+          },
+          {
+            "name": "water_tank",
+            "count": 182
+          }
+        ]
+      }
+    ]
   },
   "links": [
     {
       "rel": "xyz",
-      "href": "TODO",
+      "href": "https://api.imagery.hotosm.org/raster/collections/openaerialmap/items/cf265022-88fb-4302-9ccb-4c3a066f269d/tiles/WebMercatorQuad/{z}/{x}/{y}?assets=visual",
       "title": "image"
     }
   ],
   "assets": {
     "labels": {
-      "href": "TODO",
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/aedetr_mosquito_breeding_sites/finetune-labels.geojson",
       "type": "application/geo+json",
       "roles": ["labels", "labels-vector"]
     }

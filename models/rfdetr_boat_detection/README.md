@@ -43,7 +43,7 @@ The original technical report also records polygon scores from the fAIr package 
 - The evaluation covered held-out areas within regions represented in the training data. Six non-Pemba source files contributed chips to both training and test, and 41 retained test chips had labels revised through review guided by an earlier model. Performance on coasts outside the training regions remains unverified.
 - With the same test chips and their original labels, V2 AP50 was 0.8224. The comparison of V1 and V2 on the corrected labels did not establish a V2 training gain.
 - Boat detections can support fisheries mapping when combined with local knowledge about how vessels are used. The output contains a single boat class.
-- Performance depends on native imagery resolution and quality. Closely spaced boats may be merged. At an interior window edge, a partial box can be retained in place of a full box. Source imagery at coarser zooms can take much longer to process when upsampled. Use the tested zoom 20 configuration.
+- Performance depends on native imagery resolution and quality. Closely spaced boats may be merged. At an interior window edge, a partial box can be retained in place of a full box. Prediction requests using imagery coarser than zoom 19 are unsupported. Use the tested zoom 20 configuration.
 
 - V1 data and weights are restricted from open publication. Version 2 removed 28 source images that were not confirmed as CC BY 4.0. The published weights are from V2.
 - The inference pipeline does not correct pixel spacing for latitude. At the nominal projected spacing of 0.1493 m per pixel, the ground spacing is approximately 0.140 m at 20° latitude and 0.114 m at 40°.

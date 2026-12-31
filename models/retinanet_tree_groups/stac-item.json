@@ -33,7 +33,7 @@
     "mlm:name": "retinanet-tree-groups",
     "mlm:architecture": "RetinaNet ResNet-50 FPN",
     "mlm:total_parameters": 32221814,
-    "fair:flops": 254324894208,
+    "fair:flops": 254334067824,
     "mlm:tasks": ["object-detection"],
     "mlm:framework": "PyTorch",
     "mlm:framework_version": "2.11.0",
@@ -89,7 +89,7 @@
         "name": "Omdena (HOTOSM-fAIr-Trees)",
         "roles": ["producer", "processor"],
         "url": "https://github.com/OmdenaAI/HOTOSM-fAIr-Trees",
-        "description": "Authors of the fair_trees library (MIT: preprocessing, sliding-window serving, fine-tuning, evaluation and ONNX export) and of the weights, published at huggingface.co/OmarHelmy/retinanet-tree-groups (tag v0.2.0)."
+        "description": "Authors of the fair_trees library (MIT: preprocessing, sliding-window serving, fine-tuning, evaluation and ONNX export) and of the weights, published at huggingface.co/OmarHelmy/retinanet-tree-groups (tag v0.3.0)."
       },
       {
         "name": "HOTOSM",
@@ -158,7 +158,7 @@
     "mlm:input": [
       {
         "name": "image",
-        "description": "One sliding window of the chip mosaic (60 m for trees, 120 m for tree groups by default): uint8 RGB scaled to [0, 1] and normalised with the ImageNet mean and std, resized (bilinear), after the cut at a fixed ground size, so its short side is 800 px (about 7.5 cm per pixel for trees, 15 cm for groups) and its long side at most 1333 px, then zero-padded to a multiple of 32.",
+        "description": "One sliding window of the chip mosaic (60 m for trees, 120 m for tree groups by default): uint8 RGB scaled to [0, 1] and resized (bilinear), after the cut at a fixed ground size, so its short side is 800 px (about 7.5 cm per pixel for trees, 15 cm for groups) and its long side at most 1333 px. Normalisation with the ImageNet mean and std and zero-padding to a multiple of 32 are inside the graph.",
         "bands": [
           {
             "name": "red"
@@ -171,7 +171,7 @@
           }
         ],
         "input": {
-          "shape": [1, 3, -1, -1],
+          "shape": [-1, 3, -1, -1],
           "dim_order": ["batch", "bands", "height", "width"],
           "data_type": "float32"
         },
@@ -183,12 +183,12 @@
     ],
     "mlm:output": [
       {
-        "name": "cls_logits",
-        "description": "ONNX output: one logit per anchor and class (column 0 tree, column 1 tree_group), before the sigmoid.",
+        "name": "boxes",
+        "description": "ONNX output: candidate boxes of both classes as x1, y1, x2, y2 in input pixels, clipped to the input. The confidence filter, NMS and merging across windows are not in the graph.",
         "tasks": ["object-detection"],
         "result": {
-          "shape": [1, -1, 2],
-          "dim_order": ["batch", "anchors", "class"],
+          "shape": [-1, -1, 4],
+          "dim_order": ["batch", "candidates", "coordinate"],
           "data_type": "float32"
         },
         "classification:classes": [
@@ -220,12 +220,12 @@
         "bands": []
       },
       {
-        "name": "bbox_regression",
-        "description": "ONNX output: four box-regression deltas per anchor; anchors and box decoding are not in the graph.",
+        "name": "scores",
+        "description": "ONNX output: one score from 0 to 1 per candidate box, after the sigmoid.",
         "tasks": ["object-detection"],
         "result": {
-          "shape": [1, -1, 4],
-          "dim_order": ["batch", "anchors", "coordinate"],
+          "shape": [-1, -1],
+          "dim_order": ["batch", "candidates"],
           "data_type": "float32"
         },
         "classification:classes": [
@@ -251,8 +251,39 @@
         "bands": []
       },
       {
+        "name": "labels",
+        "description": "ONNX output: the class value of each candidate box, 1 tree or 2 tree_group.",
+        "tasks": ["object-detection"],
+        "result": {
+          "shape": [-1, -1],
+          "dim_order": ["batch", "candidates"],
+          "data_type": "int64"
+        },
+        "classification:classes": [
+          {
+            "name": "tree",
+            "title": "Tree",
+            "value": 1,
+            "color_hint": "66bb6a",
+            "description": "A single tree: one box around its crown."
+          },
+          {
+            "name": "tree_group",
+            "title": "Tree group",
+            "value": 2,
+            "color_hint": "00695c",
+            "description": "A cluster of trees mapped as one feature (OSM natural=tree_group): one box around the whole cluster."
+          }
+        ],
+        "post_processing_function": {
+          "format": "python",
+          "expression": "models.retinanet_tree_groups.pipeline:postprocess"
+        },
+        "bands": []
+      },
+      {
         "name": "trees and tree groups",
-        "description": "Tree and tree-group boxes after decoding, confidence filtering, NMS and merging across windows, one polygon per feature.",
+        "description": "Tree and tree-group boxes after confidence filtering, NMS and merging across windows, one polygon per feature.",
         "tasks": ["object-detection"],
         "result": {
           "shape": [-1, 3],
@@ -421,8 +452,8 @@
   },
   "assets": {
     "checkpoint": {
-      "href": "https://huggingface.co/OmarHelmy/retinanet-tree-groups/resolve/c01c9c955175aab0e90a737c4149f1219c0ad924/best.pt",
-      "title": "retinanet-tree-groups v0.2.0: two-class RetinaNet state dict (torchvision, frozen BatchNorm)",
+      "href": "https://huggingface.co/OmarHelmy/retinanet-tree-groups/resolve/d59346f85723b4399999bbf79051b0d697f7c909/best.pt",
+      "title": "retinanet-tree-groups v0.3.0: two-class RetinaNet state dict (torchvision, frozen BatchNorm)",
       "type": "application/octet-stream; framework=pytorch",
       "roles": ["mlm:model", "mlm:weights"],
       "mlm:artifact_type": "torch.save",
@@ -441,13 +472,13 @@
       ]
     },
     "model": {
-      "href": "https://huggingface.co/OmarHelmy/retinanet-tree-groups/resolve/c01c9c955175aab0e90a737c4149f1219c0ad924/model.onnx",
-      "title": "retinanet-tree-groups v0.2.0 ONNX (raw network: images -> cls_logits, bbox_regression; window sizes in its metadata)",
+      "href": "https://huggingface.co/OmarHelmy/retinanet-tree-groups/resolve/d59346f85723b4399999bbf79051b0d697f7c909/model.onnx",
+      "title": "retinanet-tree-groups v0.3.0 ONNX (image -> candidate boxes, scores, labels; window sizes in its metadata)",
       "type": "application/octet-stream; framework=onnx",
       "roles": ["mlm:model", "mlm:compiled"],
       "mlm:artifact_type": "onnx",
-      "file:size": 129012463,
-      "file:checksum": "1220174f268b4122740dedf9ca505c3d752a11fa1e73358c91ace53f1601655c7ab6",
+      "file:size": 129143498,
+      "file:checksum": "1220bc7d052d1562f47a6ddb74543c98c3e4085353e86ffa8fe697b14be3d20cb683",
       "raster:bands": [
         {
           "name": "red"

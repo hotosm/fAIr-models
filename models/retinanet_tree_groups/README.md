@@ -15,16 +15,17 @@ this directory connects that library to fAIr.
 
 - torchvision RetinaNet with a ResNet-50 body and FPN, two classes (tree, tree_group). The pack trains it with torch
   2.11.0, with BatchNorm statistics frozen.
-- The ONNX graph is the raw network only. It takes one window as `images` (float32, 1 x 3 x H x W) and returns
-  `cls_logits` (one logit per anchor and class) and `bbox_regression` (four box deltas per anchor). Anchors, box
-  decoding, the confidence filter, NMS, merging across windows and georeferencing to EPSG:4326 run in `fair_trees` with
-  numpy, so prediction needs ONNX Runtime and no torch.
+- The ONNX graph takes RGB windows in [0, 1] as `image` (float32, batch x 3 x H x W) and returns candidate boxes: `boxes`
+  (x1, y1, x2, y2 in input pixels), `scores` (0 to 1) and `labels` (1 tree, 2 tree_group). Normalisation, padding, the
+  network, the sigmoid, the best 1,000 candidates per class and pyramid level, and box decoding are inside. The
+  confidence filter, NMS, merging across windows and georeferencing to EPSG:4326 run in `fair_trees` with numpy, so
+  prediction needs ONNX Runtime and no torch. Fine-tunes are exported from the same module that scores them.
 - Prediction stitches the chips into a mosaic and slides windows over it: 60 m windows for trees and 120 m windows for
   tree groups. The window sizes are read from the model file's metadata, where the published model and every fine-tune
   made by this pack carry 60 m and 120 m; they are not a setting. Windows are cut at that fixed ground size from each
-  chip's GSD (ground sample distance), scaled to [0, 1], normalised with the ImageNet mean and std, resized (bilinear)
-  so the short side is 800 px and the long side at most 1333 px, and zero-padded to a multiple of 32. The network
-  therefore sees about 7.5 cm per pixel in tree windows and 15 cm in group windows whatever the imagery resolution,
+  chip's GSD (ground sample distance), scaled to [0, 1] and resized (bilinear) so the short side is 800 px and the long
+  side at most 1333 px; the graph then normalises them with the ImageNet mean and std and zero-pads them to a multiple
+  of 32. The network therefore sees about 7.5 cm per pixel in tree windows and 15 cm in group windows whatever the imagery resolution,
   and a window costs the same at every zoom.
 - Each window side that borders another window has a narrow edge band, 2% of the window side (1.2 m for trees, 2.4 m
   for groups). Tree boxes reaching into it are dropped, and tree-group boxes reaching into it are combined with boxes
@@ -45,10 +46,11 @@ this directory connects that library to fAIr.
 
 ## Pretrained source
 
-The base model is release `v0.2.0` of
-[`OmarHelmy/retinanet-tree-groups`](https://huggingface.co/OmarHelmy/retinanet-tree-groups/tree/v0.2.0) on Hugging Face:
+The base model is release `v0.3.0` of
+[`OmarHelmy/retinanet-tree-groups`](https://huggingface.co/OmarHelmy/retinanet-tree-groups/tree/v0.3.0) on Hugging Face:
 `best.pt` is the checkpoint that fine-tuning starts from and `model.onnx` serves predictions. The STAC item pins both by
-the commit of that release and by checksum. The model card describes three training steps. The weights start from
+the commit of that release and by checksum. The weights are those of `v0.2.0`; `v0.3.0` only moves box decoding into
+`model.onnx`. The model card describes three training steps. The weights start from
 DeepForest's `NEON.pt` tree-crown RetinaNet
 ([`weecology/deepforest-tree`](https://huggingface.co/weecology/deepforest-tree)). They were fine-tuned on
 NeonTreeEvaluation and OAM-TCD ([`restor/tcd`](https://huggingface.co/datasets/restor/tcd) and
@@ -222,7 +224,7 @@ chips that share a labelled feature with one, are left out of all three. About 1
 `val_ratio` of them, 20% by default, to validation. In an area of 100 to 200 chips the gap costs about a quarter to a
 third of the chips, and an area of fewer than about 25 to 35 zoom-20 chips can be refused as too small.
 
-Training starts from the `v0.2.0` checkpoint and by default trains only the FPN and the detection heads
+Training starts from the `v0.3.0` checkpoint and by default trains only the FPN and the detection heads
 (`trainable_layers` 0, as the HOT fine-tune did), with SGD at learning rate 0.001 and a cosine schedule, for up to 10
 epochs. It records a validation loss each epoch and stops after 3 epochs without a validation F1 improvement. It keeps
 the best epoch, or the base weights when no epoch scores above them on validation; every score change is then 0, unless
@@ -304,7 +306,7 @@ or missing.
 - NeonTreeEvaluation: Weinstein et al., Zenodo. https://doi.org/10.5281/zenodo.5914554
 - RetinaNet: Lin et al. 2017, Focal Loss for Dense Object Detection. https://arxiv.org/abs/1708.02002
 - `fair_trees` and the weights: Omdena, [HOTOSM-fAIr-Trees](https://github.com/OmdenaAI/HOTOSM-fAIr-Trees) and
-  [`OmarHelmy/retinanet-tree-groups`](https://huggingface.co/OmarHelmy/retinanet-tree-groups/tree/v0.2.0).
+  [`OmarHelmy/retinanet-tree-groups`](https://huggingface.co/OmarHelmy/retinanet-tree-groups/tree/v0.3.0).
 
 ## License
 

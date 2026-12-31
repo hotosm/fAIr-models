@@ -50,33 +50,32 @@ def predict(
 
 
 def preprocess(image_path: Any) -> Any:
-    """An OAM chip as the network input of one window, the steps of `fair_trees.preprocess.preprocess_window`:
+    """An OAM chip as the ONNX input of one window, the steps of `fair_trees.preprocess.resize_window`:
 
     1. read the chip as uint8 RGB;
     2. scale to [0, 1];
-    3. normalise with the ImageNet mean and standard deviation;
-    4. resize (bilinear) so the short side is 800 px (the long side at most 1333 px);
-    5. zero-pad height and width to a multiple of 32;
-    6. return a (1, 3, H, W) float32 array.
+    3. resize (bilinear) so the short side is 800 px (the long side at most 1333 px);
+    4. return a (1, 3, H, W) float32 array.
+
+    The graph itself normalises with the ImageNet mean and standard deviation and pads to a multiple of 32.
 
     `predict` first cuts the mosaic into windows of a fixed ground size (60 m for trees, 120 m for groups) from the
     chip's GSD, and each window goes through these steps; this function treats one chip as one window.
     """
-    from fair_trees.preprocess import preprocess_window, read_chip
+    from fair_trees.preprocess import read_chip, resize_window
 
     rgb, _, _ = read_chip(image_path)
-    return preprocess_window(rgb)[0]
+    return resize_window(rgb)[0]
 
 
 def postprocess(raw_output: Any) -> Any:
-    """The FeatureCollection `fair_trees` decodes from the network outputs -> the item's variables.
+    """The FeatureCollection `fair_trees` makes from the ONNX outputs -> the item's variables.
 
-    `predict` gets that FeatureCollection from `fair_trees.serve.predict_session`, which on the ONNX outputs of each
-    window applies a sigmoid to the class logits and decodes the anchors into boxes; keeps the boxes above the
-    confidence threshold and runs NMS; drops tree boxes and merges group boxes in the edge band, then merges boxes
-    across windows (trees by NMS, groups by the `overlap` rule); and georeferences the boxes to EPSG:4326 with the
-    properties `class`, `score` and, on trees, `in_group`. Here `score` becomes `confidence`, and tree groups get
-    `in_group` null.
+    `predict` gets that FeatureCollection from `fair_trees.serve.predict_session`, which takes the `boxes`, `scores`
+    and `labels` of each window; keeps the boxes above the confidence threshold and runs NMS; drops tree boxes and
+    merges group boxes in the edge band, then merges boxes across windows (trees by NMS, groups by the `overlap` rule);
+    and georeferences the boxes to EPSG:4326 with the properties `class`, `score` and, on trees, `in_group`. Here
+    `score` becomes `confidence`, and tree groups get `in_group` null.
     """
 
     def variables(props: dict[str, Any]) -> dict[str, Any]:

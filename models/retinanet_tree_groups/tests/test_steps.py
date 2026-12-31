@@ -109,40 +109,26 @@ def library_calls(monkeypatch: pytest.MonkeyPatch) -> list[tuple[Path, dict[str,
     return calls
 
 
-# Stand-in network outputs: one anchor per box, decoding to that box exactly.
+# Scores of the stand-in network's boxes.
 STUB_SCORES = {"tree": 0.9975, "in_group": 0.9975, "group": 0.9975, "false_group": 0.9975}
 FALSE_GROUP_PX = (10.0, 200.0, 50.0, 250.0)  # a group box no label matches, clear of every tree's centre
 
 
 def _stub_outputs(
     input_hw: tuple[int, int], boxes_per_class: tuple[list[tuple[Any, float]], ...], window: Any, scale: Any
-) -> tuple[np.ndarray, np.ndarray]:
-    """`cls_logits` and `bbox_regression` for one window whose decode gives exactly the (box in mosaic px, score) pairs
-    of `boxes_per_class`."""
-    from fair_trees.decode import make_anchors
-    from fair_trees.evaluate import iou_matrix
-
-    anchors = np.concatenate(make_anchors(*input_hw))
-    cls = np.full((1, len(anchors), len(boxes_per_class)), -20.0, np.float32)
-    reg = np.zeros((1, len(anchors), 4), np.float32)
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """`boxes`, `scores` and `labels` of one window: the (box in mosaic px, score) pairs of `boxes_per_class`, moved to
+    input pixels and clipped to the input as the graph does."""
     shift = np.array([window.x, window.y, window.x, window.y], np.float32)
     factor = np.array([scale.scale_x, scale.scale_y, scale.scale_x, scale.scale_y], np.float32)
-    used: set[int] = set()
-    for class_index, boxes in enumerate(boxes_per_class):
-        for box, score in boxes:
-            b = (np.asarray(box, np.float32) - shift) * factor
-            i = next(int(k) for k in np.argsort(-iou_matrix(b, anchors)[0]) if int(k) not in used)
-            used.add(i)
-            a = anchors[i]
-            aw, ah, bw, bh = a[2] - a[0], a[3] - a[1], b[2] - b[0], b[3] - b[1]
-            reg[0, i] = [
-                (b[0] + bw / 2 - a[0] - aw / 2) / aw,
-                (b[1] + bh / 2 - a[1] - ah / 2) / ah,
-                np.log(bw / aw),
-                np.log(bh / ah),
-            ]
-            cls[0, i, class_index] = np.log(score / (1 - score))
-    return cls, reg
+    height, width = input_hw
+    found = [
+        (np.clip((np.asarray(box, np.float32) - shift) * factor, 0, [width, height, width, height]), score, label)
+        for label, boxes in enumerate(boxes_per_class, start=1)
+        for box, score in boxes
+    ]
+    boxes, scores, labels = zip(*found, strict=True)
+    return np.array([boxes], np.float32), np.array([scores], np.float32), np.array([labels], np.int64)
 
 
 class StubNetwork:
@@ -154,7 +140,7 @@ class StubNetwork:
         self._windows, self._scores = windows, scores
         self.calls = 0
 
-    def __call__(self, batch: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    def __call__(self, batch: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         self.calls += 1
         split, outputs = self._windows[np.ascontiguousarray(batch, np.float32).tobytes()]
         return outputs({**STUB_SCORES, **self._scores.get(split, {})})
@@ -165,7 +151,7 @@ def stub_network(toy_chips: Path, toy_labels: Path, split_info: dict[str, Any]) 
     """`StubNetwork`, needing only the scores."""
     from fair_trees.dataset import load_fair_dataset
     from fair_trees.evaluate import region_units
-    from fair_trees.preprocess import preprocess_window
+    from fair_trees.preprocess import resize_window
     from fair_trees.serve import _grid
 
     from models.retinanet_tree_groups import pipeline
@@ -182,7 +168,7 @@ def stub_network(toy_chips: Path, toy_labels: Path, split_info: dict[str, Any]) 
             in_group = [cx - side / 2, cy - side / 2, cx + side / 2, cy + side / 2]
             for window_m in (params.window_m, params.group_window_m):
                 for w in _grid(mosaic, params, window_m):
-                    batch, scale = preprocess_window(mosaic.rgb[w.y : w.y + w.height, w.x : w.x + w.width])
+                    batch, scale = resize_window(mosaic.rgb[w.y : w.y + w.height, w.x : w.x + w.width])
 
                     def outputs(
                         s: dict[str, float],
@@ -192,7 +178,7 @@ def stub_network(toy_chips: Path, toy_labels: Path, split_info: dict[str, Any]) 
                         in_group: Any = in_group,
                         w: Any = w,
                         scale: Any = scale,
-                    ) -> tuple[np.ndarray, np.ndarray]:
+                    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
                         tree_boxes = [*((box, s["tree"]) for box in trees), (in_group, s["in_group"])]
                         group_boxes = [*((box, s["group"]) for box in group), (FALSE_GROUP_PX, s["false_group"])]
                         return _stub_outputs(hw, (tree_boxes, group_boxes), w, scale)
@@ -213,13 +199,16 @@ class _StubSession:
         self._run = run
 
     def get_inputs(self) -> list[Any]:
-        return [type("Input", (), {"name": "images"})()]
+        return [type("Input", (), {"name": "image"})()]
+
+    def get_outputs(self) -> list[Any]:
+        return [type("Output", (), {"name": name})() for name in ("boxes", "scores", "labels")]
 
     def get_modelmeta(self) -> Any:
         return type("Meta", (), {"custom_metadata_map": {WINDOWS_KEY: json.dumps(BASE_WINDOWS)}})()
 
-    def run(self, names: list[str], feeds: dict[str, np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
-        return self._run(feeds["images"])
+    def run(self, names: list[str], feeds: dict[str, np.ndarray]) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        return self._run(feeds["image"])
 
 
 def _split(chips: Path, labels: Path, hyperparameters: dict[str, Any]) -> dict[str, Any]:
@@ -905,10 +894,13 @@ def test_export_onnx(random_checkpoint: bytes, base_hyperparameters: dict[str, A
     assert metadata[WINDOWS_KEY] == BASE_WINDOWS
 
     session = ort.InferenceSession(onnx_bytes, providers=["CPUExecutionProvider"])
-    outputs = session.run(["cls_logits", "bbox_regression"], {"images": np.zeros((1, 3, 128, 160), np.float32)})
-    cls_logits, bbox_regression = (np.asarray(output) for output in outputs)
-    assert cls_logits.shape[0] == 1 and cls_logits.shape[2] == 2
-    assert bbox_regression.shape == (1, cls_logits.shape[1], 4)
+    declared = [output["name"] for output in ITEM["properties"]["mlm:output"][:3]]
+    assert [output.name for output in session.get_outputs()] == declared
+    outputs = session.run(declared, {"image": np.zeros((2, 3, 130, 160), np.float32)})
+    boxes, scores, labels = (np.asarray(output) for output in outputs)
+    assert scores.shape == labels.shape and boxes.shape == (*scores.shape, 4) and len(boxes) == 2
+    assert set(np.unique(labels)) == {1, 2} and scores.min() >= 0 and scores.max() <= 1
+    assert boxes.min() >= 0 and boxes[..., [0, 2]].max() <= 160 and boxes[..., [1, 3]].max() <= 130
 
 
 def test_scoring_settings_are_the_items_inference_defaults() -> None:
@@ -1136,10 +1128,11 @@ def test_preprocess_gives_the_network_input_of_one_window(session: Any, one_chip
 
     batch = preprocess(next(one_chip.glob("*.tif")))
 
-    # A 256 px chip, resized to 800 px on its short side; 800 is a multiple of 32, so nothing is padded.
+    # A 256 px chip, resized to 800 px on its short side and not normalised: the graph does that.
     assert batch.dtype == np.float32 and batch.shape == (1, 3, 800, 800)
-    cls_logits = session.run(["cls_logits"], {"images": batch})[0]
-    assert cls_logits.shape[0] == 1 and cls_logits.shape[2] == 2
+    assert batch.min() >= 0 and batch.max() <= 1
+    boxes = session.run(["boxes"], {"image": batch})[0]
+    assert boxes.shape[0] == 1 and boxes.shape[2] == 4
 
 
 _SERVE_WITHOUT_TORCH = """

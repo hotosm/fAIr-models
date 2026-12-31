@@ -350,9 +350,10 @@ def evaluate_model(
     group are not scored. Tree boxes are also scored against the dataset's own tree points, with nothing left out
     (`fair_trees.evaluate.match_points`).
 
-    The torch models run here, not the exported ONNX: `fair_trees.evaluate` slides the serving windows over each
-    test mosaic and filters and merges as serving does, then matches boxes one-to-one (Hungarian on the pairs with
-    IoU > 0.4) against the labels of that class. Counts are pooled over the chips.
+    The torch models run here, not the exported ONNX, through the module that `export_onnx` exports.
+    `fair_trees.evaluate` slides the serving windows over each test mosaic and filters and merges as serving does, then
+    matches boxes one-to-one (Hungarian on the pairs with IoU > 0.4) against the labels of that class. Counts are pooled
+    over the chips.
     """
     import torch
     from fair_trees.dataset import load_fair_dataset
@@ -385,7 +386,7 @@ def export_onnx(
     hyperparameters: dict[str, Any],
     recommended_inference_params: dict[str, Any],
 ) -> Annotated[bytes, "onnx_model"]:
-    """The raw network (`images` -> `cls_logits`, `bbox_regression`) via `fair_trees.export.export_onnx_bytes`,
+    """The network with box decoding (`image` -> `boxes`, `scores`, `labels`) via `fair_trees.export.export_onnx_bytes`,
     which checks it with `onnx.checker`; the threshold and windows go into the model's metadata."""
     from fair_trees.export import export_onnx_bytes
     from fair_trees.params import CLASSES

@@ -25,7 +25,7 @@ from .dataset import (
     split_blocks,
 )
 from .evaluate import find_threshold, predict_split, score
-from .finetune import create_model, finetune, read_loss_history
+from .finetune import create_model, finetune, load_best_epoch, read_loss_history
 from .predict import CLASS_NAMES
 from .predict import postprocess as postprocess
 from .predict import predict as predict
@@ -118,6 +118,7 @@ def train_model(
     with mlflow_training_context(hyperparameters, model_name, base_model_id, dataset_id):
         model = finetune(weights, dataset_dir, out_dir, hyperparameters, split_info["seed"])
     log_loss_history(*read_loss_history(out_dir))
+    log_metadata(metadata={"fair/val_f1": load_best_epoch(model, weights, out_dir, dataset_dir / "valid")})
     return model
 
 

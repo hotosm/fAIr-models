@@ -10,8 +10,8 @@ import pytest
 from onnxruntime import InferenceSession
 from shapely.geometry import box
 
-from models.aedetr_mosquito_breeding_sites import pipeline
-from models.aedetr_mosquito_breeding_sites.finetune import create_model
+from models.aedetr_mosquito_breeding_sites import finetune, pipeline
+from models.aedetr_mosquito_breeding_sites.finetune import create_model, load_best_epoch
 from models.aedetr_mosquito_breeding_sites.predict import CLASS_NAMES
 
 
@@ -88,6 +88,29 @@ def test_train_model(dataset: dict[str, Any], pretrained_weights: str) -> None:
     )
 
     assert trained_model.model_config.num_classes == len(CLASS_NAMES)
+
+
+@pytest.mark.parametrize(("base_f1", "expected_bias"), [(0.5, 2.0), (0.9, 0.0)])
+def test_load_best_epoch(tmp_path: Path, pretrained_weights: str, monkeypatch, base_f1, expected_bias) -> None:
+    import torch
+
+    model = create_model(Path(pretrained_weights))
+    network = model.model.model
+    base_bias = network.class_embed.bias.detach().clone()
+    for epoch, bias in enumerate([1.0, 2.0, 3.0]):
+        state = {f"module.model.{key}": value for key, value in network.state_dict().items()}
+        state["module.model.class_embed.bias"] = base_bias + bias
+        callbacks = {"RFDETREMACallback": {"average_model_state_dict": state}}
+        torch.save({"callbacks": callbacks}, tmp_path / f"checkpoint_{epoch}.ckpt")
+    f1_by_bias = {0.0: base_f1, 1.0: 0.6, 2.0: 0.8, 3.0: 0.7}
+    bias_of = lambda model: round((model.model.model.class_embed.bias - base_bias).mean().item(), 2)  # noqa: E731
+    monkeypatch.setattr(finetune, "predict_split", lambda model, val_dir: bias_of(model))
+    monkeypatch.setattr(finetune, "find_threshold", lambda bias: {"f1": f1_by_bias[bias]})
+
+    f1 = load_best_epoch(model, Path(pretrained_weights), tmp_path, tmp_path)
+
+    assert f1 == {"base": base_f1, "epoch_1": 0.6, "epoch_2": 0.8, "epoch_3": 0.7}
+    assert bias_of(model) == expected_bias
 
 
 def test_evaluate_model(dataset: dict[str, Any], base_hyperparameters: dict[str, Any], pretrained_weights: str) -> None:

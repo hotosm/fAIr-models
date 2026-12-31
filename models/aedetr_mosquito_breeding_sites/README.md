@@ -171,8 +171,9 @@ out first. This shortens the training, and 1 keeps all images.
 
 All parts of the model are trained, the backbone at a learning rate that decreases towards its first layers. Images with
 rare classes are repeated, and all images are varied with flips, rotations, a zoom of up to 1.4 and light changes in
-color, blur and noise. The epoch with the highest mAP on the validation images is kept, even if the base model scores
-better.
+color, blur and noise. After the training, the base model and every epoch are scored on the validation images with
+the F1 described above, each at its best threshold, and the best one is kept. If no epoch beats the base model, the
+fine-tuned model keeps the base weights. The epochs need about 540 MB of disk space each during the training.
 
 ### Labels for fine-tuning
 

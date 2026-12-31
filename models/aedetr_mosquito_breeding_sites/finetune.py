@@ -2,6 +2,7 @@ import csv
 from pathlib import Path
 from typing import Any
 
+from .evaluate import find_threshold, predict_split
 from .predict import CLASS_NAMES, RESOLUTION
 
 AUGMENTATIONS = {
@@ -44,10 +45,34 @@ def finetune(weights: Path, dataset_dir: Path, out_dir: Path, hyperparameters: d
         multi_scale=False,
         scale_jitter=False,
         compute_val_loss=True,
+        checkpoint_interval=1,  # keeps every epoch for load_best_epoch
         tensorboard=False,
         seed=seed,
     )
     return model
+
+
+def load_best_epoch(model: Any, weights: Path, out_dir: Path, val_dir: Path) -> dict[str, float]:
+    """Load the averaged weights with the best F1 on val into the model, or the base weights if no epoch beats them."""
+    import torch
+
+    network = model.model.model
+    network.load_state_dict(create_model(weights).model.model.state_dict())
+    best_state = {key: value.clone() for key, value in network.state_dict().items()}
+    f1 = {"base": find_threshold(predict_split(model, val_dir))["f1"]}
+
+    for epoch in range(len(list(out_dir.glob("checkpoint_*.ckpt")))):
+        checkpoint = torch.load(out_dir / f"checkpoint_{epoch}.ckpt", map_location="cpu", mmap=True, weights_only=False)
+        averaged = checkpoint["callbacks"]["RFDETREMACallback"]["average_model_state_dict"]
+        prefix = "module.model."
+        network.load_state_dict({key.removeprefix(prefix): averaged[key] for key in averaged if key.startswith(prefix)})
+        epoch_f1 = find_threshold(predict_split(model, val_dir))["f1"]
+        if epoch_f1 > max(f1.values()):
+            best_state = {key: value.clone() for key, value in network.state_dict().items()}
+        f1[f"epoch_{epoch + 1}"] = epoch_f1
+
+    network.load_state_dict(best_state)
+    return f1
 
 
 def read_loss_history(out_dir: Path) -> tuple[list[float], list[float]]:

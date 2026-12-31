@@ -29,35 +29,35 @@
     "created": "2026-12-28T00:00:00Z",
     "updated": "2026-12-28T00:00:00Z",
     "title": "Mosquito Breeding Site Detection",
-    "description": "TODO: one paragraph on the model and its intended use.",
+    "description": "RF-DETR Medium detector that finds tires, waste and water tanks as potential mosquito breeding sites in RGB aerial and UAV imagery. The base model was trained on 92 globally distributed OpenAerialMap scenes. It returns the outline, class and confidence of each detection, and overlapping boxes of a class are merged. Use it at zoom 22 to support local authorities in planning mosquito control, and fine-tune it on labels from the target area where the imagery or the objects differ from the training scenes. It recognizes objects by their appearance only and cannot tell whether they hold water, so a person should verify the detections.",
     "mlm:name": "aedetr-mosquito-breeding-sites",
     "mlm:architecture": "RF-DETR",
-    "mlm:total_parameters": null,
-    "fair:flops": null,
+    "mlm:total_parameters": 30155456,
+    "fair:flops": 100361386080,
     "mlm:tasks": ["object-detection"],
     "mlm:framework": "PyTorch",
     "mlm:framework_version": "2.10.0",
     "mlm:pretrained": true,
-    "mlm:pretrained_source": "TODO",
+    "mlm:pretrained_source": "COCO (RF-DETR Medium checkpoint, https://arxiv.org/abs/2511.09554), then 92 OpenAerialMap scenes labeled with tires, waste and water tanks",
     "mlm:accelerator": "amd64",
     "mlm:accelerator_count": 1,
-    "gsd": null,
+    "gsd": 0.05,
     "fair:preview": {
-      "center": [null, null],
+      "center": [85.27687, 27.68668],
       "zoom": {
-        "recommended": null,
-        "min": null,
-        "max": null
+        "recommended": 22,
+        "min": 21,
+        "max": 22
       },
       "imagery": {
-        "url": "TODO",
+        "url": "https://api.imagery.hotosm.org/raster/collections/openaerialmap/items/cf265022-88fb-4302-9ccb-4c3a066f269d/tiles/WebMercatorQuad/{z}/{x}/{y}?assets=visual",
         "type": "tms",
         "attribution": "OpenAerialMap"
       },
       "place": {
-        "name": "TODO",
-        "country": "TODO",
-        "country_code": "TODO"
+        "name": "Kirtipur",
+        "country": "Nepal",
+        "country_code": "NP"
       }
     },
     "keywords": ["mosquito-breeding-site", "object-detection", "polygon"],
@@ -76,28 +76,27 @@
       {
         "key": "f1",
         "name": "F1",
-        "description": "F1 on the val split with group matching (30 % overlap), see the README."
+        "description": "F1 with group matching. Fine-tuned model: test split, all classes together, 30 % coverage, default confidence threshold. Base model: val split, mean over the classes and three cross-validation runs, 40 % coverage, best threshold per class and run. See the README."
       },
       {
         "key": "precision",
         "name": "Precision",
-        "description": "Precision on the val split with group matching."
+        "description": "Precision with group matching, scored like F1."
       },
       {
         "key": "recall",
         "name": "Recall",
-        "description": "Recall on the val split with group matching."
+        "description": "Recall with group matching, scored like F1."
       }
     ],
     "fair:metrics": {
-      "f1": null,
-      "precision": null,
-      "recall": null
+      "f1": 0.745,
+      "precision": 0.752,
+      "recall": 0.745
     },
     "fair:split": {
-      "train_count": null,
-      "val_count": null,
-      "test_count": null
+      "train_count": 5624,
+      "val_count": 1434
     },
     "mlm:input": [
       {
@@ -138,17 +137,17 @@
           {
             "name": "tires",
             "value": 0,
-            "description": "TODO"
+            "description": "Tires, labeled one by one or as a pile."
           },
           {
             "name": "waste",
             "value": 1,
-            "description": "TODO"
+            "description": "Piles of solid waste, not single objects. What counts as waste depends on the local context (e.g., construction debris)."
           },
           {
             "name": "water_tank",
             "value": 2,
-            "description": "TODO"
+            "description": "Water tanks, for example on rooftops. The class does not tell whether a tank is open or holds water."
           }
         ],
         "post_processing_function": {
@@ -166,7 +165,27 @@
           "dim_order": ["batch", "query", "box"],
           "data_type": "float32"
         },
-        "classification:classes": [],
+        "classification:classes": [
+          {
+            "name": "tires",
+            "value": 0,
+            "description": "Tires, labeled one by one or as a pile."
+          },
+          {
+            "name": "waste",
+            "value": 1,
+            "description": "Piles of solid waste, not single objects. What counts as waste depends on the local context (e.g., construction debris)."
+          },
+          {
+            "name": "water_tank",
+            "value": 2,
+            "description": "Water tanks, for example on rooftops. The class does not tell whether a tank is open or holds water."
+          }
+        ],
+        "post_processing_function": {
+          "format": "python",
+          "expression": "models.aedetr_mosquito_breeding_sites.pipeline:postprocess"
+        },
         "bands": []
       },
       {
@@ -183,17 +202,17 @@
           {
             "name": "tires",
             "value": 0,
-            "description": "TODO"
+            "description": "Tires, labeled one by one or as a pile."
           },
           {
             "name": "waste",
             "value": 1,
-            "description": "TODO"
+            "description": "Piles of solid waste, not single objects. What counts as waste depends on the local context (e.g., construction debris)."
           },
           {
             "name": "water_tank",
             "value": 2,
-            "description": "TODO"
+            "description": "Water tanks, for example on rooftops. The class does not tell whether a tank is open or holds water."
           }
         ],
         "post_processing_function": {
@@ -229,15 +248,17 @@
     "mlm:hyperparameters": {
       "training.epochs": 20,
       "training.batch_size": 4,
-      "training.learning_rate": 5e-5,
+      "training.learning_rate": 2e-4,
       "training.val_ratio": 0.2,
-      "inference.confidence_threshold": 0.5
+      "training.test_ratio": 0.1,
+      "training.gap_tiles": 1,
+      "inference.confidence_threshold": 0.25
     },
     "fair:split_spec": {
       "strategy": "spatial",
       "default_ratio": 0.2,
       "seed": 42,
-      "description": "One connected area of 4 x 4 tile blocks, chosen for an even share of each class."
+      "description": "One connected area of 4 x 4 tile blocks each for test and validation, with an even share of each class. Chips inside the gap around the test area are left out; the default gap is 1 tile."
     },
     "fair:hyperparameters_spec": [
       {
@@ -259,7 +280,7 @@
       {
         "key": "learning_rate",
         "type": "float",
-        "default": 5e-5,
+        "default": 2e-4,
         "min": 1e-7,
         "max": 1e-2,
         "description": "Base learning rate; RF-DETR lowers it for the decoder and, layer by layer, for the image encoder"
@@ -270,12 +291,28 @@
         "default": 0.2,
         "min": 0.05,
         "max": 0.5,
-        "description": "Share of the 4 x 4 tile blocks used for validation"
+        "description": "Share of the 4 x 4 tile blocks used for validation, which picks the best epoch"
+      },
+      {
+        "key": "test_ratio",
+        "type": "float",
+        "default": 0.1,
+        "min": 0.05,
+        "max": 0.4,
+        "description": "Share of the 4 x 4 tile blocks used for testing, which gives the reported scores"
+      },
+      {
+        "key": "gap_tiles",
+        "type": "int",
+        "default": 1,
+        "min": 0,
+        "max": 8,
+        "description": "Width of the gap around the test area, in tiles; the chips inside it are left out"
       },
       {
         "key": "confidence_threshold",
         "type": "float",
-        "default": 0.5,
+        "default": 0.25,
         "min": 0.0,
         "max": 1.0,
         "description": "Minimum confidence of the detections shown on the map"
@@ -284,7 +321,7 @@
   },
   "assets": {
     "checkpoint": {
-      "href": "TODO",
+      "href": "https://media.githubusercontent.com/media/GIScience/mosquito-breeding-site-detection-for-fair/0df102f828f3b476a693c62cea5de923c3f265eb/checkpoints/aedetr_medium.pth",
       "title": "Pretrained model weights",
       "type": "application/octet-stream; framework=pytorch",
       "roles": ["mlm:model", "mlm:weights"],
@@ -302,7 +339,7 @@
       ]
     },
     "model": {
-      "href": "TODO",
+      "href": "https://media.githubusercontent.com/media/GIScience/mosquito-breeding-site-detection-for-fair/0df102f828f3b476a693c62cea5de923c3f265eb/checkpoints/aedetr_medium.onnx",
       "title": "ONNX inference model",
       "type": "application/octet-stream; framework=onnx",
       "roles": ["mlm:model", "mlm:compiled"],
@@ -364,7 +401,7 @@
       "rel": "fair:finetune-example",
       "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/aedetr_mosquito_breeding_sites/finetune-example.json",
       "type": "application/geo+json",
-      "title": "TODO"
+      "title": "Kirtipur mosquito breeding site fine-tune example"
     }
   ]
 }

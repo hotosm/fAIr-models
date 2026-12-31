@@ -1,4 +1,4 @@
-ARG FAIR_PY_OPS_VERSION=0.8.3
+ARG FAIR_PY_OPS_VERSION=0.11.0
 
 # Builder stage: training + batch dependencies (GPU torch).
 FROM ghcr.io/astral-sh/uv:0.11.8-python3.13-trixie-slim AS builder
@@ -16,7 +16,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     torch==2.10.0 torchvision==0.25.0
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv pip install \
-    "rfdetr[train,onnx]==1.13.2" \
+    "rfdetr[train,onnx,augment]==1.13.2" \
     rasterio==1.5.1 \
     pyproj==3.7.2 \
     geopandas==1.1.4 \

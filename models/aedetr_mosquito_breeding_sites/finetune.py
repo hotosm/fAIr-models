@@ -1,12 +1,9 @@
-"""Fine-tuning of the mosquito breeding site model with RF-DETR's own trainer."""
-
 import csv
 from pathlib import Path
 from typing import Any
 
 from .predict import CLASS_NAMES, RESOLUTION
 
-# A gentler version of the augmentation the base model was trained with. Zooming in with Affine crops the image.
 AUGMENTATIONS = {
     "HorizontalFlip": {"p": 0.5},
     "RandomRotate90": {"p": 0.5},
@@ -25,15 +22,13 @@ AUGMENTATIONS = {
 
 
 def create_model(weights: Path) -> Any:
-    """The model on the CPU. Training still uses the GPU if there is one."""
     from rfdetr import RFDETRMedium
 
     return RFDETRMedium(pretrain_weights=weights, num_classes=len(CLASS_NAMES), resolution=RESOLUTION, device="cpu")
 
 
 def finetune(weights: Path, dataset_dir: Path, out_dir: Path, hyperparameters: dict[str, Any], seed: int) -> Any:
-    """Train on `train` and return the model of the epoch with the best mAP on `valid`."""
-    learning_rate = hyperparameters.get("learning_rate", 5e-5)
+    learning_rate = hyperparameters.get("learning_rate", 2e-4)
 
     model = create_model(weights)
     model.train(
@@ -44,6 +39,7 @@ def finetune(weights: Path, dataset_dir: Path, out_dir: Path, hyperparameters: d
         lr=learning_rate,
         lr_encoder=learning_rate,  # RF-DETR lowers it layer by layer, down to 3 % in the first one
         warmup_epochs=hyperparameters.get("warmup_epochs", 5),
+        num_workers=0,  # worker processes need more shared memory than the 64 MB of a Docker container
         aug_config=AUGMENTATIONS,
         multi_scale=False,
         scale_jitter=False,
@@ -55,7 +51,6 @@ def finetune(weights: Path, dataset_dir: Path, out_dir: Path, hyperparameters: d
 
 
 def read_loss_history(out_dir: Path) -> tuple[list[float], list[float]]:
-    """Train and validation loss of each epoch, from the log that RF-DETR writes."""
     with (out_dir / "metrics.csv").open() as file:
         rows = list(csv.DictReader(file))
     train_losses = [float(row["train/loss"]) for row in rows if row["train/loss"]]

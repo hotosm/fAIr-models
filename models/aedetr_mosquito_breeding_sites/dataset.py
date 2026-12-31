@@ -58,11 +58,19 @@ def split_blocks(
     return train, val
 
 
+def leave_gap(chip_names: list[str], test_chip_names: list[str], gap_tiles: int) -> list[str]:
+    """Leave out the chips with fewer than `gap_tiles` tiles between them and the test chips."""
+    reach = range(-gap_tiles, gap_tiles + 1)
+    test_tiles = [chip_tile(name) for name in test_chip_names]
+    gap = {(tile.x + dx, tile.y + dy) for tile in test_tiles for dx in reach for dy in reach}
+    return [name for name in chip_names if chip_tile(name)[:2] not in gap]
+
+
 def find_windows(chips: dict[mercantile.Tile, Path], split: str) -> list[Window]:
     """The images of a split: single chips below zoom 22, and 2 x 2 windows from there on.
 
-    Only windows with all chips in the split are used, so none crosses the border to the other split. Training also
-    gets the single chips and the shifted windows. Validation covers each chip once."""
+    Only windows with all chips in the split are used, so none crosses the border to another split. Training also
+    gets the single chips and the shifted windows. Validation and test cover each chip once."""
     single = join_chips(chips, size=1)
     if min(chips).z < JOIN_CHIPS_FROM_ZOOM:
         return single
@@ -71,7 +79,6 @@ def find_windows(chips: dict[mercantile.Tile, Path], split: str) -> list[Window]
 
 
 def find_boxes(window: Window, labels: Any, size: int) -> list[tuple[int, list[float]]]:
-    """Class and COCO box [x, y, width, height] in pixels of each label, cut at the window's edge."""
     west, south, east, north = window_bounds(window)
     scale_x, scale_y = size / (east - west), size / (north - south)
     visible = labels.clip((west, south, east, north))
@@ -86,7 +93,6 @@ def find_boxes(window: Window, labels: Any, size: int) -> list[tuple[int, list[f
 
 
 def repeat_rare_classes(boxes: dict[Window, list]) -> list[Window]:
-    """List each window once, and more often if it holds a rare class: 3 times if 9 times fewer images hold it."""
     classes = {window: {class_id for class_id, _ in found} for window, found in boxes.items()}
     images = Counter(class_id for found in classes.values() for class_id in found)
     repeats = {class_id: round(sqrt(max(images.values()) / n)) for class_id, n in images.items()}
@@ -103,7 +109,6 @@ def write_image(window: Window, chips: dict[mercantile.Tile, Path], split_dir: P
 
 
 def build_coco(samples: list[Window], images: dict, boxes: dict) -> dict[str, Any]:
-    """COCO annotations of the samples. A window listed several times becomes several images that share one file."""
     coco = {
         "images": [{"id": image_id, **images[window]} for image_id, window in enumerate(samples)],
         "annotations": [],
@@ -117,9 +122,12 @@ def build_coco(samples: list[Window], images: dict, boxes: dict) -> dict[str, An
 
 
 def prepare_dataset(chips_dir: Path, labels_dir: Path, split_info: dict[str, Any], out_dir: Path) -> None:
-    """Write the `train` and `valid` folders that RF-DETR reads."""
     labels = load_labels(labels_dir)
-    chip_names = {"train": split_info["train_chip_names"], "valid": split_info["val_chip_names"]}
+    chip_names = {
+        "train": split_info["train_chip_names"],
+        "valid": split_info["val_chip_names"],
+        "test": split_info["test_chip_names"],
+    }
     for split, names in chip_names.items():
         chips = {chip_tile(name): chips_dir / name for name in names}
         windows = find_windows(chips, split)

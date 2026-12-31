@@ -16,7 +16,14 @@ from fair.zenml.instrumentation import log_evaluation_results, mlflow_training_c
 from fair.zenml.materializers import CHECKPOINT_FILENAME, ONNXMaterializer
 from fair.zenml.metrics import log_baseline_metrics, log_loss_history
 
-from .dataset import find_classes_per_block, group_chips_by_block, load_labels, prepare_dataset, split_blocks
+from .dataset import (
+    find_classes_per_block,
+    group_chips_by_block,
+    leave_gap,
+    load_labels,
+    prepare_dataset,
+    split_blocks,
+)
 from .evaluate import find_best_thresholds, predict_split, score
 from .finetune import create_model, finetune, read_loss_history
 from .predict import postprocess as postprocess
@@ -47,25 +54,36 @@ def split_dataset(
     hyperparameters: dict[str, Any],
 ) -> Annotated[dict[str, Any], "split_info"]:
     val_ratio = hyperparameters.get("val_ratio", 0.2)
+    test_ratio = hyperparameters.get("test_ratio", 0.1)
+    gap_tiles = hyperparameters.get("gap_tiles", 1)
     seed = hyperparameters.get("split_seed", 42)
 
     chips = group_chips_by_block(resolve_directory(dataset_chips[IMAGE_INPUT], "OAM-*.tif"))
     blocks = list(chips)
     labels = load_labels(resolve_directory(dataset_labels, "*.geojson"))
     classes = find_classes_per_block(labels, block_zoom=blocks[0].z)
-    train_blocks, val_blocks = split_blocks(blocks, classes, val_ratio)
+    remaining_blocks, test_blocks = split_blocks(blocks, classes, test_ratio)
+    train_blocks, val_blocks = split_blocks(remaining_blocks, classes, val_ratio / (1 - test_ratio))
 
-    train_chip_names = [name for block in train_blocks for name in chips[block]]
-    val_chip_names = [name for block in val_blocks for name in chips[block]]
+    test_chip_names = [name for block in test_blocks for name in chips[block]]
+    train_chip_names, val_chip_names = (
+        leave_gap([name for block in split for name in chips[block]], test_chip_names, gap_tiles)
+        for split in (train_blocks, val_blocks)
+    )
     split_info = {
         "strategy": "spatial",
         "val_ratio": val_ratio,
+        "test_ratio": test_ratio,
+        "gap_tiles": gap_tiles,
         "seed": seed,
         "train_count": len(train_chip_names),
         "val_count": len(val_chip_names),
+        "test_count": len(test_chip_names),
         "train_chip_names": train_chip_names,
         "val_chip_names": val_chip_names,
-        "description": "One connected area of 4 x 4 tile blocks, chosen for an even share of each class.",
+        "test_chip_names": test_chip_names,
+        "description": "One connected area of 4 x 4 tile blocks each for test and validation, with an even share of "
+        f"each class. Chips within {gap_tiles} tiles of the test area are left out.",
     }
     log_metadata(metadata={"fair/split": split_info})
     return split_info
@@ -108,16 +126,16 @@ def evaluate_model(
     chips_dir = resolve_directory(dataset_chips[IMAGE_INPUT], "OAM-*.tif")
     labels_dir = resolve_directory(dataset_labels, "*.geojson")
     base_model = create_model(resolve_path(base_model_weights))
-    confidence = hyperparameters.get("confidence_threshold", 0.5)
+    confidence = hyperparameters.get("confidence_threshold", 0.25)
     dataset_dir = Path(tempfile.mkdtemp())
 
     prepare_dataset(chips_dir, labels_dir, split_info, dataset_dir)
-    images = predict_split(trained_model, dataset_dir / "valid")
-    metrics = score(images, confidence)
-    base_metrics = score(predict_split(base_model, dataset_dir / "valid"), confidence)
+    metrics = score(predict_split(trained_model, dataset_dir / "test"), confidence)
+    base_metrics = score(predict_split(base_model, dataset_dir / "test"), confidence)
+    best_thresholds = find_best_thresholds(predict_split(trained_model, dataset_dir / "valid"))
     log_evaluation_results(metrics)
     log_baseline_metrics(base_metrics)
-    log_metadata(metadata={"fair/best_thresholds": find_best_thresholds(images)})
+    log_metadata(metadata={"fair/best_thresholds": best_thresholds})
     return metrics
 
 

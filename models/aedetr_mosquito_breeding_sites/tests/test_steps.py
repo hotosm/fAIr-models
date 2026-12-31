@@ -27,10 +27,11 @@ def blocks_of(chip_names: list[str]) -> set[tuple[int, int]]:
 def test_split_dataset(dataset: dict[str, Any], toy_chips: Path, base_hyperparameters: dict[str, Any]) -> None:
     split_info = pipeline.split_dataset.entrypoint(**dataset, hyperparameters=base_hyperparameters)
 
-    assert split_info["train_count"] > 0
-    assert split_info["val_count"] > 0
-    assert split_info["train_count"] + split_info["val_count"] == len(list(toy_chips.iterdir()))
-    assert blocks_of(split_info["train_chip_names"]).isdisjoint(blocks_of(split_info["val_chip_names"]))
+    splits = [split_info[f"{split}_chip_names"] for split in ("train", "val", "test")]
+    assert all(splits)
+    names = [name for split in splits for name in split]
+    assert sorted(names) == sorted(path.name for path in toy_chips.iterdir())
+    assert sum(len(blocks_of(split)) for split in splits) == len(blocks_of(names))
 
 
 def test_split_dataset_uses_the_connected_area_with_the_most_even_classes(tmp_path: Path) -> None:
@@ -45,7 +46,31 @@ def test_split_dataset_uses_the_connected_area_with_the_most_even_classes(tmp_pa
     split_info = pipeline.split_dataset.entrypoint({"image": str(tmp_path)}, str(tmp_path), {"val_ratio": 0.2})
 
     assert sorted(split_info["val_chip_names"]) == ["OAM-44-0-19.tif", "OAM-48-0-19.tif", "OAM-52-0-19.tif"]
-    assert split_info["train_count"] == 12
+    assert split_info["train_count"] == 10
+
+
+def test_split_dataset_leaves_a_gap_around_test(tmp_path: Path) -> None:
+    # A row of five tile blocks with four chips each, all with a tire.
+    tiles = [mercantile.Tile(x, 0, 19) for x in range(20)]
+    for tile in tiles:
+        (tmp_path / f"OAM-{tile.x}-{tile.y}-{tile.z}.tif").touch()
+    labels = gpd.GeoDataFrame(
+        {"label": [0] * len(tiles)}, geometry=[box(*mercantile.bounds(tile)) for tile in tiles], crs=4326
+    )
+    labels.to_file(tmp_path / "labels.geojson")
+
+    def distance_to_test(gap_tiles: int) -> int:
+        split_info = pipeline.split_dataset.entrypoint(
+            {"image": str(tmp_path)}, str(tmp_path), {"gap_tiles": gap_tiles}
+        )
+        others = split_info["train_chip_names"] + split_info["val_chip_names"]
+        test_columns, other_columns = (
+            [int(name.split("-")[1]) for name in names] for names in (split_info["test_chip_names"], others)
+        )
+        return min(abs(test - other) for test in test_columns for other in other_columns)
+
+    assert distance_to_test(0) == 1
+    assert distance_to_test(2) == 3
 
 
 def test_train_model(dataset: dict[str, Any], pretrained_weights: str) -> None:

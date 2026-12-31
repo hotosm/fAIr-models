@@ -14,8 +14,8 @@ from shapely.geometry import box, mapping
 from models.aedetr_mosquito_breeding_sites.predict import CLASS_NAMES, RESOLUTION
 
 CHIP_SIZE = 256
-# 4 x 2 tiles near Banepa that lie in two of the 4 x 4 tile blocks of split_dataset.
-TILES = [mercantile.Tile(x, y, 19) for x in range(386686, 386690) for y in (220240, 220241)]
+# Two tiles near Banepa in each of four neighboring 4 x 4 tile blocks of split_dataset.
+TILES = [mercantile.Tile(x, y, 19) for x in range(386684, 386700, 4) for y in (220240, 220241)]
 
 
 def create_toy_data(root: Path) -> dict[str, Path]:

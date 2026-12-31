@@ -44,17 +44,19 @@ def test_find_windows_only_uses_chips_of_the_split() -> None:
 
 def test_prepare_dataset_uses_single_chips_below_zoom_22(toy_chips: Path, toy_labels: Path, tmp_path: Path) -> None:
     names = sorted(path.name for path in toy_chips.iterdir())
-    prepare_dataset(toy_chips, toy_labels, {"train_chip_names": names[:4], "val_chip_names": names[4:]}, tmp_path)
+    split_info = {"train_chip_names": names[:4], "val_chip_names": names[4:6], "test_chip_names": names[6:]}
+    prepare_dataset(toy_chips, toy_labels, split_info, tmp_path)
 
     assert check_split(tmp_path / "train") == [256] * 4
-    assert check_split(tmp_path / "valid") == [256] * 4
+    assert check_split(tmp_path / "valid") == [256] * 2
+    assert check_split(tmp_path / "test") == [256] * 2
 
 
 def test_prepare_dataset_joins_chips_at_zoom_22(tmp_path: Path) -> None:
     # A white object covers the middle of 2 x 2 chips, so each chip holds a quarter. The last chip has no label.
-    train, valid = mercantile.Tile(1546744, 880960, 21), mercantile.Tile(1546748, 880960, 21)
-    objects = [scale(box(*mercantile.xy_bounds(parent)), 0.5, 0.5) for parent in (train, valid)]
-    gpd.GeoDataFrame({"label": [0, 2]}, geometry=objects, crs=3857).to_crs(4326).to_file(tmp_path / "labels.geojson")
+    train, valid, test = (mercantile.Tile(x, 880960, 21) for x in (1546744, 1546748, 1546752))
+    objects = [scale(box(*mercantile.xy_bounds(parent)), 0.5, 0.5) for parent in (train, valid, test)]
+    gpd.GeoDataFrame({"label": [0, 2, 1]}, geometry=objects, crs=3857).to_crs(4326).to_file(tmp_path / "labels.geojson")
 
     def write_chips(tiles: list[mercantile.Tile], white: int) -> list[str]:
         names = [f"OAM-{tile.x}-{tile.y}-{tile.z}.tif" for tile in tiles]
@@ -73,11 +75,13 @@ def test_prepare_dataset_joins_chips_at_zoom_22(tmp_path: Path) -> None:
     split_info = {
         "train_chip_names": write_chips(mercantile.children(train), 255) + write_chips(background, 0),
         "val_chip_names": write_chips(mercantile.children(valid), 255),
+        "test_chip_names": write_chips(mercantile.children(test), 255),
     }
     prepare_dataset(tmp_path, tmp_path, split_info, tmp_path / "out")
 
     assert check_split(tmp_path / "out" / "train") == [8] * 5 + [16]
     assert check_split(tmp_path / "out" / "valid") == [16]
+    assert check_split(tmp_path / "out" / "test") == [16]
 
 
 def test_prepare_dataset_repeats_rare_classes_only_in_train(toy_chips: Path, tmp_path: Path) -> None:
@@ -86,7 +90,8 @@ def test_prepare_dataset_repeats_rare_classes_only_in_train(toy_chips: Path, tmp
     objects = [scale(box(*mercantile.xy_bounds(chip_tile(name))), 0.25, 0.25) for name in names[:5]]
     labels = gpd.GeoDataFrame({"label": [1, 1, 1, 1, 2]}, geometry=objects, crs=3857).to_crs(4326)
     labels.to_file(tmp_path / "labels.geojson")
-    prepare_dataset(toy_chips, tmp_path, {"train_chip_names": names, "val_chip_names": names}, tmp_path / "out")
+    split_info = dict.fromkeys(["train_chip_names", "val_chip_names", "test_chip_names"], names)
+    prepare_dataset(toy_chips, tmp_path, split_info, tmp_path / "out")
 
     def count_images(split: str) -> tuple[int, Counter[int]]:
         coco = json.loads((tmp_path / "out" / split / "_annotations.coco.json").read_text())

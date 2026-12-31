@@ -32,7 +32,8 @@ test score to its users, so every merged model needs a test split kept apart fro
 Chosen option: one shared function,
 [`fair.stac.splits.spatial_split`](https://github.com/hotosm/fAIr-models/blob/develop/fair/stac/splits.py),
 because scoring needs a gap around test and classes balanced across the splits. Every trainable
-model whose chips are map tiles splits with it and scores its test split. The split is recorded in
+model splits spatially with a gap around test and scores its test split; `spatial_split` is the
+shared helper for this, and a split of the model's own with the same separation also works. The split is recorded in
 the local model's `fair:split` and published as its `splits` asset. A fine-tune is expected to
 predict on the unlabelled ground around its training tiles, and the default scores test chips at
 least one gap from training, about 76 m at the equator from zoom 19 up; how well that matches real
@@ -180,7 +181,7 @@ choice of test blocks only; another training seed or split can move the score fu
 
 ### Consequences
 
-- A contributor calls one function in `split_dataset`, and can change its defaults; see
+- A contributor can call one function in `split_dataset`, and can change its defaults; see
   [Contributing a model](../contributing/model.md#split-so-test-sits-apart-from-training).
 - The gap and the label rule leave chips out: 7 to 35% in the examples above, most where roads
   reach into test, and 55% on the small zoom-23 seagrass site.

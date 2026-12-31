@@ -346,6 +346,14 @@ def split_dataset(
         seed=seed,
     )
 
+    cell_counts = {"train": train_counts, "val": val_counts, "test": test_counts}
+    if empty := [split for split, counts in cell_counts.items() if not any(counts.values())]:
+        msg = (
+            f"No cells in the {', '.join(empty)} split at cell_size_m={cell_size_m:g} and "
+            f"waste_overlap_threshold={waste_overlap_threshold:.0%}. Label whole waste areas, or lower either value."
+        )
+        raise ValueError(msg)
+
     split_info = {
         **chips,
         "train_count": sum(train_counts.values()),
@@ -358,7 +366,8 @@ def split_dataset(
         "cell_size_m": cell_size_m,
         "class_names": list(CLASS_NAMES),
         "description": (
-            f"{chips['description']} Each chip is cut into 5 m x 5 m cells that take its split; cells with >= "
+            f"{chips['description']} Each chip is cut into {cell_size_m:g} m x {cell_size_m:g} m cells that take "
+            "its split; cells with >= "
             f"{waste_overlap_threshold:.0%} label coverage are 'waste', else 'background'. The split counts are cells; "
             "left_out_count is chips."
         ),

@@ -27,8 +27,9 @@ replace the model code.
 1. `pipeline.py` and `predict.py`: the guide's "pipeline.py and predict.py", including the import
    rule in "Required exports".
 2. Splits, evaluation and baseline scores: "split_dataset", "evaluate_model" and "Split so test
-   sits apart from training". Split with `fair.stac.splits.spatial_split` and log each test
-   metric's interval with `block_intervals` and `log_metric_intervals`.
+   sits apart from training". Split spatially, with a gap around test. `fair.stac.splits.spatial_split`
+   does this and is a good start; a split of your own works if it keeps the same separation.
+   `block_intervals` and `log_metric_intervals` log each test metric's interval.
 3. Defaults and training: "Designing for fine-tuning".
 4. Use maintained libraries and `fair/` helpers before writing tiling, mosaics, reprojection,
    metrics, splits, early stopping or ONNX export yourself.

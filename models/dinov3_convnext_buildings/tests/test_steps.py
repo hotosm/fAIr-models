@@ -94,8 +94,8 @@ def test_train_model(trained: Any, pretrained_weights: str) -> None:
     assert next(trained.parameters()).device.type == "cpu"
     base = net.load(pretrained_weights).state_dict()
     changed = {k for k, v in trained.state_dict().items() if not torch.equal(v, base[k])}
-    # the head is kept only if it beats the base model on val, which a random network on toy chips need not do
-    assert changed <= {"decoder.head.weight", "decoder.head.bias"}, "only the decoder's output head may train"
+    # the decoder is kept only if it beats the base model on val, which a random network on toy chips need not do
+    assert all(k.startswith("decoder.") for k in changed), "only the decoder may train"
 
 
 def test_trained_model_runs_after_unpickling_in_a_fresh_process(trained: Any, tmp_path: Path) -> None:

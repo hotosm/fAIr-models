@@ -1,11 +1,12 @@
-"""Fine-tuning the decoder's output head on a fAIr dataset, and scoring a model on chips.
+"""Fine-tuning the decoder on a fAIr dataset, and scoring a model on chips.
 
-Only the decoder's output head (a 1x1 convolution) trains; the encoder and the rest of the decoder are frozen. Each
+The decoder trains, its output head (a 1x1 convolution) at the learning rate and the rest at `DECODER_LR_SCALE` of it;
+the encoder is frozen. Each
 epoch draws `samples_per_epoch` 256 px windows of the train chips, randomly flipped and rotated by multiples of 90°. The
 loss is the one the base model was trained with: soft BCE + dice on the interior and the perimeter, and squared error on
 the vector, weighted 1 : 2 : 4. The training loss also has `l2_to_base` times the sum of the squared changes to the
-head's weights and bias (base-L2), which keeps the head near the base model's; AdamW's weight decay still pulls toward
-0. The val loss, without base-L2, is checked before training and after every epoch, and the head with the lowest val
+decoder's weights (base-L2), which keeps the decoder near the base model's; AdamW's weight decay still pulls toward
+0. The val loss, without base-L2, is checked before training and after every epoch, and the decoder with the lowest val
 loss is kept.
 """
 
@@ -30,6 +31,8 @@ from .targets import targets
 
 SEED = 0
 VAL_BATCH = 16
+# The decoder below its output head learns at this share of the learning rate.
+DECODER_LR_SCALE = 0.1
 
 
 @dataclass
@@ -43,7 +46,7 @@ class Samples:
 class Fit:
     losses: list[list[float]] = field(default_factory=list)  # the training loss of every step, per epoch
     validations: list[float] = field(default_factory=list)  # the val loss before training and after each epoch
-    chosen: int = 0  # the epoch whose head is kept (0: the base model's)
+    chosen: int = 0  # the epoch whose decoder is kept (0: the base model's)
 
 
 def device() -> torch.device:
@@ -154,8 +157,8 @@ def fit(
     patience: int = 0,
     on_epoch: Callable[[int, float, float | None], None] | None = None,
 ) -> Fit:
-    """Train the decoder's output head of `net` on `train` and keep the head of the epoch with the lowest loss on
-    `val` (without `val`, the last epoch's). With `val` and `patience` > 0, stop early once `patience` epochs in a row
+    """Train the decoder of `net` on `train` and keep the decoder of the epoch with the lowest loss on `val` (without
+    `val`, the last epoch's). With `val` and `patience` > 0, stop early once `patience` epochs in a row
     have not lowered the val loss. The learning rate schedule still spans `epochs`. `on_epoch(epoch, train loss, val
     loss)` follows each epoch."""
     dev = device()
@@ -163,14 +166,17 @@ def fit(
     rng = np.random.default_rng(SEED)
     net.to(dev).train()
     net.requires_grad_(False)
-    head = net.decoder.head.requires_grad_(True)
-    parameters = list(head.parameters())
+    tuned = net.decoder.requires_grad_(True)
+    head = list(tuned.head.parameters())
+    rest = [p for p in tuned.parameters() if all(p is not h for h in head)]
+    parameters = head + rest
     base = [p.detach().clone() for p in parameters]
-    optimizer = torch.optim.AdamW(parameters, lr=learning_rate, weight_decay=weight_decay)
+    groups = [{"params": head}, {"params": rest, "lr": learning_rate * DECODER_LR_SCALE}]
+    optimizer = torch.optim.AdamW(groups, lr=learning_rate, weight_decay=weight_decay)
     steps = math.ceil(samples_per_epoch / batch_size)
     schedule = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, max(1, epochs * steps))
     result = Fit()
-    best = {k: v.detach().clone() for k, v in head.state_dict().items()}
+    best = {k: v.detach().clone() for k, v in tuned.state_dict().items()}
     if val is not None:
         result.validations.append(validate(net, val, dev))
 
@@ -189,7 +195,7 @@ def fit(
         result.losses.append(losses)
         value = validate(net, val, dev) if val is not None else None
         if value is None or value < min(result.validations):
-            best = {k: v.detach().clone() for k, v in head.state_dict().items()}
+            best = {k: v.detach().clone() for k, v in tuned.state_dict().items()}
             result.chosen = epoch
         if value is not None:
             result.validations.append(value)
@@ -197,7 +203,7 @@ def fit(
             on_epoch(epoch, float(np.mean(losses)), value)
         if val is not None and patience > 0 and epoch - result.chosen >= patience:
             break
-    head.load_state_dict(best)
+    tuned.load_state_dict(best)
     net.requires_grad_(False)
     return result
 

@@ -181,7 +181,7 @@ def split_dataset(
 
 | Key                                      | Description                                                                                                                                   |
 | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `strategy`                               | `spatial` from `spatial_split`, or a name of your own for a split it can't make                                                               |
+| `strategy`                               | `spatial` from `spatial_split`, or a name of your own for your own split                                                                      |
 | `val_ratio`, `test_ratio`, `seed`        | The ratios, and the seed `spatial_split` kept, which can differ from `split_seed` because it tries several                                    |
 | `train_count`, `val_count`, `test_count` | Number of samples in each split                                                                                                               |
 | `description`                            | How the split works                                                                                                                           |
@@ -431,7 +431,8 @@ touching a label that reaches into test and balances label classes across the sp
 lists the options, and
 [Score models on a spatial test split](../decisions/0001-spatial-test-split.md) gives the reasons.
 It raises a `ValueError` when the dataset is too small to split; with validation 0.2 and test 0.1
-it needs about 20 to 25 chips. A model that splits something
+it needs about 20 to 25 chips. `spatial_split` is optional: a split of your own works if test
+stays apart from train and validation, with a gap around test. A model that splits something
 other than chips gives `split_areas` with the same separation; promotion doesn't check the gap.
 
 [![Drone imagery with roads drawn in black and tiles tinted red, blue and yellow, hatched around the yellow blocks](../decisions/images/spatial-split-roads-stellenbosch.webp){ width="520" }](../decisions/images/spatial-split-roads-stellenbosch.webp)

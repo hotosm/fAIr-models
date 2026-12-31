@@ -25,7 +25,14 @@ from models.unet_effb4_buildings import pipeline
 from models.unet_effb4_buildings.decode import IMAGENET_MEAN, IMAGENET_STD, d4_mean, d4_views
 from models.unet_effb4_buildings.pipeline import export_onnx, split_dataset, train_model
 from models.unet_effb4_buildings.predict import postprocess, predict, preprocess
-from models.unet_effb4_buildings.train import build_model, dist4_loss, dist4_targets, instance_scores, normalise_batch
+from models.unet_effb4_buildings.train import (
+    build_loader,
+    build_model,
+    dist4_loss,
+    dist4_targets,
+    instance_scores,
+    normalise_batch,
+)
 
 MODEL_DIR = Path(__file__).resolve().parents[1]
 
@@ -271,7 +278,26 @@ def test_split_dataset(generate_toy_dataset: dict[str, Path]) -> None:
     assert [info[f"{key}_count"] for key in ("train", "val", "test")] == list(map(len, splits))
 
 
-def _train_one_epoch(toy: dict[str, Path]):
+def test_build_loader_reads_rgb_from_rgb_and_rgba_chips(generate_toy_dataset: dict[str, Path], tmp_path: Path) -> None:
+    chips = sorted(generate_toy_dataset["chips"].glob("*.tif"))
+    for i, path in enumerate(chips):
+        with rasterio.open(path) as src:
+            profile, rgb = src.profile, src.read()
+        band = [rgb, np.full_like(rgb[:1], 255)] if i % 2 == 0 else [rgb]
+        with rasterio.open(tmp_path / path.name, "w", **{**profile, "count": 3 + (i % 2 == 0)}) as dst:
+            dst.write(np.concatenate(band))
+    loader = build_loader(
+        str(tmp_path),
+        [p.name for p in chips],
+        str(generate_toy_dataset["labels"]),
+        chip_size=64,
+        length=4,
+        batch_size=4,
+    )
+    assert next(iter(loader))["image"].shape[1] == 3
+
+
+def _train_one_epoch(toy: dict[str, Path], epochs: int = 1):
     info = split_dataset.entrypoint(
         dataset_chips={"image": str(toy["chips"])},
         dataset_labels=str(toy["labels"]),
@@ -281,11 +307,48 @@ def _train_one_epoch(toy: dict[str, Path]):
         dataset_chips={"image": str(toy["chips"])},
         dataset_labels=str(toy["labels"]),
         base_model_weights="",
-        hyperparameters=TOY_HYPERPARAMETERS,
+        hyperparameters={**TOY_HYPERPARAMETERS, "epochs": epochs},
         split_info=info,
         num_classes=4,
     )
     return model, info
+
+
+@pytest.mark.parametrize(("scores", "kept"), [([0.1, 0.5, 0.3], 1), ([0.6, 0.5, 0.3], 0)])
+def test_train_model_keeps_the_weights_with_the_highest_val_f1_base_included(
+    generate_toy_dataset: dict[str, Path], monkeypatch: pytest.MonkeyPatch, scores: list[float], kept: int
+) -> None:
+    snapshots = []
+    script = iter(scores)
+
+    def scripted_f1(model, device, chips, polygons):
+        snapshots.append({k: v.detach().cpu().clone() for k, v in model.state_dict().items()})
+        return next(script)
+
+    monkeypatch.setattr(pipeline, "_val_instance_f1", scripted_f1)
+    model, _ = _train_one_epoch(generate_toy_dataset, epochs=2)
+    weights = model.state_dict()
+    assert all(torch.equal(weights[k], v) for k, v in snapshots[kept].items())
+    assert not all(torch.equal(weights[k], v) for k, v in snapshots[2].items())
+
+
+def test_train_model_keeps_the_frozen_encoder_batchnorm_statistics(
+    generate_toy_dataset: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from models.unet_effb4_buildings import train
+
+    load = train.load_base_model
+    loaded = {}
+
+    def recording_load(weights, device):
+        model = load(weights, device)
+        loaded.update({k: v.detach().cpu().clone() for k, v in model.encoder.state_dict().items()})
+        return model
+
+    monkeypatch.setattr(train, "load_base_model", recording_load)
+    model, _ = _train_one_epoch(generate_toy_dataset)
+    stats = {k: v for k, v in model.encoder.state_dict().items() if k.endswith(("running_mean", "running_var"))}
+    assert stats and all(torch.equal(v, loaded[k]) for k, v in stats.items())
 
 
 def test_train_model(generate_toy_dataset: dict[str, Path]) -> None:

@@ -34,7 +34,7 @@
         "classes": ["destroyed", "no-damage"]
       }
     ],
-    "label:tasks": ["classification"],
+    "label:tasks": ["segmentation", "classification"],
     "label:methods": ["manual"],
     "label:overviews": [
       {

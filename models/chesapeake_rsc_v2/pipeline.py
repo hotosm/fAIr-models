@@ -74,6 +74,8 @@ def train_model(
     optimizer = torch.optim.AdamW(model.parameters(), lr=hyperparameters.get("learning_rate", 1e-4))
     train_losses: list[float] = []
     val_losses: list[float] = []
+    _, best_f1 = _validate(model, val_loader, device)
+    best: dict[str, Any] = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
     with mlflow_training_context(hyperparameters, model_name, base_model_id, dataset_id):
         for epoch in range(hyperparameters.get("epochs", 5)):
             model.train()
@@ -90,31 +92,45 @@ def train_model(
             if not steps:
                 raise ValueError("No valid training pixels in the spatial training split")
             train_losses.append(total_loss / steps)
-            val_losses.append(_mean_loss(model, val_loader, device))
+            val_loss, val_f1 = _validate(model, val_loader, device)
+            val_losses.append(val_loss)
+            if val_f1 > best_f1:
+                best_f1, best = val_f1, {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
             mlflow.log_metric("train_loss", train_losses[-1], step=epoch)  # ty: ignore[possibly-missing-attribute]
             mlflow.log_metric("val_loss", val_losses[-1], step=epoch)  # ty: ignore[possibly-missing-attribute]
+            mlflow.log_metric("val_f1", val_f1, step=epoch)  # ty: ignore[possibly-missing-attribute]
     log_loss_history(train_losses, val_losses)
     output = io.BytesIO()
-    torch.save(model.cpu().state_dict(), output)
+    torch.save(best, output)
     return output.getvalue()
 
 
-def _mean_loss(model: Any, loader: Any, device: str) -> float:
+def _validate(model: Any, loader: Any, device: str) -> tuple[float, float]:
     import torch
     from torch.nn.functional import cross_entropy
 
+    from .inference import CONFIDENCE_THRESHOLD
     from .training import IGNORE
 
     model.eval()
     total_loss = steps = 0
+    counts = {"tp": 0, "predicted": 0, "actual": 0}
     with torch.inference_mode():
         for images, labels in loader:
-            if (labels != IGNORE).any():
-                total_loss += cross_entropy(model(images.to(device)), labels.to(device), ignore_index=IGNORE).item()
+            labels = labels.to(device)
+            valid = labels != IGNORE
+            if valid.any():
+                logits = model(images.to(device))
+                total_loss += cross_entropy(logits, labels, ignore_index=IGNORE).item()
                 steps += 1
+                pred = (logits.softmax(dim=1)[:, 1] > CONFIDENCE_THRESHOLD) & valid
+                road = labels == 1
+                counts["tp"] += int((pred & road).sum())
+                counts["predicted"] += int(pred.sum())
+                counts["actual"] += int(road.sum())
     if not steps:
         raise ValueError("No valid validation pixels in the spatial validation split")
-    return total_loss / steps
+    return total_loss / steps, road_metrics(counts)["road_f1"]
 
 
 @step
@@ -129,6 +145,7 @@ def evaluate_model(
 ) -> Annotated[dict[str, Any], "metrics"]:
     import torch
 
+    from .inference import CONFIDENCE_THRESHOLD
     from .training import IGNORE, load_model
 
     loader = _loader(dataset_chips["image"], dataset_labels, split_info["test_chip_names"], hyperparameters, False)
@@ -140,7 +157,8 @@ def evaluate_model(
         with torch.inference_mode():
             for images, labels in loader:
                 valid = labels != IGNORE
-                pred = (model(images).argmax(dim=1) == 1) & valid
+                # Inference traces roads above this probability, so both models are scored there and not at 0.5.
+                pred = (model(images).softmax(dim=1)[:, 1] > CONFIDENCE_THRESHOLD) & valid
                 road = labels == 1
                 for chip_pred, chip_road in zip(pred, road, strict=True):
                     found[next(names)] = {

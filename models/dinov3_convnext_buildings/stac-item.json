@@ -29,7 +29,7 @@
     "created": "2026-11-12T00:00:00Z",
     "updated": "2026-12-14T00:00:00Z",
     "title": "DINOv3 ConvNeXt buildings",
-    "description": "A light decoder (2.9M trained parameters) fuses the four stages of a frozen DINOv3 ConvNeXt-T (LVD-1689M) encoder and predicts each building's interior, its perimeter and a vector field pointing to its center. The maps are predicted at the 256 px input resolution and upsampled to twice that size for post-processing. Post-processing follows the vectors to separate touching buildings without distance-transform seeds, keeps or drops small, uncertain buildings with a fitted keep rule, and outlines the rest with straight, square walls. The decoder was trained on hot-dataset v1.1 (global z19 OAM tiles with cleaned OSM labels), and these weights are its v1.1-a release. Use it for inference at z19 as it is, or fine-tune the decoder's output head on a small set of OAM imagery with OSM labels.",
+    "description": "A light decoder (2.9M trained parameters) fuses the four stages of a frozen DINOv3 ConvNeXt-T (LVD-1689M) encoder and predicts each building's interior, its perimeter and a vector field pointing to its center. The maps are predicted at the 256 px input resolution and upsampled to twice that size for post-processing. Post-processing follows the vectors to separate touching buildings without distance-transform seeds, keeps or drops small, uncertain buildings with a fitted keep rule, and outlines the rest with straight, square walls. The decoder was trained on hot-dataset v1.1 (global z19 OAM tiles with cleaned OSM labels), and these weights are its v1.1-a release. Use it for inference at z19 as it is, or fine-tune the decoder on a small set of OAM imagery with OSM labels.",
     "mlm:name": "dinov3-convnext-buildings",
     "mlm:architecture": "DINOv3 ConvNeXt-T + vector-field decoder",
     "mlm:total_parameters": 30734532,
@@ -220,7 +220,7 @@
     "mlm:hyperparameters": {
       "training.epochs": 50,
       "training.early_stop_patience": 10,
-      "training.samples_per_epoch": 48,
+      "training.samples_per_epoch": 512,
       "training.batch_size": 8,
       "training.learning_rate": 0.0002,
       "training.val_ratio": 0.2,
@@ -253,7 +253,7 @@
         "default": 50,
         "min": 1,
         "max": 500,
-        "description": "Training epochs. Only the decoder's output head is trained. The val loss is checked before training and after every epoch, and the head with the lowest val loss is kept."
+        "description": "Training epochs. Only the decoder is trained. The val loss is checked before training and after every epoch, and the decoder with the lowest val loss is kept."
       },
       {
         "key": "early_stop_patience",
@@ -261,12 +261,12 @@
         "default": 10,
         "min": 0,
         "max": 500,
-        "description": "Stop training once the val loss has not improved for this many epochs; the head with the lowest val loss is kept. 0 turns it off."
+        "description": "Stop training once the val loss has not improved for this many epochs; the decoder with the lowest val loss is kept. 0 turns it off."
       },
       {
         "key": "samples_per_epoch",
         "type": "int",
-        "default": 48,
+        "default": 512,
         "min": 1,
         "max": 100000,
         "description": "Number of 256 px windows taken from the train chips per epoch. They are drawn with replacement, randomly flipped and rotated by multiples of 90°."
@@ -285,7 +285,7 @@
         "default": 0.0002,
         "min": 1e-7,
         "max": 1.0,
-        "description": "AdamW learning rate for the output head, the main setting to tune. A cosine schedule decays it to 0 over the run. The default of 2e-4 was chosen by Bayesian optimization on held-out projects (see README)."
+        "description": "AdamW learning rate for the decoder's output head, the main setting to tune; the rest of the decoder learns at a tenth of it. A cosine schedule decays it to 0 over the run. The default of 2e-4 was chosen by Bayesian optimization on held-out projects for training the head alone (see README)."
       },
       {
         "key": "val_ratio",

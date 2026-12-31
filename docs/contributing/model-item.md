@@ -142,7 +142,7 @@ When an example class doesn't match a model class by tag or name, map it on the 
 
 `fair:split_spec` tells readers how [`split_dataset`](model.md#split_dataset) splits the data.
 fAIr shows `strategy` under "Fine-tuning split" in the model details, with `description` in its
-tooltip. It has `strategy` (`spatial`, or a name of your own for a split `spatial_split` can't make), `default_ratio`, `seed`
+tooltip. It has `strategy` (`spatial`, or a name of your own for your own split), `default_ratio`, `seed`
 and `description`. Set `default_ratio` to the default of `training.val_ratio` and `seed` to the first seed the split tries.
 
 ```json title="fair:split_spec (dinov3_convnext_buildings)"

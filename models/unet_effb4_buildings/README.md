@@ -182,15 +182,16 @@ threshold, default 0.5), `seed_h` (minimum height of a centreness peak, default
 transpose averaging, default off).
 
 **Fine-tuning.** fAIr supplies OpenAerialMap chips and a GeoJSON of building
-polygons. The pipeline loads the published weights, freezes the encoder and
-trains the decoder on all four output channels with the targets and loss of
-the base training: from each label mask it derives the per-building distance
+polygons. The pipeline loads the published weights, freezes the encoder,
+including its BatchNorm statistics, and trains the decoder on all four output
+channels with the targets and loss of the base training: from each label mask it derives the per-building distance
 transform, the shared-wall boundary and one centreness peak per building, so
 the channel that separates touching buildings keeps learning. It uses a
 spatial block split (4 × 4 OpenAerialMap tiles, smaller when an area fits in
-one block) so that neighbouring chips do not leak between training and
-validation. The default budget is 15 epochs,
-batch 8, learning rate 5e-5. Evaluation decodes each validation chip as
+one block) so that neighbouring chips do not leak between training, validation
+and test. The default budget is 15 epochs, batch 8, learning rate 5e-5. It keeps
+the weights with the highest validation instance F1 and returns the published
+weights unless an epoch beats them. Evaluation decodes each test chip as
 inference does, with the default parameters, and reports building pixel IoU and
 instance precision, recall, F1 and panoptic quality (matches at IoU > 0.5) for
 the fine-tuned model and, as the baseline, the published weights. The result is

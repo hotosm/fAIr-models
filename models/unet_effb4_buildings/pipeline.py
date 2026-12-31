@@ -122,8 +122,16 @@ def train_model(
         train_losses: list[float] = []
         val_losses: list[float] = []
 
-        model.train()
+        by_name = {p.name: p for p in resolve_directory(dataset_chips[IMAGE_INPUT], "OAM-*").rglob("OAM-*.tif")}
+        val_chips = [by_name[name] for name in split_info["val_chip_names"]]
+        polygons = train.label_polygons(dataset_labels)
+        best_f1 = _val_instance_f1(model, device, val_chips, polygons)
+        best = {k: v.detach().clone() for k, v in model.state_dict().items()}
         for epoch in range(epochs):
+            model.train()
+            if freeze_encoder:
+                # A frozen encoder keeps its BatchNorm statistics too.
+                model.encoder.eval()
             total_loss = sum(train.train_step(model, batch, opt, device, max_grad_norm) for batch in loaders["train"])
             if scheduler:
                 scheduler.step()
@@ -132,16 +140,28 @@ def train_model(
 
             train_losses.append(avg_train_loss)
             val_losses.append(avg_val_loss)
+            val_f1 = _val_instance_f1(model, device, val_chips, polygons)
+            if val_f1 > best_f1:
+                best_f1, best = val_f1, {k: v.detach().clone() for k, v in model.state_dict().items()}
 
             mlflow.log_metric("train_loss", avg_train_loss, step=epoch)  # ty: ignore[possibly-missing-attribute]
             mlflow.log_metric("val_loss", avg_val_loss, step=epoch)  # ty: ignore[possibly-missing-attribute]
+            mlflow.log_metric("val_f1", val_f1, step=epoch)  # ty: ignore[possibly-missing-attribute]
             log_metadata(metadata={"loss": avg_train_loss, "epoch": epoch + 1})
             msg = f"epoch {epoch + 1}/{epochs}  train_loss={avg_train_loss:.4f}  val_loss={avg_val_loss:.4f}"
+            msg += f"  val_f1={val_f1:.4f}"
             print(msg, flush=True)
 
         log_loss_history(train_losses, val_losses)
+        model.load_state_dict(best)
 
     return model.cpu()
+
+
+def _val_instance_f1(model: Any, device: str, chips: list[Any], polygons: list[Any]) -> float:
+    from . import train
+
+    return train.pooled_scores(sum_counts(train.chip_counts(model, device, chips, polygons)))["instance_f1"]
 
 
 @step

@@ -142,6 +142,8 @@ class OAMDataset(RasterDataset):
     filename_regex = r"^OAM-(?P<x>\d+)-(?P<y>\d+)-(?P<z>\d+)\.tif$"
     is_image = True
     separate_files = False
+    # Chips are RGB or RGBA.
+    all_bands = ("red", "green", "blue")
 
 
 def chips_subset_dir(chips_path: str, names: list[str]) -> str:

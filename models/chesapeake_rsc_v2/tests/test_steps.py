@@ -1,6 +1,7 @@
 """Check the fAIr step contracts, dynamic ONNX export, and road geometry."""
 
 import io
+import math
 import os
 from pathlib import Path
 from types import SimpleNamespace
@@ -91,7 +92,7 @@ def test_validation_loss_without_valid_pixels_fails():
     loader = [(torch.zeros(1, 3, 64, 64), torch.full((1, 64, 64), IGNORE))]
 
     with pytest.raises(ValueError, match="No valid validation pixels"):
-        pipeline._mean_loss(model, loader, "cpu")
+        pipeline._validate(model, loader, "cpu")
 
 
 def test_split_dataset(split):
@@ -103,9 +104,37 @@ def test_split_dataset(split):
 def test_train_model(trained, base_weights):
     weights = torch.load(io.BytesIO(trained), weights_only=True)
     base = torch.load(base_weights, weights_only=True)
+    # On the toy chips no epoch may beat the base val F1, so the kept weights can be the base model's.
+    assert weights.keys() == base.keys()
     assert weights["encoder.conv1.weight"].shape[1] == 3
-    for name in ("encoder.conv1.weight", "segmentation_head.0.weight"):
-        assert not torch.equal(weights[name], base[name])
+
+
+@pytest.mark.parametrize(("scores", "kept"), [([0.1, 0.3, 0.5, 0.4], 2), ([0.6, 0.3, 0.5, 0.4], 0)])
+def test_train_model_keeps_the_highest_val_road_f1_base_included(
+    toy_chips, toy_labels, split, base_weights, monkeypatch, scores, kept
+):
+    import contextlib
+
+    import mlflow
+
+    snapshots = []
+    script = iter(scores)
+
+    def scripted_validation(model, loader, device):
+        snapshots.append({k: v.detach().cpu().clone() for k, v in model.state_dict().items()})
+        # The loss falls while F1 peaks earlier, so only F1 can pick the kept weights.
+        return 1.0 - len(snapshots) / 10, next(script)
+
+    monkeypatch.setattr(pipeline, "mlflow_training_context", lambda *args: contextlib.nullcontext())
+    monkeypatch.setattr(mlflow, "log_metric", lambda *args, **kwargs: None)
+    monkeypatch.setattr(pipeline, "log_loss_history", lambda *args: None)
+    monkeypatch.setattr(pipeline, "_validate", scripted_validation)
+    trained = pipeline.train_model.entrypoint(
+        {"image": str(toy_chips)}, str(toy_labels), base_weights, {"epochs": 3, "batch_size": 2}, split
+    )
+    weights = torch.load(io.BytesIO(trained), weights_only=True)
+    assert all(torch.equal(weights[k], v) for k, v in snapshots[kept].items())
+    assert not all(torch.equal(weights[k], v) for k, v in snapshots[3].items())
 
 
 def test_evaluate_model(trained, toy_chips, toy_labels, split, tmp_path, monkeypatch):
@@ -137,6 +166,23 @@ def test_evaluate_model(trained, toy_chips, toy_labels, split, tmp_path, monkeyp
     base = block_intervals.call_args.kwargs["baseline_counts"]
     assert set(counts) == set(base) == set(split["test_chip_names"])
     assert (scores(pipeline.sum_counts(counts)), scores(pipeline.sum_counts(base))) == (metrics, baseline[0])
+
+
+def test_evaluate_model_scores_roads_at_the_inference_threshold(trained, toy_chips, toy_labels, split, monkeypatch):
+    from models.chesapeake_rsc_v2 import training
+
+    class Unsure(torch.nn.Module):
+        """Road probability 0.2 everywhere: below 0.5, above the 0.08 that inference traces from."""
+
+        def forward(self, images: torch.Tensor) -> torch.Tensor:
+            shape = (images.shape[0], 1, *images.shape[2:])
+            return torch.cat([torch.zeros(shape), torch.full(shape, math.log(0.2 / 0.8))], dim=1)
+
+    monkeypatch.setattr(pipeline, "log_baseline_metrics", lambda metrics: None)
+    monkeypatch.setattr(pipeline, "log_metric_intervals", lambda intervals: None)
+    monkeypatch.setattr(training, "load_model", lambda source: Unsure())
+    metrics = pipeline.evaluate_model.entrypoint(trained, {"image": str(toy_chips)}, str(toy_labels), {}, split, "base")
+    assert metrics["road_f1"] > 0
 
 
 def test_road_metrics_pool_pixel_counts_across_chips():

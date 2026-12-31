@@ -14,7 +14,7 @@ Send north-up chips with a shared CRS in one request to connect roads across til
 
 Fine-tuning starts from the RGB checkpoint and accepts same-zoom OAM-named chips with WGS84 road labels. Polygons rasterize directly. Centerlines use a configurable road width of 4 m by default. Labels should cover all roads in each chip because unlabeled pixels count as background.
 
-Training and validation hold out whole spatial blocks and require at least two blocks. Validation reports road pixel F1 and IoU. The pipeline exports the fine-tuned model to ONNX. The training image uses CUDA PyTorch and trains on the CPU when no GPU is available. The committed sample holds OSM `highway=*` labels over OpenAerialMap imagery of Banepa, Nepal; the unit tests use synthetic chips.
+The split holds out whole spatial blocks for validation and test, with a gap around the test blocks. Fine-tuning keeps the weights with the highest validation road F1 and returns the base weights unless an epoch beats them. Evaluation scores the fine-tuned and base weights on the test blocks and reports road pixel F1 and IoU at 0.08, the default inference threshold. These scores are not comparable with the figures in the base model card. The pipeline exports the fine-tuned model to ONNX. The training image uses CUDA PyTorch and trains on the CPU when no GPU is available. The committed sample holds OSM `highway=*` labels over OpenAerialMap imagery of Banepa, Nepal; the unit tests use synthetic chips.
 
 Follow the [fAIr contribution guide](https://hotosm.github.io/fAIr-models/contributing/model/) for installation, training, and serving commands.
 

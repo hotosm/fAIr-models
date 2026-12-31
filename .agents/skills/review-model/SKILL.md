@@ -43,9 +43,10 @@ each finding with the file and line, what is wrong, the evidence, and the fix.
 
 ## 3. Splits
 
-1. `split_dataset` calls `fair.stac.splits.spatial_split` with `labels`
-   ([decision record](../../../docs/decisions/0001-spatial-test-split.md)). A model that gives
-   `split_areas` gives a `test` area too and keeps the same gap.
+1. `split_dataset` keeps test spatially apart from train and validation, with a gap around test
+   ([decision record](../../../docs/decisions/0001-spatial-test-split.md)).
+   `fair.stac.splits.spatial_split` makes such a split; a model's own split is fine if it keeps
+   the same separation. A model that gives `split_areas` gives a `test` area too.
 2. After step 4, open "Data splits" in the fine-tuned model's View details and check that the
    test area and its gap keep test objects out of train and val.
 

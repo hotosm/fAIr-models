@@ -34,7 +34,7 @@
         "classes": ["damaged", "undamaged"]
       }
     ],
-    "label:tasks": ["classification"],
+    "label:tasks": ["detection", "classification"],
     "label:methods": ["manual"],
     "label:overviews": [
       {

@@ -3,7 +3,7 @@
 The decoder predicts the building interior and perimeter, and a vector field pointing toward each building's center.
 The buildings are found by following the vectors, and outlined with straight, square walls.
 
-The base model is v1.1-a of LundAISociety/hot-models. Fine-tuning trains only the decoder's output head on the user's
+The base model is v1.1-a of LundAISociety/hot-models. Fine-tuning trains the decoder on the user's
 chips (`train.py`); see README.md.
 """
 
@@ -29,7 +29,7 @@ MODEL_NAME = "dinov3-convnext-buildings"
 DEFAULT_HYPERPARAMETERS: dict[str, Any] = {
     "epochs": 50,
     "early_stop_patience": 10,
-    "samples_per_epoch": 48,
+    "samples_per_epoch": 512,
     "batch_size": 8,
     "learning_rate": 2e-4,
     "weight_decay": 1e-4,
@@ -89,7 +89,7 @@ def train_model(
     base_model_id: str | None = None,
     dataset_id: str | None = None,
 ) -> Annotated[Any, "trained_model_artifact"]:
-    """Fine-tune the decoder's output head on the train split, keeping the epoch with the lowest val loss."""
+    """Fine-tune the decoder on the train split, keeping the epoch with the lowest val loss."""
     import mlflow
 
     from . import data, net, train

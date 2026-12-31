@@ -6,7 +6,7 @@ ENV UV_SYSTEM_PYTHON=1 UV_LINK_MODE=copy
 ARG FAIR_PY_OPS_VERSION
 # Model code: the ffdamage package, pinned to a release tag.
 ARG FFDAMAGE_REPO=https://github.com/MikyLanfra/ffdamage.git
-ARG FFDAMAGE_REF=v0.1.2
+ARG FFDAMAGE_REF=v0.1.3
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential libgdal-dev git ca-certificates \
@@ -56,7 +56,7 @@ FROM ghcr.io/astral-sh/uv:0.11.8-trixie-slim AS inference-builder
 ENV UV_PYTHON_INSTALL_DIR=/python UV_PYTHON_PREFERENCE=only-managed
 ARG FAIR_PY_OPS_VERSION
 ARG FFDAMAGE_REPO=https://github.com/MikyLanfra/ffdamage.git
-ARG FFDAMAGE_REF=v0.1.2
+ARG FFDAMAGE_REF=v0.1.3
 RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 RUN uv python install 3.13

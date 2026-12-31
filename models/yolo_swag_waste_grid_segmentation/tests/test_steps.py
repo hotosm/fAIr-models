@@ -56,6 +56,30 @@ def test_split_dataset(
     assert not areas["test"].intersects(areas["train"]) and not areas["test"].intersects(areas["validate"])
 
 
+def test_split_dataset_says_why_a_split_has_no_cells(
+    toy_chips: Path,
+    toy_labels: Path,
+    base_hyperparameters: dict[str, Any],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Labels much smaller than a cell leave a split empty; the error names the cell size, not a missing folder."""
+    from models.yolo_swag_waste_grid_segmentation import pipeline
+
+    empty = {name: 0 for name in pipeline.CLASS_NAMES}
+    monkeypatch.setattr(
+        pipeline,
+        "_prepare_yolo_classification_dataset",
+        lambda *args, **kwargs: (tmp_path, {"background": 0, "waste": 1}, empty, empty),
+    )
+    with pytest.raises(ValueError, match=r"val, test split at cell_size_m=5 "):
+        pipeline.split_dataset.entrypoint(
+            dataset_chips={"image": str(toy_chips)},
+            dataset_labels=str(toy_labels),
+            hyperparameters=base_hyperparameters,
+        )
+
+
 def test_split_dataset_names_each_cell_by_the_chip_whose_split_it_took(
     toy_chips: Path,
     toy_labels: Path,

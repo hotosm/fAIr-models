@@ -663,10 +663,10 @@ def test_inference_defaults_match_item() -> None:
     assert {key for key in defaults if key.startswith("inference.")} == {f"inference.{k}" for k in USER_INFERENCE_KEYS}
 
 
-def test_window_overlap_max_is_the_librarys() -> None:
+def test_window_overlap_range_is_inside_the_librarys() -> None:
     spec = {entry["key"]: entry for entry in ITEM["properties"]["fair:hyperparameters_spec"]}
 
-    assert spec["window_overlap"]["max"] == MAX_WINDOW_OVERLAP
+    assert 0 <= spec["window_overlap"]["min"] < spec["window_overlap"]["max"] <= MAX_WINDOW_OVERLAP
 
 
 def test_predict_ignores_undeclared_keys(library_calls: list[tuple[Path, dict[str, Any]]], toy_chips: Path) -> None:
@@ -796,8 +796,8 @@ def test_predict_serves_the_items_threshold_not_the_models(session: Any, one_chi
         pytest.param({"window_overlap": ""}, {}, id="empty"),
         pytest.param({"confidence_threshold": 0.0}, {"confidence_threshold": 0.0}, id="zero"),
         pytest.param(
-            {"confidence_threshold": 0.3, "window_overlap": 0.5, "edge_band": 0.04},
-            {"confidence_threshold": 0.3, "window_overlap": 0.5, "edge_band": 0.04},
+            {"confidence_threshold": 0.3, "window_overlap": 0.4, "edge_band": 0.04},
+            {"confidence_threshold": 0.3, "window_overlap": 0.4, "edge_band": 0.04},
             id="all",
         ),
         pytest.param(SMOKE_TEST_PARAMS, {"confidence_threshold": 0.5}, id="smoke-test"),
@@ -821,7 +821,7 @@ def test_predict_fills_the_items_defaults(
     "params",
     [
         pytest.param({"window_overlap": 0.0, "confidence_threshold": 1.0}, id="low-and-high-ends"),
-        pytest.param({"window_overlap": 0.5, "confidence_threshold": 0}, id="high-and-low-ends"),
+        pytest.param({"window_overlap": 0.4, "confidence_threshold": 0}, id="high-and-low-ends"),
         pytest.param({"edge_band": 0.0}, id="no-edge-band"),
     ],
 )

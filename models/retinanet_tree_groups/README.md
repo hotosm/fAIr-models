@@ -246,8 +246,8 @@ was not scored, and its scores read 0.
 
 Prediction takes three parameters. `confidence_threshold` (default 0.175, 0 to 1) keeps the boxes scoring above it, for
 trees and tree groups alike; a value the caller sends, including 0, always wins. `window_overlap` (default 0.125, 0 to
-0.5) is the overlap of neighbouring windows as a share of the window side; 0.25 needs about a third more window passes
-than the default and 0.5 two to three times as many. `edge_band` (default 0.02, 0 to 0.06) is the share of the window
+0.4) is the overlap of neighbouring windows as a share of the window side; 0.25 needs about a third more window passes
+than the default on a large area. `edge_band` (default 0.02, 0 to 0.06) is the share of the window
 side at a seam where tree boxes are dropped and group boxes merged. fAIr checks these ranges when it builds a request.
 The library itself refuses, with an error that names the parameter, a threshold outside 0 to 1 and an overlap outside 0
 to 0.5, but accepts any band from 0 to just under 0.5. Other parameters are dropped, so predictions use the settings the

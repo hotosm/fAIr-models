@@ -46,7 +46,7 @@
       "center": [-13.16986, 8.44792],
       "zoom": {
         "recommended": 20,
-        "min": 19,
+        "min": 20,
         "max": 21
       },
       "imagery": {
@@ -401,8 +401,8 @@
         "type": "float",
         "default": 0.125,
         "min": 0.0,
-        "max": 0.5,
-        "description": "Overlap of neighbouring sliding windows as a share of the window side (windows of 60 m for trees and 120 m for groups unless the model file says otherwise). The default, 0.125, was chosen for serving cost: 0.25 needs about a third more network passes and gave higher tree recall on HOT validation against the redrawn crown boxes (0.764 against 0.720), and 0.5 needs two to three times the passes. Where a window borders another, an edge band of 2% of the window side drops tree boxes and merges group boxes, so a tree box wider than about 5 m lying across a window seam can be missed."
+        "max": 0.4,
+        "description": "Overlap of neighbouring sliding windows as a share of the window side (windows of 60 m for trees and 120 m for groups unless the model file says otherwise). The default, 0.125, was chosen for serving cost: 0.25 needs about a third more network passes and gave higher tree recall on HOT validation against the redrawn crown boxes (0.764 against 0.720). The maximum, 0.4, keeps a try-now prediction at zoom 20 within fAIr's 60 s limit. Where a window borders another, an edge band of 2% of the window side drops tree boxes and merges group boxes, so a tree box wider than about 5 m lying across a window seam can be missed."
       },
       {
         "key": "edge_band",

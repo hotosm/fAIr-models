@@ -20,22 +20,20 @@ import numpy as np
 import pystac
 import pytest
 import torch
-from fair_trees.evaluate import PRIOR_THRESHOLD
 from fair_trees.georef import parse_oam_name, tile_bounds_4326
 from fair_trees.params import MAX_WINDOW_OVERLAP, THRESHOLDS_KEY, WINDOWS_KEY, parse_inference_params
 from fair_trees.train import build_model, checkpoint_num_classes
 
-from fair.stac.validators import validate_predictions_geojson
+from fair.stac.validators import validate_hyperparameters, validate_predictions_geojson
 
 REPO_ROOT = Path(__file__).parents[3]
 ITEM = json.loads((Path(__file__).parents[1] / "stac-item.json").read_text())
 METRIC_KEYS = {entry["key"] for entry in ITEM["properties"]["fair:metrics_spec"]}
-SPLIT_INFO_KEYS = {"strategy", "val_ratio", "seed", "train_count", "val_count", "description"}
+COUNT_KEYS = {"test_trees", "test_tree_groups"}
 BASE_WINDOWS = {"window_m": 60.0, "group_window_m": 120.0}
 DEFAULT_THRESHOLD = ITEM["properties"]["mlm:hyperparameters"]["inference.confidence_threshold"]
 TREES_PER_CHIP, GROUPS_PER_CHIP = 3, 1  # see conftest.py
-# Under the library's minimum of val boxes it picks its prior for a two-class model; the toy val set is that small.
-PICKED_THRESHOLD = PRIOR_THRESHOLD[2]
+DEFAULT_PARAMS = {"confidence_threshold": DEFAULT_THRESHOLD}
 # The random model scores every box near 0.02: below the item's default threshold, above 0.
 EVERY_BOX = {"confidence_threshold": 0.0}
 SMOKE_TEST_PARAMS = {"confidence_threshold": 0.5, "iou_threshold": 0.45, "min_class_value": 1}  # scripts/ sends these
@@ -60,11 +58,11 @@ def base_weights(tmp_path_factory: pytest.TempPathFactory, random_checkpoint: by
 def onnx_model(tmp_path_factory: pytest.TempPathFactory, random_checkpoint: bytes) -> Path:
     from models.retinanet_tree_groups.pipeline import export_onnx
 
-    # The model's own thresholds are 0, so any prediction that keeps nothing was served at another threshold.
+    # The model's own threshold is 0, so any prediction that keeps nothing was served at another threshold.
     onnx_bytes = export_onnx.entrypoint(
         trained_model=random_checkpoint,
         hyperparameters={},
-        serving_metadata={"thresholds": {"tree": 0.0, "tree_group": 0.0}, "windows": BASE_WINDOWS},
+        recommended_inference_params={"confidence_threshold": 0.0},
     )
     path = tmp_path_factory.mktemp("onnx") / "model.onnx"
     path.write_bytes(onnx_bytes)
@@ -76,6 +74,18 @@ def session(onnx_model: Path) -> Any:
     import onnxruntime as ort
 
     return ort.InferenceSession(str(onnx_model), providers=["CPUExecutionProvider"])
+
+
+@pytest.fixture(scope="session")
+def split_info(toy_chips: Path) -> dict[str, Any]:
+    """A split of single chips that don't touch, so each is a mosaic of its own and is predicted in one window. The two
+    test chips lie in 2 x 2 tile blocks that don't touch either, the fewest an interval needs."""
+    names = sorted(p.name for p in toy_chips.glob("*.tif"))
+    sides = {"train": (0, 2, 4, 6), "val": (8, 10), "test": (12, 16)}
+    info: dict[str, Any] = {"strategy": "spatial", "seed": 42, "block_size": 2}
+    for side, picked in sides.items():
+        info |= {f"{side}_chip_names": [names[i] for i in picked], f"{side}_count": len(picked)}
+    return info
 
 
 @pytest.fixture(scope="session")
@@ -99,15 +109,16 @@ def library_calls(monkeypatch: pytest.MonkeyPatch) -> list[tuple[Path, dict[str,
     return calls
 
 
-# Stand-in network outputs: one confident anchor per box, decoding to that box exactly.
-STUB_LOGIT = 6.0  # sigmoid 0.9975, above any threshold the tests serve at
+# Stand-in network outputs: one anchor per box, decoding to that box exactly.
+STUB_SCORES = {"tree": 0.9975, "in_group": 0.9975, "group": 0.9975, "false_group": 0.9975}
 FALSE_GROUP_PX = (10.0, 200.0, 50.0, 250.0)  # a group box no label matches, clear of every tree's centre
 
 
 def _stub_outputs(
-    input_hw: tuple[int, int], boxes_per_class: tuple[np.ndarray, ...], window: Any, scale: Any
+    input_hw: tuple[int, int], boxes_per_class: tuple[list[tuple[Any, float]], ...], window: Any, scale: Any
 ) -> tuple[np.ndarray, np.ndarray]:
-    """`cls_logits` and `bbox_regression` for one window whose decode gives exactly `boxes_per_class` (mosaic px)."""
+    """`cls_logits` and `bbox_regression` for one window whose decode gives exactly the (box in mosaic px, score) pairs
+    of `boxes_per_class`."""
     from fair_trees.decode import make_anchors
     from fair_trees.evaluate import iou_matrix
 
@@ -118,7 +129,7 @@ def _stub_outputs(
     factor = np.array([scale.scale_x, scale.scale_y, scale.scale_x, scale.scale_y], np.float32)
     used: set[int] = set()
     for class_index, boxes in enumerate(boxes_per_class):
-        for box in boxes:
+        for box, score in boxes:
             b = (np.asarray(box, np.float32) - shift) * factor
             i = next(int(k) for k in np.argsort(-iou_matrix(b, anchors)[0]) if int(k) not in used)
             used.add(i)
@@ -130,15 +141,28 @@ def _stub_outputs(
                 np.log(bw / aw),
                 np.log(bh / ah),
             ]
-            cls[0, i, class_index] = STUB_LOGIT
+            cls[0, i, class_index] = np.log(score / (1 - score))
     return cls, reg
 
 
+class StubNetwork:
+    """A network stand-in for the chips of `split_info`: every labelled tree and tree group, one more tree centred in
+    each group, and one group box no label matches. Keyed by the network input, so it serves any window of the serving
+    grids. `scores` sets the score of each kind of box, per split."""
+
+    def __init__(self, windows: dict[bytes, tuple[str, Any]], scores: dict[str, dict[str, float]]) -> None:
+        self._windows, self._scores = windows, scores
+        self.calls = 0
+
+    def __call__(self, batch: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        self.calls += 1
+        split, outputs = self._windows[np.ascontiguousarray(batch, np.float32).tobytes()]
+        return outputs({**STUB_SCORES, **self._scores.get(split, {})})
+
+
 @pytest.fixture(scope="session")
-def stub_run_fn(toy_chips: Path, toy_labels: Path) -> Any:
-    """A network stand-in for the toy chips: every labelled tree and tree group, one more tree centred in each
-    group, and one group box no label matches. Keyed by the network input, so it serves any window of the
-    serving grids."""
+def stub_network(toy_chips: Path, toy_labels: Path, split_info: dict[str, Any]) -> Any:
+    """`StubNetwork`, needing only the scores."""
     from fair_trees.dataset import load_fair_dataset
     from fair_trees.evaluate import region_units
     from fair_trees.preprocess import preprocess_window
@@ -146,25 +170,40 @@ def stub_run_fn(toy_chips: Path, toy_labels: Path) -> Any:
 
     from models.retinanet_tree_groups import pipeline
 
-    regions = load_fair_dataset(sorted(toy_chips.glob("*.tif")), next(toy_labels.glob("*.geojson")))
-    groups = {u.mosaic.rgb.tobytes(): u.gt_boxes for u in region_units(regions, label=2)}
     params = pipeline._serving_params()
-    outputs: dict[bytes, tuple[np.ndarray, np.ndarray]] = {}
-    for unit in region_units(regions, label=1):
-        mosaic, trees, group = unit.mosaic, unit.gt_boxes, groups[unit.mosaic.rgb.tobytes()]
-        side = trees[0, 2] - trees[0, 0]
-        cx, cy = (group[0, 0] + group[0, 2]) / 2, (group[0, 1] + group[0, 3]) / 2
-        in_group = [cx - side / 2, cy - side / 2, cx + side / 2, cy + side / 2]
-        boxes = (np.vstack([trees, [in_group]]), np.vstack([group, [FALSE_GROUP_PX]]))
-        for window_m in (params.window_m, params.group_window_m):
-            for w in _grid(mosaic, params, window_m):
-                batch, scale = preprocess_window(mosaic.rgb[w.y : w.y + w.height, w.x : w.x + w.width])
-                outputs[batch.tobytes()] = _stub_outputs(batch.shape[2:], boxes, w, scale)
+    windows: dict[bytes, tuple[str, Any]] = {}
+    for split in ("train", "val", "test"):
+        chips = [toy_chips / name for name in split_info[f"{split}_chip_names"]]
+        regions = load_fair_dataset(chips, next(toy_labels.glob("*.geojson")))
+        for unit, group_unit in zip(region_units(regions, label=1), region_units(regions, label=2), strict=True):
+            mosaic, trees, group = unit.mosaic, unit.gt_boxes, group_unit.gt_boxes
+            side = trees[0, 2] - trees[0, 0]
+            cx, cy = (group[0, 0] + group[0, 2]) / 2, (group[0, 1] + group[0, 3]) / 2
+            in_group = [cx - side / 2, cy - side / 2, cx + side / 2, cy + side / 2]
+            for window_m in (params.window_m, params.group_window_m):
+                for w in _grid(mosaic, params, window_m):
+                    batch, scale = preprocess_window(mosaic.rgb[w.y : w.y + w.height, w.x : w.x + w.width])
 
-    def run(batch: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        return outputs[np.ascontiguousarray(batch, np.float32).tobytes()]
+                    def outputs(
+                        s: dict[str, float],
+                        hw: tuple[int, int] = batch.shape[2:],
+                        trees: Any = trees,
+                        group: Any = group,
+                        in_group: Any = in_group,
+                        w: Any = w,
+                        scale: Any = scale,
+                    ) -> tuple[np.ndarray, np.ndarray]:
+                        tree_boxes = [*((box, s["tree"]) for box in trees), (in_group, s["in_group"])]
+                        group_boxes = [*((box, s["group"]) for box in group), (FALSE_GROUP_PX, s["false_group"])]
+                        return _stub_outputs(hw, (tree_boxes, group_boxes), w, scale)
 
-    return run
+                    windows[batch.tobytes()] = (split, outputs)
+    return lambda **scores: StubNetwork(windows, scores)
+
+
+@pytest.fixture(scope="session")
+def stub_run_fn(stub_network: Any) -> StubNetwork:
+    return stub_network()
 
 
 class _StubSession:
@@ -191,11 +230,6 @@ def _split(chips: Path, labels: Path, hyperparameters: dict[str, Any]) -> dict[s
     )
 
 
-def _block(name: str) -> tuple[int, int]:
-    x, y, _ = parse_oam_name(name)
-    return x // 4, y // 4
-
-
 def _state(checkpoint: bytes) -> dict[str, torch.Tensor]:
     return torch.load(io.BytesIO(checkpoint), map_location="cpu", weights_only=True)
 
@@ -203,22 +237,26 @@ def _state(checkpoint: bytes) -> dict[str, torch.Tensor]:
 def test_split_dataset(toy_chips: Path, toy_labels: Path, base_hyperparameters: dict[str, Any]) -> None:
     info = _split(toy_chips, toy_labels, base_hyperparameters)
 
-    assert info.keys() >= SPLIT_INFO_KEYS
-    assert info["strategy"] == "spatial"
-    assert info["train_count"] > 0
-    assert info["val_count"] > 0
-    assert info["train_count"] + info["val_count"] == len(list(toy_chips.glob("*.tif")))
-    # The share the split gave, not the requested one: whole blocks move, so the two differ.
-    assert info["val_ratio"] == info["val_count"] / (info["train_count"] + info["val_count"])
-    assert info["val_ratio"] != base_hyperparameters.get("val_ratio", 0.2)
-    assert {_block(n) for n in info["train_chip_names"]}.isdisjoint(_block(n) for n in info["val_chip_names"])
+    sides = [info[f"{side}_chip_names"] for side in ("train", "val", "test")]
+    assert [info[f"{side}_count"] for side in ("train", "val", "test")] == [len(side) for side in sides]
+    assert all(sides)
+    assert sum(len(side) for side in sides) + info["left_out_count"] == len(list(toy_chips.glob("*.tif")))
+    assert info["strategy"] == "spatial" and info["seed"] >= 42
+    # Apart: no shared chip, and no train or val chip within the gap around a test chip.
+    columns = [{parse_oam_name(name)[0] for name in side} for side in sides]
+    assert columns[0].isdisjoint(columns[1])
+    assert min(abs(x - test) for x in columns[0] | columns[1] for test in columns[2]) > info["gap_tiles"] >= 1
     assert _split(toy_chips, toy_labels, base_hyperparameters) == info
 
 
-def test_split_refuses_an_empty_side(toy_chips: Path, toy_labels: Path, base_hyperparameters: dict[str, Any]) -> None:
-    # One block holds every chip, so the split cannot give validation any.
-    with pytest.raises(ValueError, match=r"\d+ chips in train and \d+ in validation with block_size 32"):
-        _split(toy_chips, toy_labels, {**base_hyperparameters, "block_size": 32})
+def test_split_refuses_a_dataset_too_small(
+    toy_chips: Path, toy_labels: Path, base_hyperparameters: dict[str, Any], tmp_path: Path
+) -> None:
+    for chip in sorted(toy_chips.glob("*.tif"))[:6]:
+        shutil.copy(chip, tmp_path)
+
+    with pytest.raises(ValueError, match="label a larger area"):
+        _split(tmp_path, toy_labels, base_hyperparameters)
 
 
 def test_split_dataset_counts_only_oam_named_chips(
@@ -228,11 +266,8 @@ def test_split_dataset_counts_only_oam_named_chips(
     shutil.copytree(toy_chips, chips)
     shutil.copyfile(next(toy_chips.glob("*.tif")), chips / "extra.tif")
 
-    info = _split(chips, toy_labels, base_hyperparameters)
-
     # The library does not read a chip whose name is not OAM-x-y-z.
-    assert info["train_count"] + info["val_count"] == len(list(toy_chips.glob("*.tif")))
-    assert "extra.tif" not in info["train_chip_names"] + info["val_chip_names"]
+    assert _split(chips, toy_labels, base_hyperparameters) == _split(toy_chips, toy_labels, base_hyperparameters)
 
 
 def test_train_model(
@@ -241,11 +276,14 @@ def test_train_model(
     base_weights: str,
     random_checkpoint: bytes,
     base_hyperparameters: dict[str, Any],
+    split_info: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from models.retinanet_tree_groups.pipeline import train_model
+    from models.retinanet_tree_groups import pipeline
 
-    split_info = _split(toy_chips, toy_labels, base_hyperparameters)
-    checkpoint, serving_metadata, point_crowns = train_model.entrypoint(
+    logged: list[dict[str, Any]] = []
+    monkeypatch.setattr(pipeline, "log_metadata", lambda metadata: logged.append(metadata))
+    checkpoint, point_crowns = pipeline.train_model.entrypoint(
         dataset_chips={"image": str(toy_chips)},
         dataset_labels=str(toy_labels),
         base_model_weights=base_weights,
@@ -255,31 +293,83 @@ def test_train_model(
     )
 
     assert isinstance(checkpoint, bytes)
-    trained, base = _state(checkpoint), _state(random_checkpoint)
-    assert trained.keys() == base.keys()
-    assert checkpoint_num_classes(trained) == 2
-    # trainable_layers 0 (the item's default) keeps the backbone frozen; the heads train.
-    assert torch.equal(trained["backbone.body.layer4.2.conv3.weight"], base["backbone.body.layer4.2.conv3.weight"])
-    assert not torch.equal(
-        trained["head.classification_head.cls_logits.weight"], base["head.classification_head.cls_logits.weight"]
-    )
-    assert serving_metadata["windows"] == BASE_WINDOWS
-    # Validation picks another threshold for both classes; the model carries the item's default, the one fAIr serves.
-    assert PICKED_THRESHOLD != DEFAULT_THRESHOLD
-    assert serving_metadata["thresholds"] == {"tree": DEFAULT_THRESHOLD, "tree_group": DEFAULT_THRESHOLD}
+    returned, base = _state(checkpoint), _state(random_checkpoint)
+    assert checkpoint_num_classes(returned) == 2
+    # One epoch teaches the random model nothing: no val label is found before or after, so the base weights come back.
+    assert returned.keys() == base.keys()
+    assert all(torch.equal(returned[key], base[key]) for key in base)
+    assert logged == [{"fair/finetune_reverted_to_baseline": True, "fair/finetune_delta": 0.0}]
     # Every toy tree point has a diameter, so the library sizes none.
     assert point_crowns == {}
 
 
-def _stub_fine_tune(best: Path, point_crowns: Path | None = None) -> tuple[list[Any], Any]:
+def _stub_fine_tune(best: Path, **result: Any) -> tuple[list[Any], Any]:
     """A `fine_tune` stand-in returning `best` as the best checkpoint, and the calls it got."""
     calls: list[tuple[tuple[Any, ...], dict[str, Any]]] = []
+    fields = {
+        "best_checkpoint": best,
+        "history": [],
+        "point_crowns": None,
+        "best_epoch": 0,
+        "start_metrics": {"val/f1_max": 0.0},
+    }
 
     def fine_tune(*args: Any, **kwargs: Any) -> Any:
         calls.append((args, kwargs))
-        return type("Result", (), {"best_checkpoint": best, "history": [], "point_crowns": point_crowns})()
+        return type("Result", (), {**fields, **result})()
 
     return calls, fine_tune
+
+
+@pytest.mark.parametrize(
+    ("best_epoch", "metadata"),
+    [
+        pytest.param(1, [], id="an-epoch-beats-the-base"),
+        pytest.param(
+            None,
+            [{"fair/finetune_reverted_to_baseline": True, "fair/finetune_delta": pytest.approx(-0.1)}],
+            id="no-epoch-beats-the-base",
+        ),
+    ],
+)
+def test_train_model_logs_when_the_base_is_kept(
+    best_epoch: int | None,
+    metadata: list[dict[str, Any]],
+    toy_chips: Path,
+    toy_labels: Path,
+    base_weights: str,
+    base_hyperparameters: dict[str, Any],
+    split_info: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    import mlflow
+
+    from models.retinanet_tree_groups import pipeline
+
+    best = tmp_path / "best.pt"
+    best.write_bytes(b"what the library kept")
+    losses = {"train/loss_cls": 1.0, "train/loss_reg": 1.0, "val/loss_cls": 1.0, "val/loss_reg": 1.0}
+    history = [{**losses, "val/f1_max": f1} for f1 in (0.2, 0.4)]
+    _, fine_tune = _stub_fine_tune(best, history=history, best_epoch=best_epoch, start_metrics={"val/f1_max": 0.5})
+    monkeypatch.setattr("fair_trees.train.fine_tune", fine_tune)
+    logged: list[dict[str, Any]] = []
+    monkeypatch.setattr(pipeline, "log_metadata", lambda metadata: logged.append(metadata))
+    metrics: dict[str, float] = {}
+    monkeypatch.setattr(mlflow, "log_metric", lambda key, value, **_: metrics.update({key: value}))
+
+    checkpoint, _ = pipeline.train_model.entrypoint(
+        dataset_chips={"image": str(toy_chips)},
+        dataset_labels=str(toy_labels),
+        base_model_weights=base_weights,
+        hyperparameters=base_hyperparameters,
+        split_info=split_info,
+        num_classes=2,
+    )
+
+    assert checkpoint == b"what the library kept"
+    assert logged == metadata
+    assert metrics == {"base_val_f1_max": 0.5}
 
 
 def test_train_model_passes_every_hyperparameter(
@@ -288,6 +378,7 @@ def test_train_model_passes_every_hyperparameter(
     base_weights: str,
     random_checkpoint: bytes,
     base_hyperparameters: dict[str, Any],
+    split_info: dict[str, Any],
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
@@ -302,17 +393,25 @@ def test_train_model_passes_every_hyperparameter(
         dataset_labels=str(toy_labels),
         base_model_weights=base_weights,
         hyperparameters=base_hyperparameters,
-        split_info=_split(toy_chips, toy_labels, base_hyperparameters),
+        split_info=split_info,
         num_classes=2,
     )
 
-    # Without it the library validates, picks thresholds and stops early at its own defaults (overlap 0.5).
+    # Without it the library validates and stops early at its own defaults (overlap 0.5).
     [(args, kwargs)] = calls
     assert kwargs["val_params"] == pipeline._serving_params()
     # Every key fAIr sends, and the class count: the library reads the training keys it knows and skips the rest.
     assert args[3] == {**base_hyperparameters, "num_classes": 2}
     # The library sizes bare tree points only when fewer than half of them have a diameter.
     assert kwargs["point_crowns"] is True
+    # A detection fAIr would show and no label covers is an ignore zone, not background.
+    assert kwargs["crown_ignore_score"] == DEFAULT_THRESHOLD
+    assert kwargs["keep_start"] is True
+    # Each side gets its own chips; the test chips are named as such only.
+    given = {"train": args[0], "val": args[1], "test": kwargs["test_chips"]}
+    assert {side: [chip.name for chip in chips] for side, chips in given.items()} == {
+        side: split_info[f"{side}_chip_names"] for side in given
+    }
 
 
 def test_train_model_returns_sized_labels(
@@ -321,6 +420,7 @@ def test_train_model_returns_sized_labels(
     base_weights: str,
     random_checkpoint: bytes,
     base_hyperparameters: dict[str, Any],
+    split_info: dict[str, Any],
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
@@ -335,15 +435,15 @@ def test_train_model_returns_sized_labels(
     stats = {"points": 18, "matched": 12}
     for name, content in (("labels", sized), ("ignore", ignore), ("stats", stats)):
         (folder / f"{name}.{'json' if name == 'stats' else 'geojson'}").write_text(json.dumps(content))
-    _, fine_tune = _stub_fine_tune(best, folder)
+    _, fine_tune = _stub_fine_tune(best, point_crowns=folder)
     monkeypatch.setattr("fair_trees.train.fine_tune", fine_tune)
 
-    _, _, point_crowns = pipeline.train_model.entrypoint(
+    _, point_crowns = pipeline.train_model.entrypoint(
         dataset_chips={"image": str(toy_chips)},
         dataset_labels=str(toy_labels),
         base_model_weights=base_weights,
         hyperparameters=base_hyperparameters,
-        split_info=_split(toy_chips, toy_labels, base_hyperparameters),
+        split_info=split_info,
         num_classes=2,
     )
 
@@ -351,29 +451,37 @@ def test_train_model_returns_sized_labels(
     assert point_crowns == {"labels": sized, "ignore": ignore, "stats": stats}
 
 
+@pytest.fixture(scope="session")
+def tree_labels(toy_labels: Path, tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """The toy labels without the tree groups, as most OSM tree data is."""
+    collection = json.loads((toy_labels / "labels.geojson").read_text())
+    collection["features"] = [f for f in collection["features"] if f["properties"]["tags"]["natural"] == "tree"]
+    path = tmp_path_factory.mktemp("tree_labels") / "labels.geojson"
+    path.write_text(json.dumps(collection))
+    return path
+
+
 def test_train_model_on_tree_only_data_keeps_tree_group(
-    toy_chips: Path, toy_labels: Path, base_weights: str, base_hyperparameters: dict[str, Any], tmp_path: Path
+    toy_chips: Path,
+    tree_labels: Path,
+    base_weights: str,
+    base_hyperparameters: dict[str, Any],
+    split_info: dict[str, Any],
 ) -> None:
     from models.retinanet_tree_groups.pipeline import train_model
 
-    collection = json.loads((toy_labels / "labels.geojson").read_text())
-    collection["features"] = [f for f in collection["features"] if f["properties"]["tags"]["natural"] == "tree"]
-    labels = tmp_path / "labels.geojson"
-    labels.write_text(json.dumps(collection))
     hyperparameters = {**base_hyperparameters, "batch_size": 2}
 
-    checkpoint, serving_metadata, _ = train_model.entrypoint(
+    checkpoint, _ = train_model.entrypoint(
         dataset_chips={"image": str(toy_chips)},
-        dataset_labels=str(labels),
+        dataset_labels=str(tree_labels),
         base_model_weights=base_weights,
         hyperparameters=hyperparameters,
-        split_info=_split(toy_chips, labels, hyperparameters),
+        split_info=split_info,
         num_classes=2,
     )
 
     assert checkpoint_num_classes(_state(checkpoint)) == 2
-    assert serving_metadata["thresholds"] == {"tree": DEFAULT_THRESHOLD, "tree_group": DEFAULT_THRESHOLD}
-    assert serving_metadata["windows"] == BASE_WINDOWS
 
 
 def test_train_model_logs_loss_history(
@@ -381,6 +489,7 @@ def test_train_model_logs_loss_history(
     toy_labels: Path,
     base_weights: str,
     base_hyperparameters: dict[str, Any],
+    split_info: dict[str, Any],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     import fair_trees.train
@@ -403,7 +512,7 @@ def test_train_model_logs_loss_history(
         dataset_labels=str(toy_labels),
         base_model_weights=base_weights,
         hyperparameters=hyperparameters,
-        split_info=_split(toy_chips, toy_labels, hyperparameters),
+        split_info=split_info,
         num_classes=2,
     )
 
@@ -415,35 +524,90 @@ def test_train_model_logs_loss_history(
         assert val_loss == row["val/loss_cls"] + row["val/loss_reg"]
 
 
-def test_evaluate_model(
+def _evaluate(
     toy_chips: Path,
-    toy_labels: Path,
-    random_checkpoint: bytes,
+    labels: Path,
+    split_info: dict[str, Any],
     base_weights: str,
-    base_hyperparameters: dict[str, Any],
-) -> None:
+    trained_model: bytes,
+    params: dict[str, Any] = DEFAULT_PARAMS,
+    point_crowns: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     from models.retinanet_tree_groups.pipeline import evaluate_model
 
-    split_info = _split(toy_chips, toy_labels, base_hyperparameters)
-    metrics = evaluate_model.entrypoint(
-        trained_model=random_checkpoint,
+    return evaluate_model.entrypoint(
+        trained_model=trained_model,
         dataset_chips={"image": str(toy_chips)},
-        dataset_labels=str(toy_labels),
-        hyperparameters=base_hyperparameters,
+        dataset_labels=str(labels),
+        hyperparameters={},
         split_info=split_info,
         base_model_weights=base_weights,
+        recommended_inference_params=params,
         class_names=["tree", "tree_group"],
+        point_crowns=point_crowns,
     )
+
+
+@pytest.fixture()
+def baseline(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
+    """The metrics `evaluate_model` logs for the base model."""
+    from models.retinanet_tree_groups import pipeline
+
+    logged: list[dict[str, Any]] = []
+    monkeypatch.setattr(pipeline, "log_baseline_metrics", logged.append)
+    return logged
+
+
+@pytest.fixture()
+def intervals(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
+    """The intervals `evaluate_model` logs."""
+    from models.retinanet_tree_groups import pipeline
+
+    logged: list[dict[str, Any]] = []
+    monkeypatch.setattr(pipeline, "log_metric_intervals", logged.append)
+    return logged
+
+
+@pytest.fixture()
+def fine_tuned_stub(monkeypatch: pytest.MonkeyPatch, stub_run_fn: StubNetwork) -> list[Any]:
+    """The fine-tuned model (built from the checkpoint's bytes) is the stand-in that finds every label; the base model
+    (built from its file) stays the random one. Holds what each model was built from."""
+    import fair_trees.train
+
+    class StubModel:
+        def eval(self) -> "StubModel":
+            return self
+
+    stub_model = StubModel()
+    real_build_model, real_run_fn = fair_trees.train.build_model, fair_trees.train.torch_run_fn
+    built_from: list[Any] = []
+
+    def build_model(weights: Any, **kwargs: Any) -> Any:
+        built_from.append(weights)
+        return stub_model if isinstance(weights, bytes) else real_build_model(weights, **kwargs)
+
+    def torch_run_fn(model: Any, device: Any) -> Any:
+        return stub_run_fn if model is stub_model else real_run_fn(model, device)
+
+    monkeypatch.setattr("fair_trees.train.build_model", build_model)
+    monkeypatch.setattr("fair_trees.train.torch_run_fn", torch_run_fn)
+    return built_from
+
+
+def test_evaluate_model(
+    toy_chips: Path, toy_labels: Path, random_checkpoint: bytes, base_weights: str, split_info: dict[str, Any]
+) -> None:
+    metrics = _evaluate(toy_chips, toy_labels, split_info, base_weights, random_checkpoint)
 
     assert set(metrics) == METRIC_KEYS
     for key, value in metrics.items():
-        if key.startswith("val_"):
+        if key in COUNT_KEYS:
             assert type(value) is int, key
         else:
             assert type(value) is float and 0.0 <= value <= 1.0, key
-    # Scored on the val chips only.
-    assert metrics["val_trees"] == TREES_PER_CHIP * split_info["val_count"]
-    assert metrics["val_tree_groups"] == GROUPS_PER_CHIP * split_info["val_count"]
+    # Scored on the test chips only.
+    assert metrics["test_trees"] == TREES_PER_CHIP * split_info["test_count"]
+    assert metrics["test_tree_groups"] == GROUPS_PER_CHIP * split_info["test_count"]
 
 
 def test_evaluate_model_scores_each_class_against_its_own_labels(
@@ -451,80 +615,71 @@ def test_evaluate_model_scores_each_class_against_its_own_labels(
     toy_labels: Path,
     random_checkpoint: bytes,
     base_weights: str,
-    base_hyperparameters: dict[str, Any],
-    stub_run_fn: Any,
-    monkeypatch: pytest.MonkeyPatch,
+    split_info: dict[str, Any],
+    fine_tuned_stub: list[Any],
 ) -> None:
-    from models.retinanet_tree_groups.pipeline import evaluate_model
+    metrics = _evaluate(toy_chips, toy_labels, split_info, base_weights, random_checkpoint)
 
-    monkeypatch.setattr("fair_trees.train.torch_run_fn", lambda model, device: stub_run_fn)
-    split_info = _split(toy_chips, toy_labels, base_hyperparameters)
-    metrics = evaluate_model.entrypoint(
-        trained_model=random_checkpoint,
-        dataset_chips={"image": str(toy_chips)},
-        dataset_labels=str(toy_labels),
-        hyperparameters=base_hyperparameters,
-        split_info=split_info,
-        base_model_weights=base_weights,
-    )
-
-    # Every labelled tree is found, and the extra tree lies in a labelled group, where trees are not scored.
+    # Every labelled tree is found, and the extra tree lies in a labelled group, where boxes are not scored.
     assert (metrics["precision_tree"], metrics["recall_tree"], metrics["f1_tree"]) == (1.0, 1.0, 1.0)
+    # The point score leaves nothing out: that extra tree claims no point.
+    assert (metrics["point_precision_tree"], metrics["point_recall_tree"]) == (0.75, 1.0)
+    assert metrics["point_f1_tree"] == round(6 / 7, 4)
     # Every labelled group is found, next to one false group per chip.
     assert (metrics["precision_tree_group"], metrics["recall_tree_group"]) == (0.5, 1.0)
     assert metrics["f1_tree_group"] == round(2 / 3, 4)
-    assert metrics["val_trees"] == TREES_PER_CHIP * split_info["val_count"]
-    assert metrics["val_tree_groups"] == GROUPS_PER_CHIP * split_info["val_count"]
 
 
-def test_evaluate_model_scores_on_sized_labels(
+def test_evaluate_model_scores_boxes_on_sized_labels_and_points_on_the_original(
     toy_chips: Path,
     toy_labels: Path,
     random_checkpoint: bytes,
     base_weights: str,
-    base_hyperparameters: dict[str, Any],
-    stub_run_fn: Any,
-    monkeypatch: pytest.MonkeyPatch,
+    split_info: dict[str, Any],
+    baseline: list[dict[str, Any]],
+    fine_tuned_stub: list[Any],
 ) -> None:
-    import fair_trees.dataset
-
-    from models.retinanet_tree_groups import pipeline
-
     collection = json.loads((toy_labels / "labels.geojson").read_text())
     # The sized labels keep one tree per chip; the ignore zones are the groups.
     trees = [f for f in collection["features"] if f["properties"]["tags"]["natural"] == "tree"]
     groups = [f for f in collection["features"] if f["properties"]["tags"]["natural"] == "tree_group"]
     point_crowns = {
-        "labels": {"type": "FeatureCollection", "features": trees[::TREES_PER_CHIP] + groups},
+        "labels": {"type": "FeatureCollection", "features": trees[::TREES_PER_CHIP]},
         "ignore": {"type": "FeatureCollection", "features": groups},
         "stats": {},
     }
-    real_load = fair_trees.dataset.load_fair_dataset
-    loaded: list[tuple[Any, Any]] = []
 
-    def load_fair_dataset(chips: Any, labels_path: Path, **kwargs: Any) -> Any:
-        ignore_path = kwargs.get("ignore_path")
-        loaded.append((json.loads(labels_path.read_text()), ignore_path and json.loads(Path(ignore_path).read_text())))
-        return real_load(chips, labels_path, **kwargs)
+    metrics = _evaluate(toy_chips, toy_labels, split_info, base_weights, random_checkpoint, point_crowns=point_crowns)
 
-    monkeypatch.setattr("fair_trees.dataset.load_fair_dataset", load_fair_dataset)
-    monkeypatch.setattr("fair_trees.train.torch_run_fn", lambda model, device: stub_run_fn)
-    baseline: list[dict[str, Any]] = []
-    monkeypatch.setattr(pipeline, "log_baseline_metrics", baseline.append)
-    split_info = _split(toy_chips, toy_labels, base_hyperparameters)
-    metrics = pipeline.evaluate_model.entrypoint(
-        trained_model=random_checkpoint,
-        dataset_chips={"image": str(toy_chips)},
-        dataset_labels=str(toy_labels),
-        hyperparameters=base_hyperparameters,
-        split_info=split_info,
-        base_model_weights=base_weights,
-        point_crowns=point_crowns,
-    )
+    # One labelled box per test chip, for the fine-tuned model and the base alike, and the extra tree is ignored.
+    assert metrics["test_trees"] == baseline[0]["test_trees"] == split_info["test_count"]
+    assert (metrics["precision_tree"], metrics["recall_tree"]) == (round(1 / 3, 4), 1.0)
+    # All three original points, and no ignore zone.
+    assert (metrics["point_precision_tree"], metrics["point_recall_tree"]) == (0.75, 1.0)
 
-    assert loaded == [(point_crowns["labels"], point_crowns["ignore"])]
-    # One labelled tree per val chip, for the fine-tuned model and the base alike.
-    assert metrics["val_trees"] == baseline[0]["val_trees"] == split_info["val_count"]
+
+def test_evaluate_model_without_tree_labels_scores_trees_zero(
+    toy_chips: Path,
+    toy_labels: Path,
+    random_checkpoint: bytes,
+    base_weights: str,
+    split_info: dict[str, Any],
+    intervals: list[dict[str, Any]],
+    fine_tuned_stub: list[Any],
+    tmp_path: Path,
+) -> None:
+    collection = json.loads((toy_labels / "labels.geojson").read_text())
+    collection["features"] = [f for f in collection["features"] if f["properties"]["tags"]["natural"] == "tree_group"]
+    labels = tmp_path / "labels.geojson"
+    labels.write_text(json.dumps(collection))
+
+    metrics = _evaluate(toy_chips, labels, split_info, base_weights, random_checkpoint)
+
+    assert set(metrics) == METRIC_KEYS
+    assert {metrics[key] for key in METRIC_KEYS if key.endswith("_tree") or key == "test_trees"} == {0}
+    assert metrics["recall_tree_group"] == 1.0
+    # The groups keep their intervals.
+    assert set(intervals[0]["metrics"]) == {"precision_tree_group", "recall_tree_group", "f1_tree_group"}
 
 
 def test_evaluate_model_logs_baseline(
@@ -532,57 +687,167 @@ def test_evaluate_model_logs_baseline(
     toy_labels: Path,
     base_weights: str,
     random_checkpoint: bytes,
-    base_hyperparameters: dict[str, Any],
-    stub_run_fn: Any,
-    monkeypatch: pytest.MonkeyPatch,
+    split_info: dict[str, Any],
+    baseline: list[dict[str, Any]],
+    fine_tuned_stub: list[Any],
 ) -> None:
-    import fair_trees.train
+    metrics = _evaluate(toy_chips, toy_labels, split_info, base_weights, random_checkpoint)
 
-    from models.retinanet_tree_groups import pipeline
-
-    # The fine-tuned model (built from the checkpoint's bytes) is the stand-in that finds every label; the base
-    # model (built from its file) is the random one.
-    class StubModel:
-        def eval(self) -> "StubModel":
-            return self
-
-    stub_model = StubModel()
-    real_build_model = fair_trees.train.build_model
-    built_from: list[Any] = []
-
-    def build_model(weights: Any, **kwargs: Any) -> Any:
-        built_from.append(weights)
-        return stub_model if isinstance(weights, bytes) else real_build_model(weights, **kwargs)
-
-    monkeypatch.setattr("fair_trees.train.build_model", build_model)
-    real_run_fn = fair_trees.train.torch_run_fn
-
-    def torch_run_fn(model: Any, device: Any) -> Any:
-        return stub_run_fn if model is stub_model else real_run_fn(model, device)
-
-    monkeypatch.setattr("fair_trees.train.torch_run_fn", torch_run_fn)
-    baseline: list[dict[str, Any]] = []
-    monkeypatch.setattr(pipeline, "log_baseline_metrics", baseline.append)
-    split_info = _split(toy_chips, toy_labels, base_hyperparameters)
-    metrics = pipeline.evaluate_model.entrypoint(
-        trained_model=random_checkpoint,
-        dataset_chips={"image": str(toy_chips)},
-        dataset_labels=str(toy_labels),
-        hyperparameters=base_hyperparameters,
-        split_info=split_info,
-        base_model_weights=base_weights,
-    )
-
-    assert built_from == [random_checkpoint, Path(base_weights)]
+    assert fine_tuned_stub == [random_checkpoint, Path(base_weights)]
     [base] = baseline
     assert base.keys() == metrics.keys() == METRIC_KEYS
-    # Scored on the same val chips: the same label counts.
-    assert {k: v for k, v in base.items() if k.startswith("val_")} == {
-        k: v for k, v in metrics.items() if k.startswith("val_")
-    }
+    # Scored on the same test chips: the same label counts.
+    assert {key: base[key] for key in COUNT_KEYS} == {key: metrics[key] for key in COUNT_KEYS}
     # The base model's own scores, not the fine-tuned model's: the random model scores below the threshold.
-    assert metrics["recall_tree"] == 1.0
-    assert base["recall_tree"] == 0.0
+    assert metrics["recall_tree"] == metrics["point_recall_tree"] == 1.0
+    assert base["recall_tree"] == base["point_recall_tree"] == 0.0
+
+
+def test_evaluate_model_scores_each_model_at_its_own_threshold(
+    toy_chips: Path,
+    toy_labels: Path,
+    base_weights: str,
+    random_checkpoint: bytes,
+    split_info: dict[str, Any],
+    baseline: list[dict[str, Any]],
+    stub_network: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The same network for both models: only the threshold can part their scores.
+    network = stub_network(test={"tree": 0.3, "group": 0.3})
+    monkeypatch.setattr("fair_trees.train.torch_run_fn", lambda model, device: network)
+
+    metrics = _evaluate(
+        toy_chips, toy_labels, split_info, base_weights, random_checkpoint, params={"confidence_threshold": 0.4}
+    )
+
+    assert (metrics["recall_tree"], metrics["recall_tree_group"], metrics["point_recall_tree"]) == (0.0, 0.0, 0.0)
+    [base] = baseline
+    assert (base["recall_tree"], base["recall_tree_group"], base["point_recall_tree"]) == (1.0, 1.0, 1.0)
+
+
+@pytest.mark.parametrize("groups", [1, 2])
+def test_evaluate_model_logs_intervals(
+    groups: int,
+    toy_chips: Path,
+    toy_labels: Path,
+    base_weights: str,
+    random_checkpoint: bytes,
+    split_info: dict[str, Any],
+    intervals: list[dict[str, Any]],
+    fine_tuned_stub: list[Any],
+) -> None:
+    info = {**split_info, "test_chip_names": split_info["test_chip_names"][:groups]}
+
+    metrics = _evaluate(toy_chips, toy_labels, info, base_weights, random_checkpoint)
+
+    [logged] = intervals
+    assert (logged["blocks"], logged["groups"], logged["block_size"]) == (groups, groups, 2)
+    # One group of blocks says nothing about the spread. Two equal ones have none.
+    scored = METRIC_KEYS - COUNT_KEYS if groups == 2 else set()
+    assert logged["metrics"] == {key: [metrics[key], metrics[key]] for key in scored}
+    assert logged["change"].keys() == scored
+
+
+def _tune(
+    network: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    toy_chips: Path,
+    labels: Path,
+    split_info: dict[str, Any],
+    point_crowns: dict[str, Any] | None = None,
+) -> float:
+    from models.retinanet_tree_groups.pipeline import tune_postprocess
+
+    monkeypatch.setattr("fair_trees.train.build_model", lambda *_, **__: torch.nn.Identity())
+    monkeypatch.setattr("fair_trees.train.torch_run_fn", lambda model, device: network)
+    params = tune_postprocess.entrypoint(
+        trained_model=b"",
+        dataset_chips={"image": str(toy_chips)},
+        dataset_labels=str(labels),
+        split_info=split_info,
+        point_crowns=point_crowns,
+    )
+    assert params.keys() == {"confidence_threshold"}
+    # What promotion checks before it makes the value the local model's default.
+    assert validate_hyperparameters(params, pystac.Item.from_dict(ITEM)) == []
+    return params["confidence_threshold"]
+
+
+FAINT = {"tree": 0.16, "group": 0.16}  # labelled objects that the default threshold hides
+NONE_FOUND = dict.fromkeys(STUB_SCORES, 0.01)
+
+
+@pytest.mark.parametrize(
+    ("train", "val", "expected"),
+    [
+        # 0.05 to 0.15 all find everything; the nearest to the default is returned.
+        pytest.param(FAINT, FAINT, 0.15, id="both-prefer-lower"),
+        pytest.param({"false_group": 0.3}, {"false_group": 0.3}, 0.3, id="both-prefer-higher"),
+        # On val the lower threshold only lets the false group in.
+        pytest.param(FAINT, {"false_group": 0.16}, DEFAULT_THRESHOLD, id="val-disagrees"),
+        pytest.param(FAINT, {}, DEFAULT_THRESHOLD, id="val-is-level"),
+        pytest.param(NONE_FOUND, NONE_FOUND, DEFAULT_THRESHOLD, id="nothing-found"),
+    ],
+)
+def test_tune_postprocess_keeps_a_threshold_that_val_confirms(
+    train: dict[str, float],
+    val: dict[str, float],
+    expected: float,
+    toy_chips: Path,
+    toy_labels: Path,
+    split_info: dict[str, Any],
+    stub_network: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    network = stub_network(train=train, val=val)
+
+    assert _tune(network, monkeypatch, toy_chips, toy_labels, split_info) == expected
+
+
+def test_tune_postprocess_predicts_each_class_once(
+    toy_chips: Path,
+    toy_labels: Path,
+    tree_labels: Path,
+    split_info: dict[str, Any],
+    stub_network: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    chips = split_info["train_count"] + split_info["val_count"]
+    both, trees = (stub_network(train=FAINT, val=FAINT) for _ in range(2))
+    _tune(both, monkeypatch, toy_chips, toy_labels, split_info)
+    _tune(trees, monkeypatch, toy_chips, tree_labels, split_info)
+
+    # One window per chip and labelled class, however many thresholds are tried.
+    assert (both.calls, trees.calls) == (2 * chips, chips)
+
+
+def test_tune_postprocess_fits_sized_trees_on_the_original_points(
+    toy_chips: Path,
+    toy_labels: Path,
+    tree_labels: Path,
+    split_info: dict[str, Any],
+    stub_network: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    features = json.loads((toy_labels / "labels.geojson").read_text())["features"]
+    groups = [f for f in features if f["properties"]["tags"]["natural"] == "tree_group"]
+    point_crowns = {
+        "labels": json.loads(tree_labels.read_text()),
+        "ignore": {"type": "FeatureCollection", "features": groups},
+        "stats": {},
+    }
+    network = stub_network(train={"in_group": 0.21}, val={"in_group": 0.21})
+
+    # Against the sized boxes the extra tree lies in an ignore zone and any threshold is right. It claims no point.
+    assert _tune(network, monkeypatch, toy_chips, tree_labels, split_info, point_crowns) == 0.225
+
+
+def test_tuned_thresholds_hold_the_default() -> None:
+    from models.retinanet_tree_groups.pipeline import TUNED_THRESHOLDS
+
+    assert DEFAULT_THRESHOLD in TUNED_THRESHOLDS
+    assert (min(TUNED_THRESHOLDS), max(TUNED_THRESHOLDS)) == (0.05, 0.5)
 
 
 def test_training_pipeline_scores_the_base_weights(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -598,7 +863,8 @@ def test_training_pipeline_scores_the_base_weights(monkeypatch: pytest.MonkeyPat
         return step
 
     monkeypatch.setattr(pipeline, "split_dataset", record("split_dataset", "split"))
-    monkeypatch.setattr(pipeline, "train_model", record("train_model", ("model", "serving", "crowns")))
+    monkeypatch.setattr(pipeline, "train_model", record("train_model", ("model", "crowns")))
+    monkeypatch.setattr(pipeline, "tune_postprocess", record("tune_postprocess", "tuned"))
     monkeypatch.setattr(pipeline, "evaluate_model", record("evaluate_model", "metrics"))
     monkeypatch.setattr(pipeline, "export_onnx", record("export_onnx", "onnx"))
     pipeline.training_pipeline.entrypoint(
@@ -612,7 +878,10 @@ def test_training_pipeline_scores_the_base_weights(monkeypatch: pytest.MonkeyPat
     assert calls["evaluate_model"]["base_model_weights"] == "base.pt"
     assert calls["evaluate_model"]["trained_model"] == "model"
     assert calls["evaluate_model"]["split_info"] == "split"
-    assert calls["evaluate_model"]["point_crowns"] == "crowns"
+    assert calls["evaluate_model"]["point_crowns"] == calls["tune_postprocess"]["point_crowns"] == "crowns"
+    assert calls["tune_postprocess"]["trained_model"] == "model"
+    assert calls["evaluate_model"]["recommended_inference_params"] == "tuned"
+    assert calls["export_onnx"]["recommended_inference_params"] == "tuned"
 
 
 def test_export_onnx(random_checkpoint: bytes, base_hyperparameters: dict[str, Any]) -> None:
@@ -621,18 +890,18 @@ def test_export_onnx(random_checkpoint: bytes, base_hyperparameters: dict[str, A
 
     from models.retinanet_tree_groups.pipeline import export_onnx
 
-    thresholds = {"tree": 0.2, "tree_group": 0.15}
     onnx_bytes = export_onnx.entrypoint(
         trained_model=random_checkpoint,
         hyperparameters=base_hyperparameters,
-        serving_metadata={"thresholds": thresholds, "windows": BASE_WINDOWS},
+        recommended_inference_params={"confidence_threshold": 0.3},
     )
 
     assert isinstance(onnx_bytes, bytes)
     proto = onnx.load_from_string(onnx_bytes)
     onnx.checker.check_model(proto)
     metadata = {entry.key: json.loads(entry.value) for entry in proto.metadata_props}
-    assert metadata[THRESHOLDS_KEY] == thresholds
+    # fAIr sends the threshold of the model's item; the file agrees with it for anyone who uses the file alone.
+    assert metadata[THRESHOLDS_KEY] == {"tree": 0.3, "tree_group": 0.3}
     assert metadata[WINDOWS_KEY] == BASE_WINDOWS
 
     session = ort.InferenceSession(onnx_bytes, providers=["CPUExecutionProvider"])
@@ -646,7 +915,7 @@ def test_scoring_settings_are_the_items_inference_defaults() -> None:
     from models.retinanet_tree_groups import pipeline
 
     defaults = ITEM["properties"]["mlm:hyperparameters"]
-    # Field by field, what validation and evaluate_model run with.
+    # Field by field, what evaluate_model scores the base model with, and validation but for the threshold.
     params = pipeline._serving_params()
     assert params.confidence_threshold == defaults["inference.confidence_threshold"]
     assert params.window_overlap == defaults["inference.window_overlap"]
@@ -680,10 +949,12 @@ def test_predict_ignores_undeclared_keys(library_calls: list[tuple[Path, dict[st
     assert library_calls == [(toy_chips, {**INFERENCE_DEFAULTS, "edge_band": 0.03})]
 
 
-def test_split_description_matches_item() -> None:
-    from models.retinanet_tree_groups import pipeline
+def test_split_defaults_match_item(toy_chips: Path, toy_labels: Path) -> None:
+    spec, defaults = ITEM["properties"]["fair:split_spec"], ITEM["properties"]["mlm:hyperparameters"]
 
-    assert ITEM["properties"]["fair:split_spec"]["description"] == pipeline.SPLIT_DESCRIPTION
+    info = _split(toy_chips, toy_labels, {})
+    assert info["val_ratio"] == spec["default_ratio"] == defaults["training.val_ratio"]
+    assert info == _split(toy_chips, toy_labels, {"split_seed": spec["seed"]})
 
 
 def test_run_inference(

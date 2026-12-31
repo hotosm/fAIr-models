@@ -39,7 +39,7 @@ this directory connects that library to fAIr.
   true on a tree whose box centre lies inside a tree-group box predicted on the same chips, false on other trees, and
   null on tree groups. In live predictions it is set before the result is cut to the requested area, so a tree can say
   `true` while its group's centre lies outside the area and the group is not returned.
-- Both container images take `fair_trees` from its GitHub repository at the library's `v0.2.1` release tag, the
+- Both container images take `fair_trees` from its GitHub repository at the library's `v0.3.0` release tag, the
   `FAIR_TREES_REF` argument of the Dockerfile. A library change reaches fAIr only after that argument moves to a newer
   release.
 
@@ -147,15 +147,18 @@ States.
 - Boxes are approximate. The model draws axis-aligned boxes, not crown outlines. In a fAIr dataset an OSM tree is a
   point, so its label box is a square of its `diameter_crown` tag; without one, the point is masked or given a
   per-tree crown (see Usage). The base model learned redrawn crown boxes, which are often larger than the tag squares
-  and off the point, so a fine-tune's validation scores, measured against these label boxes, can come out lower than
-  the scores above.
+  and off the point, so a fine-tune's box scores, measured against these label boxes, can come out lower than the
+  scores above. The point scores (see Usage) don't depend on the size of a box.
 - One training run with one seed stands behind the scores, and the redrawn boxes were not checked against crowns
   measured in the field beyond the 46 used for the edge correction.
 - Outside labelled tree-group polygons, every chip of a fAIr dataset counts as fully mapped: a tree there that the
-  labels miss is background in training and a false positive in the validation scores. Inside a labelled tree-group
-  polygon, tree predictions are not penalised in training, and neither tree labels nor tree predictions are scored
-  (for scoring, a box counts as inside when its centre is). With per-tree crowns (see Usage), the base model's
-  detections that overlap no label are left out of training and scoring too.
+  labels miss is background in training and a false positive in the scores. Inside a labelled tree-group polygon, tree
+  predictions are not penalised in training, and the box scores leave out both tree labels and tree predictions (a box
+  counts as inside when its centre is). With per-tree crowns (see Usage), the base model's detections scoring at least
+  0.175 that overlap no label are left out of training and of the box scores too; a tree that the labels miss and the
+  base model scores lower is learned as background. The point scores leave nothing out.
+- A fine-tune has one confidence threshold for both classes. One fitted on tree labels alone also moves which tree
+  groups are shown.
 - The weights are for non-commercial use only (CC-BY-NC-4.0), and so are models fine-tuned from them.
 - Sliding windows are slow on CPU. In the inference image limited to 2 CPUs and 3 GiB of memory (fAIr's default serving
   limits), a prediction on 25 sample chips made 29 forward passes in about 41 s, about 1.4 s per window including the
@@ -208,29 +211,42 @@ uv run --extra serve --extra bundle fair dataset build --from-preview models/ret
   --out models/retinanet_tree_groups/sample --geometry-type point
 ```
 
-Fine-tuning splits the chips by spatial blocks of their tile coordinates (4 x 4 tiles at the lowest zoom present by
-default, seed 42), so neighbouring chips stay on one side; whole blocks go to validation until about 20% of the chips
-are there, and at least one block stays in train. Training starts from the `v0.2.0` checkpoint and by default trains
-only the FPN and the detection heads (`trainable_layers` 0, as the HOT fine-tune did), with SGD at learning rate 0.001
-and a cosine schedule, for up to 10 epochs. It records a validation loss each epoch, stops after 3 epochs without a
-validation F1 improvement and keeps the best epoch. Each epoch draws random crops 30 to 80 m wide, one per train chip.
+Fine-tuning splits the chips in three with fAIr's `spatial_split`: whole blocks of tiles are held out for testing, then
+for validation, and the rest train the model. The chips around the test blocks (two tiles at zoom 20, about 76 m), and
+chips that share a labelled feature with one, are left out of all three. About 10% of the chips go to the test part and
+`val_ratio` of them, 20% by default, to validation. In an area of 100 to 200 chips the gap costs about a quarter to a
+third of the chips, and an area of fewer than about 25 to 35 zoom-20 chips can be refused as too small.
+
+Training starts from the `v0.2.0` checkpoint and by default trains only the FPN and the detection heads
+(`trainable_layers` 0, as the HOT fine-tune did), with SGD at learning rate 0.001 and a cosine schedule, for up to 10
+epochs. It records a validation loss each epoch and stops after 3 epochs without a validation F1 improvement. It keeps
+the best epoch, or the base weights when no epoch scores above them on validation; every score change is then 0, unless
+the threshold below moved. Each epoch draws random crops 30 to 80 m wide, one per train chip.
 Matching of predictions to labels uses Hungarian assignment on pairs with IoU above 0.4, which keeps the most pairs.
 Inside tree-group polygons training never tells the model "no tree", but labelled trees there still train as trees;
-scoring leaves out both the tree labels and the tree predictions there. A dataset that labels only one class (for
+box scoring leaves out both the tree labels and the tree predictions there. A dataset that labels only one class (for
 example single trees without groups) trains that class, and the model keeps the base model's detection of the other.
 Data whose labels fall on no train chip is refused before training, with a message to check that the labels cover the
 chips' area.
 
+The trained model then gets its own confidence threshold. Nineteen values from 0.05 to 0.5 are scored on the train chips
+by mean F1 over the labelled classes, and the best one is kept only if it also beats 0.175 on the validation chips. It
+becomes the default of the fine-tuned model on fAIr. When the tree points had no size, trees are fitted on the point
+score below instead of the box score.
+
 Per-tree crowns turn on only when fewer than half of the tree points have a usable diameter. Training then first sizes
-the points without one by the start model's own detections over the train and validation chips. A start-model detection
-scoring at least 0.2 that covers exactly one point gives that point its own box, if the box is 3 to 9 m. Other points
-get a square of the median matched crown size, clamped to 3 to 9 m; this needs at least 30 matches on the train chips,
-otherwise the square is 4 m. Detections scoring at least 0.1 that overlap no label become ignore zones, so trees the
-labels miss are not learned as background. In Nungwi, a fine-tune on OSM tree points sized this way was level on point
-F1 with a fine-tune on crown boxes drawn by an agentic annotation tool, but 0.061 behind on box F1 (0.596 against 0.657,
-from 0.389 for the base model). The validation scores of such a run, for the fine-tune and the base model alike, are
-measured against these sized labels and ignore zones. Both come from the base model's own detections, so the scores
-favour the base model: its boxes away from every label can't count as false positives.
+the points without one by the start model's own detections over the train, validation and test chips. A start-model
+detection scoring at least 0.2 that covers exactly one point gives that point its own box, if the box is 3 to 9 m.
+Other points get a square of the median matched crown size, clamped to 3 to 9 m; this needs at least 30 matches on the
+train chips, otherwise the square is 4 m. Detections scoring at least 0.175, the base model's default threshold, that
+overlap no label become ignore zones: their pixels are blacked out in training and boxes there are not scored. Weaker
+detections with no label are learned as background. In Nungwi, a fine-tune on OSM tree points sized this way was level
+on point F1 with a fine-tune on crown boxes drawn by an agentic annotation tool, but 0.061 behind on box F1 (0.596
+against 0.657, from 0.389 for the base model); that run made ignore zones from a score of 0.1. The box scores of such a
+run, for the fine-tune and the base model alike, are measured against these sized labels and ignore zones. Both come
+from the base model's own detections, so the box scores favour the base model: its visible boxes away from every label
+can't count as false positives. This also holds for the validation scores that a fine-tune has to beat. The point
+scores use the original points and no ignore zones, so they don't have this bias.
 
 The training settings, with their defaults and allowed ranges, are:
 
@@ -240,26 +256,33 @@ The training settings, with their defaults and allowed ranges, are:
 | `batch_size`       | 4       | 1 to 12         |
 | `learning_rate`    | 0.001   | 0.000001 to 0.1 |
 | `val_ratio`        | 0.2     | 0.05 to 0.5     |
-| `block_size`       | 4       | 1 to 32         |
 | `trainable_layers` | 0       | 0 to 5          |
 | `patience`         | 3       | 1 to 10         |
 
-The reported metrics are precision, recall and F1 for each class on the validation chips, at the fAIr defaults for
-confidence, window overlap and edge band, with the fixed `overlap` group merge and IoU above 0.4. Two counts,
-`val_trees` and `val_tree_groups`, give the number of labelled boxes each class's scores rest on; 0 means that class
-was not scored, and its scores read 0.
+The reported metrics are measured on the test chips, with IoU above 0.4, the default window overlap and edge band and the
+fixed `overlap` group merge. A fine-tune is scored at its own confidence threshold and the base model at 0.175, so each
+is scored as fAIr serves it:
 
-Prediction takes three parameters. `confidence_threshold` (default 0.175, 0 to 1) keeps the boxes scoring above it, for
-trees and tree groups alike; a value the caller sends, including 0, always wins. `window_overlap` (default 0.125, 0 to
-0.4) is the overlap of neighbouring windows as a share of the window side; 0.25 needs about a third more window passes
-than the default on a large area. `edge_band` (default 0.02, 0 to 0.06) is the share of the window
-side at a seam where tree boxes are dropped and group boxes merged. fAIr checks these ranges when it builds a request.
-The library itself refuses, with an error that names the parameter, a threshold outside 0 to 1 and an overlap outside 0
-to 0.5, but accepts any band from 0 to just under 0.5. Other parameters are dropped, so predictions use the settings the
-metrics were scored with. This pack always hands the library one threshold, the caller's or 0.175, so a fine-tune's
-model file stores the item's default, 0.175, for both classes, the threshold fAIr serves it at. Live predictions keep
-only the boxes whose centre lies in the requested area; batch predictions keep every box on the given chips. Live
-predictions accept chips of several zoom levels and predict each zoom separately.
+- Box scores: precision, recall and F1 for each class. `test_trees` and `test_tree_groups` give the number of labelled
+  boxes each class's scores rest on; 0 means that class was not scored, and its scores read 0.
+- Point scores: `point_precision_tree`, `point_recall_tree` and `point_f1_tree` compare the predicted tree boxes with the
+  mapped tree points. From the highest confidence down, each box claims the nearest free point it covers. A box that
+  claims none is a false positive and a point that no box claims is missed. Nothing is left out: boxes on trees the
+  labels miss, and inside tree-group polygons, count too. A tree mapped as an area counts at the centre of its bounding
+  box.
+
+Prediction takes three parameters. `confidence_threshold` (default 0.175, or a fine-tune's own; 0 to 1) keeps the boxes
+scoring above it, for trees and tree groups alike; a value the caller sends, including 0, always wins. `window_overlap`
+(default 0.125, 0 to 0.4) is the overlap of neighbouring windows as a share of the window side; 0.25 needs about a
+third more window passes than the default on a large area. `edge_band` (default 0.02, 0 to 0.06) is the share of the
+window side at a seam where tree boxes are dropped and group boxes merged. fAIr checks these ranges when it builds a
+request. The library itself refuses, with an error that names the parameter, a threshold outside 0 to 1 and an overlap
+outside 0 to 0.5, but accepts any band from 0 to just under 0.5. Other parameters are dropped, so predictions use the
+merge settings the metrics were scored with. This pack always hands the library one threshold: the one in the request,
+else 0.175. The threshold stored in a model file is not used on fAIr; a fine-tune's own one is in its STAC item, and
+its model file holds the same value. Live predictions keep only the boxes whose centre lies in the requested area;
+batch predictions keep every box on the given chips. Live predictions accept chips of several zoom levels and predict
+each zoom separately.
 
 Batch (offline) prediction runs over blocks of 16 x 16 tiles, one block at a time, and neighbouring blocks share 4
 tiles (about 150 m at zoom 20), which is wider than a 120 m group window at zoom 19 and 20 but not at zoom 21 (about

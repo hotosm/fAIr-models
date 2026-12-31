@@ -15,10 +15,9 @@ EARTH_RADIUS_M = 6378137.0
 ORIGIN_SHIFT = math.pi * EARTH_RADIUS_M
 ZOOM = 20
 CHIP_PX = 256
-# Real z20 tiles in Freetown. They span two 4x4 tile blocks, so the spatial split has a val block, and no two
-# touch, so each chip is a mosaic of its own and is predicted in one window.
+# Real z20 tiles in Freetown: a row of 20, about the fewest that fAIr's spatial split can part into train, val and test.
 TILE_X0, TILE_Y0 = 485728, 499508
-TILE_OFFSETS = ((0, 0), (2, 0), (0, 2), (2, 2), (4, 0), (6, 2))
+TILE_OFFSETS = tuple((dx, 0) for dx in range(20))
 TREE_CENTRES_PX = ((50, 60), (180, 50), (64, 190))
 CROWN_M = "5"  # OSM tags are text
 GROUP_BOX_PX = (128, 128, 220, 210)
@@ -142,7 +141,7 @@ def _build_dataset_stac_item(chips_dir: Path, labels_dir: Path) -> dict[str, Any
             "label:properties": ["natural"],
             "label:classes": [{"name": "natural", "classes": ["tree", "tree_group"]}],
             "label:description": "OSM natural=tree points with diameter_crown and natural=tree_group polygons",
-            "keywords": ["tree", "object-detection", "polygon"],
+            "keywords": ["tree", "object-detection", "point", "polygon"],
             "fair:user_id": "test",
             "version": "1",
             "deprecated": False,

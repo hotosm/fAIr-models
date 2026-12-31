@@ -6,10 +6,11 @@ from typing import Any
 from fair.stac.inputs import IMAGE_INPUT
 from fair.utils.data import resolve_directory
 
-# fAIr serves every model at these settings unless the caller sets an item key, and validation and evaluate_model
-# score with them. At window overlap 0.125 the library's edge band (0.05) drops tree boxes lying across a seam;
-# 0.02 wins most of them back.
-INFERENCE_DEFAULTS = {
+# The base item's `inference.*` defaults and the fixed group merge. `predict` uses them for every key the caller leaves
+# out, and evaluate_model scores with them, except a fine-tune's tuned threshold. Validation uses all but the
+# threshold: it ranks epochs by their F1 at each class's best one. At window overlap 0.125 the library's edge band
+# (0.05) drops tree boxes lying across a seam; 0.02 wins most of them back.
+INFERENCE_DEFAULTS: dict[str, Any] = {
     "confidence_threshold": 0.175,
     "window_overlap": 0.125,
     "group_merge": "overlap",
@@ -17,7 +18,9 @@ INFERENCE_DEFAULTS = {
 }
 # The item's `inference.*` keys: the only ones a caller can set.
 USER_INFERENCE_KEYS = ("confidence_threshold", "window_overlap", "edge_band")
-# The base release's windows; validation picks a fine-tune's thresholds there.
+# The base release's windows, in metres. Validation, threshold tuning and evaluate_model run on them, and a fine-tune's
+# model file carries them. fAIr doesn't take the threshold from that file: it sends the one in the model's item, 0.175
+# or the value `tune_postprocess` kept.
 WINDOWS_M = {"window_m": 60.0, "group_window_m": 120.0}
 
 
@@ -31,7 +34,7 @@ def predict(
     `iou_threshold`, which the library would otherwise apply when merging boxes across windows). The library's
     `parse_inference_params` refuses a value out of its range.
 
-    The windows come from the model's metadata, and the caller's threshold (or the item's) serves both classes in
+    The windows come from the model's metadata, and the caller's threshold (0.175 without one) serves both classes in
     place of the thresholds the model carries. `bbox` ([west, south, east, north] in EPSG:4326, what live serving
     sends) keeps the features whose box centre lies in it: the downloaded tiles reach past the requested area.
     """

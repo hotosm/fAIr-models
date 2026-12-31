@@ -102,42 +102,57 @@
       {
         "key": "precision_tree",
         "name": "Tree precision @ IoU>0.4",
-        "description": "Fraction of predicted tree boxes that match a labelled tree box, on the val split for a fine-tuned model; on the test split for the base item. Matching is one-to-one (Hungarian assignment on pairs with IoU > 0.4, which keeps the most pairs); predicted and labelled tree boxes inside tree-group polygons are not scored; counts are pooled over all chips of the split (micro-average), at the default confidence threshold (inference.confidence_threshold); boxes in masked label areas are not counted. 0 when the split has no tree labels (see val_trees)."
+        "description": "Fraction of predicted tree boxes that match a labelled tree box, on the test split. Matching is one-to-one (Hungarian assignment on pairs with IoU > 0.4, which keeps the most pairs); predicted and labelled tree boxes inside tree-group polygons are not scored; counts are pooled over all chips of the split (micro-average), at the model's default confidence threshold (inference.confidence_threshold); boxes in masked label areas are not counted. 0 when the split has no tree labels (see test_trees)."
       },
       {
         "key": "recall_tree",
         "name": "Tree recall @ IoU>0.4",
-        "description": "Fraction of labelled tree boxes matched by a predicted tree box, on the val split for a fine-tuned model; on the test split for the base item. Matching is one-to-one (Hungarian assignment on pairs with IoU > 0.4, which keeps the most pairs); counts are pooled over all chips of the split (micro-average), at the default confidence threshold. 0 when the split has no tree labels (see val_trees)."
+        "description": "Fraction of labelled tree boxes matched by a predicted tree box, on the test split. Matching is one-to-one (Hungarian assignment on pairs with IoU > 0.4, which keeps the most pairs); counts are pooled over all chips of the split (micro-average), at the model's default confidence threshold. 0 when the split has no tree labels (see test_trees)."
       },
       {
         "key": "f1_tree",
         "name": "Tree F1 @ IoU>0.4",
-        "description": "Harmonic mean of tree precision and recall (IoU > 0.4), on the val split for a fine-tuned model; on the test split for the base item. 0 when the split has no tree labels (see val_trees)."
+        "description": "Harmonic mean of tree precision and recall (IoU > 0.4), on the test split. 0 when the split has no tree labels (see test_trees)."
+      },
+      {
+        "key": "point_precision_tree",
+        "name": "Tree precision, point match",
+        "description": "Fraction of predicted tree boxes that claim a labelled tree point, on the test split. From the highest confidence down, each box claims the nearest free point it covers, so a box and a point count once. The point is the mapped OSM point, or the centre of the bounding box for a tree mapped as an area. Nothing is left out: boxes on trees the labels miss, and inside mapped tree groups, count too. The size of a box is not judged. Counts are pooled over all chips of the split, at the model's default confidence threshold. 0 when the split has no tree labels."
+      },
+      {
+        "key": "point_recall_tree",
+        "name": "Tree recall, point match",
+        "description": "Fraction of labelled tree points claimed by a predicted tree box, on the test split. From the highest confidence down, each box claims the nearest free point it covers, so a box and a point count once. The point is the mapped OSM point, or the centre of the bounding box for a tree mapped as an area. Nothing is left out: boxes on trees the labels miss, and inside mapped tree groups, count too. The size of a box is not judged. Counts are pooled over all chips of the split, at the model's default confidence threshold. 0 when the split has no tree labels."
+      },
+      {
+        "key": "point_f1_tree",
+        "name": "Tree F1, point match",
+        "description": "Harmonic mean of tree precision and recall against the tree points (point_precision_tree and point_recall_tree), on the test split. 0 when the split has no tree labels."
       },
       {
         "key": "precision_tree_group",
         "name": "Tree group precision @ IoU>0.4",
-        "description": "Fraction of predicted tree-group boxes that match a labelled tree-group box, on the val split for a fine-tuned model; on the test split for the base item. Matching is one-to-one (Hungarian assignment on pairs with IoU > 0.4, which keeps the most pairs); counts are pooled over all chips of the split (micro-average), at the default confidence threshold and group merge rule. 0 when the split has no tree_group labels (see val_tree_groups)."
+        "description": "Fraction of predicted tree-group boxes that match a labelled tree-group box, on the test split. Matching is one-to-one (Hungarian assignment on pairs with IoU > 0.4, which keeps the most pairs); counts are pooled over all chips of the split (micro-average), at the model's default confidence threshold and group merge rule. 0 when the split has no tree_group labels (see test_tree_groups)."
       },
       {
         "key": "recall_tree_group",
         "name": "Tree group recall @ IoU>0.4",
-        "description": "Fraction of labelled tree-group boxes matched by a predicted tree-group box, on the val split for a fine-tuned model; on the test split for the base item. Matching is one-to-one (Hungarian assignment on pairs with IoU > 0.4, which keeps the most pairs); counts are pooled over all chips of the split (micro-average), at the default confidence threshold. 0 when the split has no tree_group labels (see val_tree_groups)."
+        "description": "Fraction of labelled tree-group boxes matched by a predicted tree-group box, on the test split. Matching is one-to-one (Hungarian assignment on pairs with IoU > 0.4, which keeps the most pairs); counts are pooled over all chips of the split (micro-average), at the model's default confidence threshold. 0 when the split has no tree_group labels (see test_tree_groups)."
       },
       {
         "key": "f1_tree_group",
         "name": "Tree group F1 @ IoU>0.4",
-        "description": "Harmonic mean of tree-group precision and recall (IoU > 0.4), on the val split for a fine-tuned model; on the test split for the base item. 0 when the split has no tree_group labels (see val_tree_groups)."
+        "description": "Harmonic mean of tree-group precision and recall (IoU > 0.4), on the test split. 0 when the split has no tree_group labels (see test_tree_groups)."
       },
       {
-        "key": "val_trees",
+        "key": "test_trees",
         "name": "Labelled trees scored",
-        "description": "Count of labelled tree boxes that the tree scores rest on (matched plus missed at IoU > 0.4), on the val split for a fine-tuned model; on the test split for the base item. 0 means the tree scores were not measured."
+        "description": "Count of labelled tree boxes that the tree scores rest on (matched plus missed at IoU > 0.4), on the test split. 0 means the tree scores were not measured."
       },
       {
-        "key": "val_tree_groups",
+        "key": "test_tree_groups",
         "name": "Labelled tree groups scored",
-        "description": "Count of labelled tree-group boxes that the tree-group scores rest on (matched plus missed at IoU > 0.4), on the val split for a fine-tuned model; on the test split for the base item. 0 means the tree-group scores were not measured; most OSM tree data maps single trees only."
+        "description": "Count of labelled tree-group boxes that the tree-group scores rest on (matched plus missed at IoU > 0.4), on the test split. 0 means the tree-group scores were not measured; most OSM tree data maps single trees only."
       }
     ],
     "mlm:input": [
@@ -302,7 +317,6 @@
       "training.batch_size": 4,
       "training.learning_rate": 0.001,
       "training.val_ratio": 0.2,
-      "training.block_size": 4,
       "training.trainable_layers": 0,
       "training.patience": 3,
       "inference.confidence_threshold": 0.175,
@@ -313,11 +327,11 @@
       "precision_tree": 0.6165,
       "recall_tree": 0.7712,
       "f1_tree": 0.6852,
-      "val_trees": 10010,
+      "test_trees": 10010,
       "precision_tree_group": 0.2303,
       "recall_tree_group": 0.5789,
       "f1_tree_group": 0.3296,
-      "val_tree_groups": 779
+      "test_tree_groups": 779
     },
     "fair:split": {
       "train_count": 38705,
@@ -328,8 +342,7 @@
       "strategy": "spatial",
       "default_ratio": 0.2,
       "seed": 42,
-      "block_size": 4,
-      "description": "Spatial block split on the OAM-x-y-z chip names: chips are grouped into square blocks of block_size tiles at the lowest zoom present, and whole blocks go to val in a random order (seed 42) until about val_ratio of the chips are in val; at least one block stays in train. Neighbouring chips share canopy and trees cut at chip borders, so they stay on one side. Chips must be named OAM-x-y-z.tif; chips with other names are not read."
+      "description": "Neighboring tiles stay together: whole blocks of tiles are set aside for testing, then for validation, and the rest train the model. Tiles next to a test tile, or sharing a labeled feature such as a tree group with one, are left out of all three. Trees and tree groups are spread across the three in about their share, and of 10 tries the best balanced split is kept."
     },
     "fair:hyperparameters_spec": [
       {
@@ -362,15 +375,7 @@
         "default": 0.2,
         "min": 0.05,
         "max": 0.5,
-        "description": "Share of the chips held out for validation. Whole spatial blocks go to val until about this share is reached, so the real share can be higher."
-      },
-      {
-        "key": "block_size",
-        "type": "int",
-        "default": 4,
-        "min": 1,
-        "max": 32,
-        "description": "Side, in tiles at the lowest zoom present, of the square blocks that the spatial split keeps on one side; larger blocks separate train and val more strongly."
+        "description": "Share of the chips held out for validation. About 10% more are held out for the final test, and the chips around those are left out. Whole blocks of tiles are taken, so the real share can differ."
       },
       {
         "key": "trainable_layers",
@@ -386,7 +391,7 @@
         "default": 3,
         "min": 1,
         "max": 10,
-        "description": "Epochs without a validation improvement before training stops; an epoch improves when validation F1 (the mean over the labelled classes, each at its best threshold) rises by more than 0.005, or stays within 0.005 with a higher AP. The best epoch's weights are kept."
+        "description": "Epochs without a validation improvement before training stops; an epoch improves when validation F1 (the mean over the labelled classes, each at its best threshold) rises by more than 0.005, or stays within 0.005 with a higher AP. The best epoch's weights are kept, or the base weights when no epoch scores above them on validation."
       },
       {
         "key": "confidence_threshold",
@@ -394,7 +399,7 @@
         "default": 0.175,
         "min": 0.0,
         "max": 1.0,
-        "description": "Boxes scoring above this are kept, for trees and tree groups alike. On the HOT validation split at the default window overlap and group merge, 0.175 gave the best mean F1 of the two classes (trees 0.723, groups 0.483), narrowly ahead of 0.2. Raise it for fewer, surer boxes."
+        "description": "Boxes scoring above this are kept, for trees and tree groups alike. On the HOT validation split at the default window overlap and group merge, 0.175 gave the best mean F1 of the two classes (trees 0.723, groups 0.483), narrowly ahead of 0.2. This is the base model's default: a fine-tune carries its own when another value scores better on its train chips and on its validation chips. Raise it for fewer, surer boxes."
       },
       {
         "key": "window_overlap",

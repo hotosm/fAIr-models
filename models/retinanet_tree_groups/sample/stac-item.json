@@ -78,9 +78,8 @@
       }
     ],
     "fair:source_imagery": "https://tiles.openaerialmap.org/690585b76415e43597ffd7ea/0/690585b76415e43597ffd7eb/{z}/{x}/{y}",
-    "fair:geometry_type": "point",
     "license": "ODbL-1.0",
-    "label:description": "OSM `natural=tree` points with their tags; `diameter_crown` sets the side of the square crown box. A dataset holds one geometry type, so the tree-group polygons of this area are not in it.",
+    "label:description": "OSM `natural=tree` points with their tags; `diameter_crown` sets the side of the square crown box. The sample holds tree points only; the tree groups of this area are not in it.",
     "created": "2026-12-16T23:36:44.951276+00:00",
     "updated": "2026-12-16T23:36:44.951276+00:00",
     "datetime": "2026-12-16T23:36:44.951276Z"

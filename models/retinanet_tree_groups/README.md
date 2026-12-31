@@ -183,11 +183,9 @@ file's tree points have one, the others are masked (left out of training and sco
 crowns (see below). A tree polygon becomes one box per polygon part, and a tree_group polygon one box around all of
 its parts. Tree_group points and lines are skipped.
 
-The item accepts point and polygon labels (`fair:label_geometry_types`); a dataset of lines is refused before
-training. A fAIr dataset has one geometry type, so tree points and tree-group polygons never come in one dataset: a
-point dataset trains trees (tree_group points are skipped), and a polygon dataset trains tree groups and any trees
-mapped as areas. In a point dataset, the tree points without a usable `diameter_crown` are masked or get per-tree
-crowns, as described above.
+The item accepts point and polygon labels (`fair:label_geometry_types`), and one dataset can hold both, so a mapper can
+fine-tune on tree points and tree-group polygons together. A dataset with only points trains trees; one with only
+polygons trains tree groups and any trees mapped as areas. A dataset that contains lines is refused before training.
 
 The sample dataset that CI trains and predicts on, in `sample/`, is one COG, `image.tif`, of 64 zoom-20 chips of
 Freetown (about 300 m square), and `labels.parquet` with the 191 OSM `natural=tree` points on them, all with a
@@ -197,7 +195,8 @@ Sensitive Areas Blurred" by DroneTM (CC-BY 4.0), and the labels are (c) OpenStre
 The image and area come from `fair dataset build --from-preview`. The labels are the OSM points of that area from an
 earlier download, passed with `--labels`, `--labels-license ODbL-1.0` and `--class-property natural`; the `tags` column,
 which holds `diameter_crown`, was added to `labels.parquet` from the same file, because `--labels` keeps only the class
-property. To rebuild the sample from the OSM API instead, run:
+property. To rebuild the sample from the OSM API instead, run the command below; without `--geometry-type point` it asks for the
+area's tree-group polygons too.
 
 ```
 uv run --extra serve --extra bundle fair dataset build --from-preview models/retinanet_tree_groups/stac-item.json \

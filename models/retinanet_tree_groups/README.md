@@ -99,7 +99,16 @@ the card's setting needs two to three times its window passes. The default overl
 overlap 0.25, with the same threshold, band and merge, tree recall is higher (0.764 against 0.720 on validation, 0.821
 against 0.771 on test) for about a third more window passes.
 
-The train, validation and test boxes were drawn the same way, so these scores say how well the model reproduces such
+Trees are also scored against the dataset's original OpenStreetMap points, on the same test part at the fAIr defaults:
+
+| Split | Class | Point precision | Point recall | Point F1 | Labelled points |
+| ----- | ----- | --------------- | ------------ | -------- | --------------- |
+| Test  | Trees | 0.550           | 0.773        | 0.643    | 10,340          |
+
+From the highest confidence down, each tree box claims the nearest free point it covers. Nothing is left out: a box on a
+tree that has no point, or inside a mapped tree group, counts as false. The size of a box is not judged.
+
+The train, validation and test boxes were drawn the same way, so the box scores say how well the model reproduces such
 boxes.
 
 `splits.geojson` maps the areas the weights were trained, validated and tested on, one feature per dataset and split.

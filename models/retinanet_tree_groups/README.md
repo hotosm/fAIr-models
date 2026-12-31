@@ -128,14 +128,15 @@ decimals:
   1 km of its evaluation plots were left out.
 - The data that DeepForest trained `NEON.pt` on is not mapped, because its model card does not list the locations.
 
-The fine-tune example, `finetune-example.json`, is a rectangle of 10 x 10 zoom-20 tiles, about 380 m square, in Nungwi,
+The fine-tune example, `finetune-example.json`, is a rectangle of 17 x 11 zoom-20 tiles, about 650 x 420 m, in Nungwi,
 Zanzibar, on OpenAerialMap drone imagery by the Commission for Lands, Revolutionary Government of Zanzibar
-(CC-BY-4.0). Its labels, `finetune-labels.geojson`, are the 410 OpenStreetMap `natural=tree` points inside the
+(CC-BY-4.0). Its labels, `finetune-labels.geojson`, are the 484 OpenStreetMap `natural=tree` points inside the
 rectangle ((c) OpenStreetMap contributors, ODbL-1.0), taken from an OSM download of Nungwi's trees. None of them has a
 `diameter_crown`, so a fine-tune sizes them with per-tree crowns. The base model did not train there: the area lies
-outside the Freetown data, no OAM-TCD image intersects it (checked against the image bounds in the `restor/tcd` and
-`restor/tcd-nc` metadata; the nearest is about 4 km away), and the NEON sites of NeonTreeEvaluation are in the United
-States.
+outside the Freetown data, the nearest OAM-TCD image used is about 5 km away, and the NEON sites of NeonTreeEvaluation
+are in the United States. The rectangle was chosen where most trees stand apart, so its scores say nothing about
+overgrown land. By our count about half of the trees visible there are not in OSM, so a correct box can count as a false
+positive.
 
 ## Limitations
 
@@ -144,6 +145,10 @@ States.
   saw, is predicted with a warning.
 - Tree groups are much weaker than trees (test F1 0.330 against 0.685 at the fAIr defaults). Most OSM tree data maps
   single trees only, so a mapper's fine-tune seldom has group labels to learn from.
+- Overgrown land, where bushes and small trees have grown into one another, is a weak spot. In three such places in
+  Nungwi, Zanzibar, the base model's boxes at the fAIr defaults covered 5 of 293 OSM tree points. Fine-tuning on Nungwi
+  helped, but still found only about 3 in 10 of the points without a separate crown, against almost 8 in 10 of those
+  with one. Such trees are also hard to confirm by eye. Other regions were not checked for this.
 - Boxes are approximate. The model draws axis-aligned boxes, not crown outlines. In a fAIr dataset an OSM tree is a
   point, so its label box is a square of its `diameter_crown` tag; without one, the point is masked or given a
   per-tree crown (see Usage). The base model learned redrawn crown boxes, which are often larger than the tag squares

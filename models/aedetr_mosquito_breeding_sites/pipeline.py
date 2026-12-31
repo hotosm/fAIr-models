@@ -24,7 +24,7 @@ from .dataset import (
     prepare_dataset,
     split_blocks,
 )
-from .evaluate import find_threshold, predict_split, score
+from .evaluate import find_threshold, predict_split, score, score_per_class
 from .finetune import create_model, finetune, load_best_epoch, read_loss_history
 from .predict import CLASS_NAMES
 from .predict import postprocess as postprocess
@@ -54,8 +54,8 @@ def split_dataset(
     dataset_labels: str,
     hyperparameters: dict[str, Any],
 ) -> Annotated[dict[str, Any], "split_info"]:
-    val_ratio = hyperparameters.get("val_ratio", 0.2)
-    test_ratio = hyperparameters.get("test_ratio", 0.1)
+    val_ratio = hyperparameters.get("val_ratio", 0.1)
+    test_ratio = hyperparameters.get("test_ratio", 0.2)
     gap_tiles = hyperparameters.get("gap_tiles", 1)
     seed = hyperparameters.get("split_seed", 42)
 
@@ -63,8 +63,8 @@ def split_dataset(
     blocks = list(chips)
     labels = load_labels(resolve_directory(dataset_labels, "*.geojson"))
     classes = find_classes_per_block(labels, block_zoom=blocks[0].z)
-    remaining_blocks, test_blocks = split_blocks(blocks, classes, test_ratio)
-    train_blocks, val_blocks = split_blocks(remaining_blocks, classes, val_ratio / (1 - test_ratio))
+    remaining_blocks, val_blocks = split_blocks(blocks, classes, val_ratio)
+    train_blocks, test_blocks = split_blocks(remaining_blocks, classes, test_ratio / (1 - val_ratio))
 
     test_chip_names = [name for block in test_blocks for name in chips[block]]
     train_chip_names, val_chip_names = (
@@ -165,8 +165,8 @@ def evaluate_model(
 
     prepare_dataset(chips_dir, labels_dir, split_info, dataset_dir)
     tuned_confidence = recommended_inference_params.get("confidence_threshold", confidence)
-    metrics = score(predict_split(trained_model, dataset_dir / "test"), tuned_confidence)
-    base_metrics = score(predict_split(base_model, dataset_dir / "test"), confidence)
+    metrics = score_per_class(predict_split(trained_model, dataset_dir / "test"), tuned_confidence)
+    base_metrics = score_per_class(predict_split(base_model, dataset_dir / "test"), confidence)
     log_evaluation_results(metrics)
     log_baseline_metrics(base_metrics)
     return metrics

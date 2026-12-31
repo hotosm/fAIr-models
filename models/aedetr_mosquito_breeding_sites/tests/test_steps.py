@@ -90,6 +90,24 @@ def test_train_model(dataset: dict[str, Any], pretrained_weights: str) -> None:
     assert trained_model.model_config.num_classes == len(CLASS_NAMES)
 
 
+@pytest.mark.parametrize("freeze_backbone", [True, False])
+def test_finetune_freezes_only_the_backbone(
+    dataset: dict[str, Any], pretrained_weights: str, tmp_path: Path, freeze_backbone: bool
+) -> None:
+    split_info = pipeline.split_dataset.entrypoint(**dataset, hyperparameters={})
+    chips_dir, labels_dir = Path(dataset["dataset_chips"]["image"]), Path(dataset["dataset_labels"])
+    pipeline.prepare_dataset(chips_dir, labels_dir, split_info, tmp_path / "dataset")
+    hyperparameters = {"epochs": 1, "batch_size": 1, "warmup_epochs": 0, "freeze_backbone": freeze_backbone}
+
+    weights = Path(pretrained_weights)
+    model = finetune.finetune(weights, tmp_path / "dataset", tmp_path / "out", hyperparameters, seed=42)
+
+    base = dict(create_model(weights).model.model.named_parameters())
+    changed = {name for name, value in model.model.model.named_parameters() if not value.equal(base[name])}
+    assert any("backbone.0.encoder" in name for name in changed) == (not freeze_backbone)
+    assert any("transformer.decoder" in name for name in changed)
+
+
 @pytest.mark.parametrize(("base_f1", "expected_bias"), [(0.5, 2.0), (0.9, 0.0)])
 def test_load_best_epoch(tmp_path: Path, pretrained_weights: str, monkeypatch, base_f1, expected_bias) -> None:
     import torch

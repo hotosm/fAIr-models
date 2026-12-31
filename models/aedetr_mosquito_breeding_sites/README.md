@@ -121,7 +121,7 @@ merged, the original labels covered at least 40 % of the merged box in 97 to 99 
 A small box inside a pile counts as correct, and the scores show whether the model finds the right places, not whether it
 counts the objects correctly.
 
-After a fine-tune, precision, recall and F1 cover all three classes together at the recommended confidence threshold.
+After a fine-tune, precision, recall and F1 are reported for each class at the recommended confidence threshold.
 The base model is scored on the same test images at its own default, which makes the difference between the two more
 informative than the scores themselves. The test images select neither the epoch nor the threshold. However, only a
 narrow gap (by default 1 chip, about 9 m at zoom 22) separates the test area from training chips that look similar, so
@@ -159,7 +159,7 @@ on the example area in Kirtipur, Nepal, which the base model was not trained on,
 ### Fine-tuning
 
 The labels are polygons, each with the class `tires`, `waste` or `water_tank`; the training uses their bounding boxes.
-Two connected areas are held out, by default about 20 % of the blocks of 4 × 4 chips for validation and 10 % for testing,
+Two connected areas are held out, by default about 10 % of the blocks of 4 × 4 chips for validation and 20 % for testing,
 and chosen for an even share of each class. No image contains chips from more than one split. A gap around the test
 area, by default 1 chip wide, is left out of the training and validation. From zoom 22 on, all images join 2 × 2 chips,
 as in the prediction. The model trains on two such grids, the second shifted by one chip, while validation and test
@@ -169,8 +169,9 @@ objects larger but makes each epoch several times longer. Images without labels 
 images (`max_background_share`); the ones that are kept are spread evenly over the area, and fully black images are left
 out first. This shortens the training, and 1 keeps all images.
 
-All parts of the model are trained, the backbone at a learning rate that decreases towards its first layers. Images with
-rare classes are repeated, and all images are varied with flips, rotations, a zoom of up to 1.4 and light changes in
+All parts of the model are trained, the backbone from a fifth of the learning rate, which decreases further towards its
+first layers. The hyperparameter `freeze_backbone` (default `false`) keeps the backbone of the base model unchanged and
+trains only the layers after it. Images with rare classes are repeated, and all images are varied with flips, rotations, a zoom of up to 1.4 and light changes in
 color, blur and noise. After the training, the base model and every epoch are scored on the validation images with
 the F1 described above, each at its best threshold, and the best one is kept. If no epoch beats the base model, the
 fine-tuned model keeps the base weights. The epochs need about 540 MB of disk space each during the training.

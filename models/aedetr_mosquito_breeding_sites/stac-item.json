@@ -74,25 +74,61 @@
     ],
     "fair:metrics_spec": [
       {
-        "key": "f1",
-        "name": "F1",
-        "description": "F1 with group matching. Fine-tuned model: test split, all classes together, 30 % coverage, recommended confidence threshold. Base model: val split, mean over the classes and three cross-validation runs, 40 % coverage, best threshold per class and run. See the README."
+        "key": "tires_f1",
+        "name": "Tires F1",
+        "description": "Tires F1 with group matching. Fine-tuned model: test split, 30 % coverage, recommended confidence threshold. Base model: val split, mean over three cross-validation runs, 40 % coverage, best threshold per run. See the README."
       },
       {
-        "key": "precision",
-        "name": "Precision",
-        "description": "Precision with group matching, scored like F1."
+        "key": "tires_precision",
+        "name": "Tires precision",
+        "description": "Tires precision with group matching, scored like the F1."
       },
       {
-        "key": "recall",
-        "name": "Recall",
-        "description": "Recall with group matching, scored like F1."
+        "key": "tires_recall",
+        "name": "Tires recall",
+        "description": "Tires recall with group matching, scored like the F1."
+      },
+      {
+        "key": "waste_f1",
+        "name": "Waste F1",
+        "description": "Waste F1 with group matching. Fine-tuned model: test split, 30 % coverage, recommended confidence threshold. Base model: val split, mean over three cross-validation runs, 40 % coverage, best threshold per run. See the README."
+      },
+      {
+        "key": "waste_precision",
+        "name": "Waste precision",
+        "description": "Waste precision with group matching, scored like the F1."
+      },
+      {
+        "key": "waste_recall",
+        "name": "Waste recall",
+        "description": "Waste recall with group matching, scored like the F1."
+      },
+      {
+        "key": "water_tank_f1",
+        "name": "Water tank F1",
+        "description": "Water tank F1 with group matching. Fine-tuned model: test split, 30 % coverage, recommended confidence threshold. Base model: val split, mean over three cross-validation runs, 40 % coverage, best threshold per run. See the README."
+      },
+      {
+        "key": "water_tank_precision",
+        "name": "Water tank precision",
+        "description": "Water tank precision with group matching, scored like the F1."
+      },
+      {
+        "key": "water_tank_recall",
+        "name": "Water tank recall",
+        "description": "Water tank recall with group matching, scored like the F1."
       }
     ],
     "fair:metrics": {
-      "f1": 0.745,
-      "precision": 0.752,
-      "recall": 0.745
+      "tires_f1": 0.74,
+      "tires_precision": 0.72,
+      "tires_recall": 0.76,
+      "waste_f1": 0.73,
+      "waste_precision": 0.71,
+      "waste_recall": 0.75,
+      "water_tank_f1": 0.77,
+      "water_tank_precision": 0.82,
+      "water_tank_recall": 0.72
     },
     "fair:split": {
       "train_count": 5624,
@@ -249,16 +285,17 @@
       "training.epochs": 20,
       "training.batch_size": 4,
       "training.learning_rate": 2e-4,
-      "training.val_ratio": 0.2,
-      "training.test_ratio": 0.1,
-      "training.gap_tiles": 1,
+      "training.warmup_epochs": 5,
+      "training.val_ratio": 0.1,
+      "training.test_ratio": 0.2,
       "training.single_chips": false,
       "training.max_background_share": 0.2,
+      "training.freeze_backbone": false,
       "inference.confidence_threshold": 0.25
     },
     "fair:split_spec": {
       "strategy": "spatial",
-      "default_ratio": 0.2,
+      "default_ratio": 0.1,
       "seed": 42,
       "description": "One connected area of 4 x 4 tile blocks each for test and validation, with an even share of each class. Chips inside the gap around the test area are left out; the default gap is 1 tile."
     },
@@ -285,12 +322,20 @@
         "default": 2e-4,
         "min": 1e-7,
         "max": 1e-2,
-        "description": "Base learning rate; RF-DETR lowers it for the decoder and, layer by layer, for the image encoder"
+        "description": "Base learning rate; the backbone starts from a fifth of it, and RF-DETR lowers it layer by layer"
+      },
+      {
+        "key": "warmup_epochs",
+        "type": "int",
+        "default": 5,
+        "min": 0,
+        "max": 100,
+        "description": "Epochs over which the learning rate rises to its full value; use fewer for short trainings"
       },
       {
         "key": "val_ratio",
         "type": "float",
-        "default": 0.2,
+        "default": 0.1,
         "min": 0.05,
         "max": 0.5,
         "description": "Share of the 4 x 4 tile blocks used for validation, which picks the best epoch"
@@ -298,18 +343,10 @@
       {
         "key": "test_ratio",
         "type": "float",
-        "default": 0.1,
+        "default": 0.2,
         "min": 0.05,
         "max": 0.4,
         "description": "Share of the 4 x 4 tile blocks used for testing, which gives the reported scores"
-      },
-      {
-        "key": "gap_tiles",
-        "type": "int",
-        "default": 1,
-        "min": 0,
-        "max": 8,
-        "description": "Width of the gap around the test area, in tiles; the chips inside it are left out"
       },
       {
         "key": "single_chips",
@@ -324,6 +361,12 @@
         "min": 0.0,
         "max": 1.0,
         "description": "Largest share of training images without labels; 1 keeps all of them, lower values train faster"
+      },
+      {
+        "key": "freeze_backbone",
+        "type": "bool",
+        "default": false,
+        "description": "Keep the backbone of the base model unchanged and train only the layers after it"
       },
       {
         "key": "confidence_threshold",

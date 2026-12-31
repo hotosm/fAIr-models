@@ -46,6 +46,14 @@ def score(
     return {"f1": f1, "precision": precision, "recall": recall}
 
 
+def score_per_class(images: list[tuple[Any, Any]], confidence: float) -> dict[str, float]:
+    return {
+        f"{name}_{metric}": value
+        for class_id, name in enumerate(CLASS_NAMES)
+        for metric, value in score(images, confidence, [class_id]).items()
+    }
+
+
 def find_threshold(
     images: list[tuple[Any, Any]], class_ids: Sequence[int] = range(len(CLASS_NAMES))
 ) -> dict[str, float]:

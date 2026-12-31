@@ -22,23 +22,29 @@ AUGMENTATIONS = {
 }
 
 
-def create_model(weights: Path) -> Any:
+def create_model(weights: Path, freeze_backbone: bool = False) -> Any:
     from rfdetr import RFDETRMedium
 
-    return RFDETRMedium(pretrain_weights=weights, num_classes=len(CLASS_NAMES), resolution=RESOLUTION, device="cpu")
+    return RFDETRMedium(
+        pretrain_weights=weights,
+        num_classes=len(CLASS_NAMES),
+        resolution=RESOLUTION,
+        device="cpu",
+        freeze_encoder=freeze_backbone,
+    )
 
 
 def finetune(weights: Path, dataset_dir: Path, out_dir: Path, hyperparameters: dict[str, Any], seed: int) -> Any:
     learning_rate = hyperparameters.get("learning_rate", 2e-4)
 
-    model = create_model(weights)
+    model = create_model(weights, hyperparameters.get("freeze_backbone", False))
     model.train(
         dataset_dir=str(dataset_dir),
         output_dir=str(out_dir),
         epochs=hyperparameters.get("epochs", 20),
         batch_size=hyperparameters.get("batch_size", 4),
         lr=learning_rate,
-        lr_encoder=learning_rate,  # RF-DETR lowers it layer by layer, down to 3 % in the first one
+        lr_encoder=learning_rate / 5,  # RF-DETR lowers it further, layer by layer
         warmup_epochs=hyperparameters.get("warmup_epochs", 5),
         num_workers=0,  # worker processes need more shared memory than the 64 MB of a Docker container
         aug_config=AUGMENTATIONS,

@@ -163,7 +163,7 @@ def preview_sample(model_item: dict[str, Any], tiles: int) -> PreviewSample:
 
 
 def select_labels(
-    labels: dict[str, Any], aoi_geometry: dict[str, Any], geometry_type: str, class_properties: list[str]
+    labels: dict[str, Any], aoi_geometry: dict[str, Any], geometry_types: list[str], class_properties: list[str]
 ) -> list[dict[str, Any]]:
     """Features of `labels` inside the AOI with only their `class_properties`; raise on a wrong geometry or no class."""
     from shapely.geometry import shape
@@ -175,8 +175,8 @@ def select_labels(
         geometry = feature.get("geometry")
         if geometry is None or not shape(geometry).intersects(area):
             continue
-        if geometry["type"] not in GEOMETRY_GEOJSON_TYPES[geometry_type]:
-            problems.append(f"feature {position}: {geometry['type']} is not a {geometry_type}")
+        if not any(geometry["type"] in GEOMETRY_GEOJSON_TYPES[kind] for kind in geometry_types):
+            problems.append(f"feature {position}: {geometry['type']} is not one of {geometry_types}")
         properties = feature.get("properties") or {}
         classes = {name: properties[name] for name in class_properties if properties.get(name) is not None}
         if not classes:
@@ -187,6 +187,12 @@ def select_labels(
     if not selected:
         raise ValueError("no label inside the dataset area")
     return selected
+
+
+def label_geometry_types(features: list[dict[str, Any]]) -> list[str]:
+    """The geometry types (point, line, polygon) the features hold."""
+    found = {feature["geometry"]["type"] for feature in features}
+    return [kind for kind, types in GEOMETRY_GEOJSON_TYPES.items() if found & types]
 
 
 def label_classes_of(features: list[dict[str, Any]], names: list[str]) -> list[dict[str, Any]]:
@@ -238,6 +244,7 @@ class MaterializedDataset:
     bbox: list[float]
     label_properties: list[str]
     label_classes: list[dict[str, Any]]
+    geometry_types: list[str]
     label_count: int | None = None
     label_overviews: list[dict[str, Any]] | None = None
     labels_outside_imagery: int | None = None
@@ -249,7 +256,7 @@ def materialize_dataset(
     aoi: dict[str, Any],
     zoom: int,
     out_dir: str,
-    geometry_type: str,
+    geometry_types: list[str],
     osm_tags: Mapping[str, list[str]] | None = None,
     osm_api_url: str | None = None,
     osm_engine: Engine = "raw-data",
@@ -275,7 +282,7 @@ def materialize_dataset(
 
     if labels is not None:
         names = [DEFAULT_CLASS_PROPERTY] if class_properties is None else class_properties
-        features = select_labels(labels, geometry, geometry_type, names)
+        features = select_labels(labels, geometry, geometry_types, names)
     else:
         if not osm_tags:
             raise ValueError("OSM labels need osm_tags")
@@ -284,7 +291,7 @@ def materialize_dataset(
             osm_file = fetch_osm(
                 osm_engine,
                 osm_tags,
-                geometry_type,
+                geometry_types,
                 chips_area(bounds),
                 Path(tmp) / "osm.geojson",
                 raw_data_api_url=osm_api_url or DEFAULT_RAW_DATA_API_URL,
@@ -306,4 +313,5 @@ def materialize_dataset(
         bbox=bbox,
         label_properties=[cls["name"] for cls in label_classes],
         label_classes=label_classes,
+        geometry_types=label_geometry_types(features),
     )

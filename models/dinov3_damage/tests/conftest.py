@@ -11,7 +11,7 @@ from rasterio.transform import from_bounds
 
 CHIP_SIZE = 256
 ZOOM = 18
-BLOCK_COUNT = 8
+BLOCK_COUNT = 20
 TILE_X, TILE_Y = 193232, 109610
 LABEL_CYCLE = (0, 3)
 DAMAGE_NAMES = ("no-damage", "minor-damage", "major-damage", "destroyed")
@@ -135,7 +135,7 @@ def _build_dataset_stac_item(chips_dir: Path, pre_chips_dir: Path, labels_dir: P
             "label:properties": ["class"],
             "label:classes": [{"name": "class", "classes": list(DAMAGE_NAMES)}],
             "label:description": "Building damage labels",
-            "keywords": ["building"],
+            "keywords": ["building", "polygon"],
             "fair:user_id": "test",
             "version": "1",
             "deprecated": False,

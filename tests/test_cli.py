@@ -248,6 +248,7 @@ def test_dataset_build_writes_draft(tmp_path, monkeypatch) -> None:
             bbox=[0.0, 0.0, 1.0, 1.0],
             label_properties=["building"],
             label_classes=[{"name": "building", "classes": ["yes"]}],
+            geometry_types=["polygon"],
         ),
     )
 
@@ -340,8 +341,8 @@ def _write_toy_dataset(out_dir: str, input_names: list[str]) -> None:
 def _capture_materialize(monkeypatch) -> dict:
     captured: dict = {}
 
-    def fake(*, out_dir, tms_urls, **kwargs):
-        captured.update(out_dir=out_dir, tms_urls=tms_urls, **kwargs)
+    def fake(*, out_dir, tms_urls, geometry_types, **kwargs):
+        captured.update(out_dir=out_dir, tms_urls=tms_urls, geometry_types=geometry_types, **kwargs)
         _write_toy_dataset(out_dir, list(tms_urls))
         return MaterializedDataset(
             chips_dirs={name: f"{out_dir}/chips-{name}" for name in tms_urls},
@@ -350,6 +351,7 @@ def _capture_materialize(monkeypatch) -> dict:
             bbox=[0, 0, 1, 1],
             label_properties=["building"],
             label_classes=[{"name": "building", "classes": ["yes"]}],
+            geometry_types=geometry_types,
         )
 
     monkeypatch.setattr("fair.cli.materialize_dataset", fake)
@@ -534,7 +536,26 @@ def test_dataset_build_accepts_only_the_label_geometries_the_model_declares(tmp_
     assert accepted.exit_code == 0, accepted.output
     properties = json.loads((out / "stac-item.json").read_text())["properties"]
     assert properties["keywords"] == ["building", "semantic-segmentation", "point"]
-    assert properties["fair:geometry_type"] == "point"
+
+
+def test_dataset_build_asks_for_every_label_geometry_the_model_declares(tmp_path, monkeypatch) -> None:
+    captured = _capture_materialize(monkeypatch)
+    model = _model_with_preview(tmp_path, ["image"])
+    item = json.loads(model.read_text())
+    item["properties"]["fair:label_geometry_types"] = ["point", "polygon"]
+    model.write_text(json.dumps(item))
+    out = tmp_path / "sample"
+    command = ["dataset", "build", "--from-preview", str(model), "--out", str(out)]
+    env = {"FAIR_RAW_DATA_API_URL": "https://osm"}
+
+    built = runner.invoke(app, command, env=env)
+
+    assert built.exit_code == 0, built.output
+    assert captured["geometry_types"] == ["point", "polygon"]
+    assert json.loads((out / "stac-item.json").read_text())["properties"]["keywords"][-2:] == ["point", "polygon"]
+    rejected = runner.invoke(app, [*command, "--geometry-type", "point", "--geometry-type", "line"], env=env)
+    assert rejected.exit_code != 0
+    assert "the model accepts" in rejected.output
 
 
 @pytest.mark.parametrize(

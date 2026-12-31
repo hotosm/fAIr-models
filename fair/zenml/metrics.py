@@ -9,7 +9,8 @@ _WALL_TIME_KEY = f"{_ZENML_PREFIX}training_wall_seconds"
 _SPLIT_KEY = f"{_ZENML_PREFIX}split"
 _LOSS_HISTORY_KEY = f"{_ZENML_PREFIX}loss_history"
 _BASELINE_KEY = f"{_ZENML_PREFIX}baseline_metrics"
-_NON_METRIC_KEYS = frozenset({_WALL_TIME_KEY, _SPLIT_KEY, _LOSS_HISTORY_KEY, _BASELINE_KEY})
+_INTERVALS_KEY = f"{_ZENML_PREFIX}metric_intervals"
+_NON_METRIC_KEYS = frozenset({_WALL_TIME_KEY, _SPLIT_KEY, _LOSS_HISTORY_KEY, _BASELINE_KEY, _INTERVALS_KEY})
 
 
 def log_fair_metrics(metrics: dict[str, Any], *, infer_model: bool = True) -> None:
@@ -35,6 +36,16 @@ def log_baseline_metrics(metrics: dict[str, Any]) -> None:
 
 def read_baseline_metrics(run_metadata: dict[str, Any] | None) -> dict[str, Any] | None:
     value = (run_metadata or {}).get(_BASELINE_KEY)
+    return value if isinstance(value, dict) else None
+
+
+def log_metric_intervals(intervals: dict[str, Any]) -> None:
+    """Test-metric intervals from `fair.stac.splits.block_intervals`."""
+    log_metadata(metadata={_INTERVALS_KEY: intervals}, infer_model=True)
+
+
+def read_metric_intervals(run_metadata: dict[str, Any] | None) -> dict[str, Any] | None:
+    value = (run_metadata or {}).get(_INTERVALS_KEY)
     return value if isinstance(value, dict) else None
 
 

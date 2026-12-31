@@ -1,4 +1,4 @@
-ARG FAIR_PY_OPS_VERSION=0.8.3
+ARG FAIR_PY_OPS_VERSION=0.11.0
 
 # Builder stage: training + batch dependencies.
 FROM ghcr.io/astral-sh/uv:0.11.8-python3.13-trixie-slim AS builder
@@ -8,7 +8,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential libgdal-dev git \
     && rm -rf /var/lib/apt/lists/*
 
-ARG DDA_REF=e6425423e62731b8f97cd9303c9e89ed6c55d7b6
+ARG DDA_REF=a75cf6408a92e75480a9b1b6b51a9f797f251f9d
 ARG DINOV3_HOT_REF=dee030eec385aca489be152eea2a96ddf255a2ef
 ARG DINOV3_REF=6876159a11b4df116f30f667f8c9888617df0751
 ARG FAIR_PY_OPS_VERSION
@@ -51,7 +51,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends git ca-certific
     && rm -rf /var/lib/apt/lists/*
 RUN uv python install 3.13
 WORKDIR /app
-ARG DDA_REF=e6425423e62731b8f97cd9303c9e89ed6c55d7b6
+ARG DDA_REF=a75cf6408a92e75480a9b1b6b51a9f797f251f9d
 ARG FAIR_PY_OPS_VERSION
 RUN --mount=type=cache,target=/python/.cache/uv \
     uv venv && uv pip install --no-sources \

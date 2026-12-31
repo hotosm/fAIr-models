@@ -26,6 +26,7 @@ from fair.stac.constants import (
 )
 from fair.stac.inputs import imagery_item_href, input_chips_asset, input_imagery_title
 from fair.stac.location import coverage_from_bbox, place_from_center
+from fair.stac.validators import GEOMETRY_GEOJSON_TYPES
 from fair.stac.versioning import add_version_links
 
 
@@ -57,7 +58,7 @@ class DatasetItemParams:
     imagery_hrefs: dict[str, str] | None = None
     self_href: str | None = None
     predecessor_version_href: str | None = None
-    geometry_type: Literal["point", "line", "polygon"] | None = None
+    geometry_types: list[Literal["point", "line", "polygon"]] | None = None
     bundle_hrefs: dict[str, str] | None = None
     label_count: int | None = None
     chip_size: int | None = None
@@ -322,7 +323,7 @@ def build_dataset_item(
     imagery_hrefs: dict[str, str] | None = None,
     self_href: str | None = None,
     predecessor_version_href: str | None = None,
-    geometry_type: Literal["point", "line", "polygon"] | None = None,
+    geometry_types: list[Literal["point", "line", "polygon"]] | None = None,
     bundle_hrefs: dict[str, str] | None = None,
     gsd: float | None = None,
     label_count: int | None = None,
@@ -355,6 +356,9 @@ def build_dataset_item(
         if not label_properties:
             raise ValueError("vector labels need label_classes naming the feature properties that hold the classes")
 
+    if geometry_types is not None:
+        keywords = [k for k in keywords if k not in GEOMETRY_GEOJSON_TYPES] + geometry_types
+
     properties: dict[str, Any] = {
         "title": title,
         "description": description,
@@ -377,8 +381,6 @@ def build_dataset_item(
         properties["gsd"] = gsd
     if source_imagery is not None:
         properties["fair:source_imagery"] = source_imagery
-    if geometry_type is not None:
-        properties["fair:geometry_type"] = geometry_type
     if neighbour_rings is not None:
         properties["fair:neighbour_rings"] = neighbour_rings
     if negative_sample_percent is not None:
@@ -668,6 +670,7 @@ def build_local_model_item(
     geometry: dict[str, Any] | None = None,
     metrics: dict[str, Any] | None = None,
     baseline_metrics: dict[str, Any] | None = None,
+    metric_intervals: dict[str, Any] | None = None,
     labeled_chip_count: int | None = None,
     thumbnail_href: str | None = None,
     predecessor_version_href: str | None = None,
@@ -756,6 +759,8 @@ def build_local_model_item(
         properties["fair:metrics"] = dict(metrics)
     if baseline_metrics:
         properties["fair:baseline_metrics"] = dict(baseline_metrics)
+    if metric_intervals:
+        properties["fair:metrics_interval"] = dict(metric_intervals)
 
     if training_started_at:
         properties["fair:training_started_at"] = training_started_at

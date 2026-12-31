@@ -28,15 +28,15 @@ Images are from the [SWAG source repository](https://github.com/GIScience/solid-
 
 SWAG is a two-class YOLO26x classifier. The published ONNX model accepts one RGB grid cell as a `1 × 3 × 128 × 128` `float32` tensor and returns `1 × 2` class scores for `background` and `waste`. The pipeline creates the spatial grid before classification and restores the grid-cell geometry in the GeoJSON output.
 
-Fine-tuning starts with a mosaic of the supplied imagery and a GeoJSON or GeoPackage label file. Features with `label = 1` mark waste and are required. Features with `label = 0` mark reviewed background and are optional. A cell is labelled `waste` when at least 80% of its area is covered by a waste label, and `background` when a background label covers the same share (`waste_overlap_threshold`, default 0.8). When no cell qualifies as background, the pipeline samples up to one background cell per waste cell at random from cells below the waste threshold with at most 20% nodata. All cells from one source label polygon stay together in train, validation, or test.
+Fine-tuning starts with a mosaic of the supplied imagery and a GeoJSON or GeoPackage label file. Features with `label = 1` mark waste and are required. Features with `label = 0` mark reviewed background and are optional. A cell is labelled `waste` when at least 80% of its area is covered by a waste label, and `background` when a background label covers the same share (`waste_overlap_threshold`, default 0.8). When the background labels don't fill any cell to that share, the pipeline samples up to one background cell per waste cell at random from cells below the waste threshold with at most 20% nodata. Chips outside test that touch a polygon reaching into test are left out; train and validation can share a polygon.
 
 ### Labeling guidance
 
 - **Define the positive class consistently.** Label only exposed, openly dumped waste that forms a clearly defined, densely covered area: visible waste should cover about 80% or more of the area being labelled. Do not label sparse, ambiguous, or mostly occluded material as a waste pile.
-- **Prioritise variety and spatial coverage.** Select waste piles with varied appearance, material, size, and setting, and distribute them as evenly as practical across the training area. Train, validation, and test are assigned by source polygon, so provide at least three separate waste polygons, and at least three background polygons if you add any. Sampled background cells are split one by one.
-- **Handle very large piles selectively.** You may label smaller, representative parts of a very large pile instead of its full extent. The pipeline converts the selected geometry into 5 m × 5 m training cells and keeps all cells from each selected polygon in one split.
+- **Prioritise variety and spatial coverage.** Select waste piles with varied appearance, material, size, and setting, and distribute them as evenly as practical across the training area. Train, validation, and test are whole blocks of chips, and each cell takes the split of the chip holding its centre, so spread waste across the area: a block without waste adds none to its split. Chips outside test that touch a polygon reaching into test are left out, so label large piles in parts.
+- **Handle very large piles selectively.** You may label smaller, representative parts of a very large pile. The pipeline converts the selected geometry into 5 m × 5 m training cells.
 - **Adapt the overlap threshold for very small piles.** The default `waste_overlap_threshold` is `0.8`, so a waste polygon must cover at least 80% of a 5 m grid cell for that cell to become a positive training example. If the imagery contains many genuine but very small piles, lowering this hyperparameter can retain more useful positive cells. Treat lowering the threshold as a deliberate local-data choice: a lower threshold also makes each positive cell less visually pure.
-- **Add reviewed background polygons.** `label = 0` background polygons are split as complete source polygons, just like waste. Without them, the pipeline samples background cells at random, which can include unlabelled waste. Include representative hard negatives (visually noisy vegetation, rubble, beaches, mosaic or patterned ground surfaces, bright water-reflection artefacts, building materials, and clothes laid out to dry) along with ordinary clean background. Do not mass-label unreviewed cells.
+- **Add reviewed background polygons.** `label = 0` background polygons take part in the split like waste: keep them small, as chips touching one that reaches into test are left out. Without them, the pipeline samples background cells at random, which can include unlabelled waste. Include representative hard negatives (visually noisy vegetation, rubble, beaches, mosaic or patterned ground surfaces, bright water-reflection artefacts, building materials, and clothes laid out to dry) along with ordinary clean background. Do not mass-label unreviewed cells.
 
 The [extra-large checkpoint](https://raw.githubusercontent.com/GIScience/solid-waste-detection-for-fAIr/9f62fd1e4de6905a38620c195a6e62bcef280956/data/checkpoint/checkpoint_v1_extra_large.pt) is the pinned base model used by this pipeline.
 
@@ -67,15 +67,15 @@ SWAG does not identify waste material types, trace exact pile boundaries, or est
 
 - Results depend on image quality, ground sampling distance, illumination, occlusion, and whether local waste appearance resembles the OAM training scenes. Local fine-tuning is recommended before operational use in a new geography or sensor setting.
 - The fixed grid trades boundary detail for consistent area coverage. A positive cell can include both waste and non-waste land, and small piles can be missed when they do not cover the configured threshold of a cell.
-- Tile zoom is not a fixed ground resolution: metres per pixel vary with latitude, and an OAM service can resample imagery beyond its native resolution. The serving runtime accepts zoom 14 to 22. Check the source imagery's native ground sampling distance and the number of native pixels per cell before relying on a prediction.
-- Grouping cells by source polygon reduces leakage between splits, but it is not an independent field campaign. Reported accuracy should not be interpreted as a guarantee of performance in another area.
+- Tile zoom is not a fixed ground resolution: metres per pixel vary with latitude, and an OAM service can resample imagery beyond its native resolution. The serving runtime accepts zoom 14 to 24. Check the source imagery's native ground sampling distance and the number of native pixels per cell before relying on a prediction.
+- A fine-tune's test blocks come from the same imagery as its training blocks, separated by a gap, so its test accuracy says less about another scene.
 - Predictions should be reviewed by a domain expert before publication, enforcement, or resource-allocation decisions.
 
 ## Usage
 
-### Zoom Level
+### Zoom level
 
-The model was trained on imagery of about 0.04 m per pixel (`gsd` 0.037), which is zoom 22 near the equator. At coarser zooms it flags rooftops and streets as waste: at the Old Fadama preview, the base model marks about 44% of cells as waste at zoom 19 and mostly the scrap yard at zoom 22. Use the finest zoom the imagery supports. The preview opens at zoom 22 and allows zoom 14 to 22.
+The model was trained on imagery of about 0.04 m per pixel (`gsd` 0.037), which is zoom 22 near the equator. At coarser zooms it flags rooftops and streets as waste: at the Old Fadama preview, the base model marks about 44% of cells as waste at zoom 19 and mostly the scrap yard at zoom 22. Use the finest zoom the imagery supports. The try-now preview opens at zoom 22 and allows zoom 21 to 22. Each zoom level down covers four times the ground per request, and so four times the cells. On 2 CPUs at the default 5 m cell size, the model takes about 6 s on a try-now request at zoom 22 and 15 to 30 s at zoom 21. Zoom 20 takes 52 to 91 s, so the preview leaves it out.
 
 ### Training parameters
 
@@ -84,18 +84,18 @@ The model was trained on imagery of about 0.04 m per pixel (`gsd` 0.037), which 
 | `epochs`                  |    `20` | Number of fine-tuning passes through the training data.                                                                                        |
 | `batch_size`              |     `4` | Number of cells per training update; increase it only when GPU memory permits. It does not affect inference.                                   |
 | `learning_rate`           | `0.001` | Optimizer step size; reduce it when fine-tuning becomes unstable.                                                                              |
-| `val_ratio`               |   `0.1` | Target fraction of source label-polygon groups reserved for validation.                                                                        |
-| `test_ratio`              |   `0.1` | Target fraction of source label-polygon groups reserved for final evaluation.                                                                  |
+| `val_ratio`               |   `0.1` | Target fraction of chips reserved for validation, in whole blocks.                                                                             |
+| `test_ratio`              |   `0.1` | Target fraction of chips reserved for final evaluation, in whole blocks.                                                                       |
 | `waste_overlap_threshold` |   `0.8` | Minimum waste-label coverage required for a 5 m cell to become a positive training example. Lower it when many small waste piles are labelled. |
 
-`optimizer` (`AdamW`), `scheduler` (`cosine`), `weight_decay` (`0.0001`), `freeze_layers` (`10`), and `sample_fraction` (`1.0`) are fixed defaults in `pipeline.py`. Training cells default to 5 m; the fine-tune form doesn't show the cell size.
+`optimizer` (`AdamW`), `scheduler` (`cosine`), `weight_decay` (`0.0001`), and `freeze_layers` (`10`) are fixed defaults in `pipeline.py`. Training cells default to 5 m; the fine-tune form doesn't show the cell size.
 
 ### Inference parameters
 
-| Parameter              | Default | Use                                                                                                                       |
-| ---------------------- | ------: | ------------------------------------------------------------------------------------------------------------------------- |
-| `confidence_threshold` |   `0.7` | Required threshold for assigning `waste`: raise it to reduce false positives, or lower it to find more candidate cells.   |
-| `cell_size_m`          |   `5.0` | Inference-grid edge length in metres, from 3 to 10. Smaller cells give a denser output grid and require more model calls. |
+| Parameter              | Default | Use                                                                                                                     |
+| ---------------------- | ------: | ----------------------------------------------------------------------------------------------------------------------- |
+| `confidence_threshold` |   `0.7` | Required threshold for assigning `waste`: raise it to reduce false positives, or lower it to find more candidate cells. |
+| `cell_size_m`          |   `5.0` | Edge length of an inference grid cell in metres, from 5 to 10. Larger cells need fewer model calls.                     |
 
 ## Citation
 

@@ -76,7 +76,7 @@ readers know what a score measures. Each entry has a `key`, as `evaluate_model` 
     {
         "key": "pixel_iou",
         "name": "Pixel IoU",
-        "description": "Building pixel IoU on the val split. ..."
+        "description": "Building pixel IoU over the test chips: predicted building pixels against labelled ones."
     },
     {
         "key": "instance_f1",
@@ -133,7 +133,7 @@ has two inputs. A file this repository holds is linked by its raw URL on `develo
 (`https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/<model>/...`);
 `just validate` and `just try` read such URLs from the checkout, so a pull request can add the file.
 
-When the example's classes match no model class by tag or name, map them on the link with
+When an example class doesn't match a model class by tag or name, map it on the link with
 `fair:class_map`, which takes the same `"property=value": "model class"` pairs as fAIr's training
 `class_map`, as in the
 [dinov3_convnext_buildings item](https://github.com/hotosm/fAIr-models/blob/develop/models/dinov3_convnext_buildings/stac-item.json).
@@ -142,16 +142,15 @@ When the example's classes match no model class by tag or name, map them on the 
 
 `fair:split_spec` tells readers how [`split_dataset`](model.md#split_dataset) splits the data.
 fAIr shows `strategy` under "Fine-tuning split" in the model details, with `description` in its
-tooltip. It has `strategy` (`spatial`, `random` or a name of your own), `default_ratio`, `seed`
-and `description`. Set `default_ratio` to the default of `training.val_ratio` and `seed` to the seed the split uses.
+tooltip. It has `strategy` (`spatial`, or a name of your own for your own split), `default_ratio`, `seed`
+and `description`. Set `default_ratio` to the default of `training.val_ratio` and `seed` to the first seed the split tries.
 
 ```json title="fair:split_spec (dinov3_convnext_buildings)"
 "fair:split_spec": {
     "strategy": "spatial",
     "default_ratio": 0.2,
     "seed": 42,
-    "block_size": 4,
-    "description": "Spatial block split based on OAM-x-y-z chip names. ..."
+    "description": "Neighboring tiles stay together: whole blocks of tiles are set aside for testing, then for validation, and the rest train the model. ..."
 }
 ```
 
@@ -173,21 +172,22 @@ map, at which zoom and on which imagery. Set it to a place where the model works
 
 ```json title="fair:preview (dinov3_convnext_buildings)"
 "fair:preview": {
-    "center": [85.5203, 27.6349],
-    "zoom": {"recommended": 19, "min": 18, "max": 21},
+    "center": [-13.2372, 8.4753],
+    "zoom": {"recommended": 19, "min": 19, "max": 21},
     "imagery": {
-        "url": "https://tiles.openaerialmap.org/.../{z}/{x}/{y}",
+        "url": "https://api.imagery.hotosm.org/raster/collections/openaerialmap/items/69075f1de47603686de24fe8/tiles/WebMercatorQuad/{z}/{x}/{y}?assets=visual",
         "type": "tms",
-        "name": "OpenAerialMap - Banepa",
+        "name": "OpenAerialMap - Freetown",
         "attribution": "OpenAerialMap"
     },
-    "place": {"name": "Banepa", "country": "Nepal", "country_code": "NP"}
+    "place": {"name": "Freetown", "country": "Sierra Leone", "country_code": "SL"}
 }
 ```
 
-Set `zoom.recommended` to the zoom whose resolution is closest to the model's `gsd`. At zoom z,
-one pixel covers 156543 x cos(latitude) / 2^z meters: about 0.30 m at zoom 19 and 0.04 m at zoom
-22 on the equator. Set `min` and `max` to the range you checked the model on, and pick preview
+Set `zoom.recommended` to the zoom whose resolution is closest to the model's `gsd`. At zoom z, one
+pixel covers 156543 x cos(latitude) / 2^z meters: about 0.30 m at zoom 19 and 0.04 m at zoom 22 on
+the equator. Set `min` and `max` to the zooms you checked the model on. Try-now must return within
+60 seconds at each of them, cold start excluded; [CI](model.md#ci-checks) times `min`. Pick preview
 imagery at least as fine as `gsd`. The waste model (`gsd` 0.037) opens at zoom 22; at zoom 19 it
 flags rooftops and streets as waste
 ([README](https://github.com/hotosm/fAIr-models/blob/develop/models/yolo_swag_waste_grid_segmentation/README.md)).
@@ -232,9 +232,11 @@ trains on share at least one keyword.
 ## fair:label_geometry_types
 
 By default a model trains only on labels of its geometry keyword. A model that trains on more
-label geometries lists all of them, its keyword included, in `fair:label_geometry_types`.
-Datasets with another geometry fail the compatibility check, which runs when a fine-tune starts
-and when `just validate` checks the sample.
+label geometries lists all of them, its keyword included, in `fair:label_geometry_types`. A
+dataset lists the geometries of its labels in its own keywords, and one dataset can hold several,
+such as tree points and tree group polygons. A dataset with a geometry the model doesn't list fails
+the compatibility check, which runs when a fine-tune starts and when `just validate` checks the
+sample.
 
 ```json title="A tree detector that also trains on points"
 "keywords": ["tree", "object-detection", "polygon"],
@@ -243,10 +245,10 @@ and when `just validate` checks the sample.
 
 ## mlm:total_parameters and fair:flops
 
-| Property               | Value                                                                                                                                                 |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `mlm:total_parameters` | Number of floating-point weights in the ONNX model's initializers                                                                                     |
-| `fair:flops`           | Floating-point operations (twice the multiply-accumulate count) of the first ONNX session run that `predict` makes on the sample, for the whole batch |
+| Property               | Value                                                                                                                                                        |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `mlm:total_parameters` | Number of floating-point weights in the ONNX model's initializers                                                                                            |
+| `fair:flops`           | Floating-point operations (twice the multiply-accumulate count) of the first ONNX session run that `predict` makes on the try-now tiles, for the whole batch |
 
 For a trainable model, CI measures both on the `model` asset and fails on a mismatch. The first
 CI run fails and prints the exact measured values in the log of the benchmark step of
@@ -272,7 +274,9 @@ When a fine-tune starts, fAIr sets `label` on each label to the `value` of its c
 first `mlm:output` with `classification:classes`, and the pipeline reads `label`. When a dataset
 class matches nothing, the fine-tune stops and lists the classes on both sides. Map them with
 `class_map`, from a dataset class as `property=value` to a model class `name`, such as
-`fair model train ... --class-map '{"roof=iron": "metal_sheet"}'`.
+`fair model train ... --class-map '{"roof=iron": "metal_sheet"}'`. A label can also map to a class
+marked `"nodata": true`, by name or with `class_map`. fAIr sets `label` to that class's `value`, and
+the pipeline decides what to do with those labels, such as leaving their pixels out of the loss.
 
 fAIr treats an inference hyperparameter of type `str` whose key ends in `_geojson_uri` as a GeoJSON
 input. Unless the user supplies a GeoJSON, fAIr fills it with the OSM features matching the tags
@@ -296,7 +300,6 @@ without the prefix, as one `hyperparameters` dict; keys starting `inference.` go
     "training.batch_size": 8,
     "training.learning_rate": 0.0002,
     "training.val_ratio": 0.2,
-    "training.block_size": 4,
     "training.tune_postprocess_trials": 15,
     "inference.confidence_threshold": 0.68,
     "inference.outlines": "regular"

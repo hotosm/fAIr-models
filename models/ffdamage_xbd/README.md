@@ -31,8 +31,9 @@ Inputs do not have to be GeoTIFFs. A directory of raw JPEG/PNG/TIFF images is re
 
 - `gsd_m` (required, or the `input_gsd_m` parameter as fallback): native metres per pixel of the image, e.g. flight
   height above ground divided by the focal length in pixels.
-- `split` (optional, training only): `train` or `val`. When every image has one, it replaces the random split, so a
-  spatial hold-out can be kept.
+- `split` (required for training): `train`, `val` or `test`, and all three must be used. Raw frames are not map tiles,
+  so the pipeline takes these splits as given: choose test images that don't overlap or adjoin the training or validation images on
+  the ground.
 - `corners` (optional): lon/lat of the pixel corners (0, 0), (W, 0), (W, H), (0, H). Predictions are then placed on
   the map with a flat-ground homography; without corners their geometry is null and only `px`/`py`
   locate them.
@@ -65,12 +66,12 @@ trained too, which is where most of the gain on a new domain comes from; it need
 `gsd_m` 0.1 on raw drone frames reproduces the drone model (about 3,000 frames, a few hours on one L40S). The export
 merges the adapters, so the ONNX model has the same size and speed as the base. `gsd_m` (default 0.5) sets the resolution
 chips are resampled to during fine-tuning. The local model stores it in its ONNX metadata and predicts at the same
-resolution, so a model fine-tuned on drone mosaics with `gsd_m` around 0.1 keeps working at that resolution. Unless `images.json` gives a split, the split is a seeded random split of chips (or images)
-with at least one chip on each side, so validation figures are optimistic for a new area when neighbouring chips share
-buildings. `evaluate_model` reports building recall, damaged recall, precision, duplicates per building and inspections
-per damaged building found, all at the score cutoff that maximises F1 on the validation split (`score_threshold`), for
-the fine-tuned model and, as baseline metrics, for the base model on the same split. When the validation labels contain
-no damaged building, damaged recall is reported as 0 and says nothing about the model.
+resolution, so a model fine-tuned on drone mosaics with `gsd_m` around 0.1 keeps working at that resolution. Chips are split with
+`fair.stac.splits.spatial_split`: whole blocks of tiles go to test and validation, with a one-tile gap around test.
+`evaluate_model` reports building recall, damaged recall, precision, duplicates per building and inspections per
+damaged building found on the test split, at the score cutoff that maximises F1 on the validation split
+(`score_threshold`), for the fine-tuned model and, as baseline metrics, for the base model on the same split. When the
+test labels contain no damaged building, damaged recall is reported as 0 and says nothing about the model.
 
 `epochs` 0 skips training: the base model is exported unchanged (at the given `gsd_m`) and the labels are used only to
 evaluate it and to set the cutoffs below. This is the cheapest way to adapt the model to a new event.
@@ -129,7 +130,7 @@ on a new event, not what to expect elsewhere.
 - The model was trained on xBD disasters only. Performance on other events, regions, sensors or imagery dates is not
   characterised. Check a sample before relying on the output.
 - Post-event only: damage is judged from appearance after the event, without a pre-event reference.
-- Duplicate points on large or fragmented buildings and points on parts of buildings occur; the validation metrics
+- Duplicate points on large or fragmented buildings and points on parts of buildings occur; the test metrics
   report duplicates per building so the cost can be judged.
 - CPU cost, measured with ONNX Runtime on a 2-4 core budget (int8 model, 245 MB): 3.2 s per 1024 x 1024 window on 2
   threads and 1.7 s on 4, about 12 s per km2 at 0.5 m on 2 cores; peak memory stayed under 3 GB. The int8 model

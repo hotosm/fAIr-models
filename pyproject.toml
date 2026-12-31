@@ -49,7 +49,7 @@ dependencies = [
 fair = "fair.cli:app"
 
 [project.optional-dependencies]
-pipeline = ["mlflow>=2.1.1,<4", "zenml==0.94.2"]
+pipeline = ["mlflow>=2.1.1,<4", "scipy>=1.17", "zenml==0.94.2"]
 test = [
   "fair-py-ops[pipeline]",
   "kubernetes==35.0.0",
@@ -160,6 +160,7 @@ select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "fair/serve/tests"]
+pythonpath = ["scripts"]
 addopts = "--cov=fair --cov-report=term-missing"
 markers = ["slow: marks tests as slow (deselect with '-m \"not slow\"')"]
 

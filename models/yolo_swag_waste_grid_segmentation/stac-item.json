@@ -45,7 +45,7 @@
     "fair:pinned": true,
     "fair:preview": {
       "center": [-0.22, 5.5464],
-      "zoom": { "recommended": 22, "min": 14, "max": 22 },
+      "zoom": { "recommended": 22, "min": 21, "max": 22 },
       "imagery": {
         "url": "https://api.imagery.hotosm.org/raster/collections/openaerialmap/items/66e40ff3cd0baa0001b6212f/tiles/WebMercatorQuad/{z}/{x}/{y}?assets=visual",
         "type": "tms",
@@ -102,7 +102,7 @@
           }
         ],
         "input": {
-          "shape": [-1, 3, 128, 128],
+          "shape": [1, 3, 128, 128],
           "dim_order": ["batch", "bands", "height", "width"],
           "data_type": "float32"
         },
@@ -117,7 +117,7 @@
         "name": "waste-segmentation",
         "tasks": ["semantic-segmentation"],
         "result": {
-          "shape": [-1, 2],
+          "shape": [1, 2],
           "dim_order": ["batch", "class"],
           "data_type": "float32"
         },
@@ -190,10 +190,10 @@
       "inference.cell_size_m": 5
     },
     "fair:split_spec": {
-      "strategy": "grid_5m_stratified_grouped",
+      "strategy": "spatial",
       "default_ratio": 0.1,
       "seed": 42,
-      "description": "Mosaic chips and build a 5 m x 5 m grid. Cells from each waste polygon and each background polygon remain in one split."
+      "description": "Neighboring tiles stay together: whole blocks of tiles are set aside for testing, then for validation, and the rest train the model. Tiles next to a test tile, or sharing a labeled feature such as a road with one, are left out of all three. Each label class is spread across the three in about its share, and of 10 tries the best balanced split is kept. Each 5 m grid cell takes the split of the chip holding its centre."
     },
     "fair:hyperparameters_spec": [
       {
@@ -226,7 +226,7 @@
         "default": 0.1,
         "min": 0.05,
         "max": 0.5,
-        "description": "Target fraction of source label-polygon groups held out for validation"
+        "description": "Share of chips held out as spatial validation blocks, used to choose the checkpoint."
       },
       {
         "key": "test_ratio",
@@ -234,7 +234,7 @@
         "default": 0.1,
         "min": 0.05,
         "max": 0.5,
-        "description": "Target fraction of source label-polygon groups held out for final evaluation"
+        "description": "Share of chips held out as spatial test blocks, which the reported scores come from."
       },
       {
         "key": "confidence_threshold",
@@ -256,7 +256,7 @@
         "key": "cell_size_m",
         "type": "float",
         "default": 5.0,
-        "min": 3.0,
+        "min": 5.0,
         "max": 10.0,
         "description": "Edge length, in meters, of the inference grid cells; training defaults to 5 m cells"
       }

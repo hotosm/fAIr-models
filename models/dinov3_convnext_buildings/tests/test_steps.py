@@ -9,7 +9,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pytest
 
@@ -69,22 +69,20 @@ def trained(toy_chips: Path, toy_labels: Path, pretrained_weights: str, split_in
 
 
 def test_split_dataset(split_info: dict[str, Any], tmp_path: Path, toy_chips: Path, toy_labels: Path) -> None:
-    """Whole 4 x 4 blocks of OAM tiles go to val; chips without OAM names are split at random."""
+    """Every chip is in at most one split, and chips without OAM names are refused."""
     import shutil
 
     from models.dinov3_convnext_buildings.pipeline import split_dataset
 
-    assert split_info["strategy"] == "spatial"
-    assert split_info["train_count"] > 0 and split_info["val_count"] > 0
-    assert sorted(split_info["train_chip_names"] + split_info["val_chip_names"]) == sorted(
-        p.name for p in toy_chips.iterdir()
-    )
+    names = split_info["train_chip_names"] + split_info["val_chip_names"] + split_info["test_chip_names"]
+    assert min(split_info["train_count"], split_info["val_count"], split_info["test_count"]) > 0
+    assert len(set(names)) == len(names) and set(names) <= {p.name for p in toy_chips.iterdir()}
     for i, chip in enumerate(sorted(toy_chips.iterdir())):
         shutil.copy(chip, tmp_path / f"chip_{i}.tif")
-    info = split_dataset.entrypoint(
-        dataset_chips={"image": str(tmp_path)}, dataset_labels=str(toy_labels), hyperparameters={"val_ratio": 0.5}
-    )
-    assert info["strategy"] == "random" and info["val_count"] == 3
+    with pytest.raises(ValueError, match="x-y-z tile"):
+        split_dataset.entrypoint(
+            dataset_chips={"image": str(tmp_path)}, dataset_labels=str(toy_labels), hyperparameters={}
+        )
 
 
 def test_train_model(trained: Any, pretrained_weights: str) -> None:
@@ -96,8 +94,8 @@ def test_train_model(trained: Any, pretrained_weights: str) -> None:
     assert next(trained.parameters()).device.type == "cpu"
     base = net.load(pretrained_weights).state_dict()
     changed = {k for k, v in trained.state_dict().items() if not torch.equal(v, base[k])}
-    # the head is kept only if it beats the base model on val, which a random network on toy chips need not do
-    assert changed <= {"decoder.head.weight", "decoder.head.bias"}, "only the decoder's output head may train"
+    # the decoder is kept only if it beats the base model on val, which a random network on toy chips need not do
+    assert all(k.startswith("decoder.") for k in changed), "only the decoder may train"
 
 
 def test_trained_model_runs_after_unpickling_in_a_fresh_process(trained: Any, tmp_path: Path) -> None:
@@ -136,7 +134,11 @@ def test_evaluate_model(
     baseline: list[dict[str, float]] = []
     downloaded: list[str] = []
     download = pipeline._download_checkpoint
+    intervals: list[dict[str, Any]] = []
     monkeypatch.setattr(pipeline, "log_baseline_metrics", baseline.append)
+    monkeypatch.setattr(pipeline, "log_metric_intervals", intervals.append)
+    block_intervals = Mock(wraps=pipeline.block_intervals)
+    monkeypatch.setattr(pipeline, "block_intervals", block_intervals)
     monkeypatch.setattr(pipeline, "_download_checkpoint", lambda url: downloaded.append(url) or download(url))
     metrics = pipeline.evaluate_model.entrypoint(
         trained_model=trained,
@@ -152,6 +154,13 @@ def test_evaluate_model(
     assert downloaded == [pretrained_weights]
     assert set(baseline[0]) == METRICS
     assert all(0.0 <= v <= 1.0 for v in baseline[0].values())
+    # The toy test split is one group of touching blocks, which gives no interval.
+    assert (intervals[0]["groups"], intervals[0]["metrics"]) == (1, {})
+    assert intervals[0]["block_size"] == split_info["block_size"]
+    counts, scores, _ = block_intervals.call_args.args
+    base = block_intervals.call_args.kwargs["baseline_counts"]
+    assert set(counts) == set(base) == set(split_info["test_chip_names"])
+    assert (scores(pipeline.sum_counts(counts)), scores(pipeline.sum_counts(base))) == (metrics, baseline[0])
 
 
 def test_export_onnx(trained: Any) -> None:

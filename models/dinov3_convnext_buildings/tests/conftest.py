@@ -14,8 +14,8 @@ CHIP_SIZE = 256
 X0, Y0 = (
     4 * 94530 + 3,
     4 * 54900,
-)  # z19 tiles near Banepa, Nepal; x0 is the last column of a 4 x 4 block, so the chips span 2 blocks
-COLUMNS, ROWS = 3, 2
+)  # z19 tiles near Banepa, Nepal; x0 is the last column of a 4 x 4 block, so the chips span 3 blocks
+COLUMNS, ROWS = 24, 1
 HALF = math.pi * 6378137  # half the width of the web mercator world, m
 BUILDINGS = ((40, 40, 110, 100), (150, 60, 220, 130), (60, 160, 130, 230))  # (col0, row0, col1, row1) px of each chip
 
@@ -31,8 +31,8 @@ def to_lonlat(mx: float, my: float) -> list[float]:
 
 
 def create_toy_data(root: Path) -> dict[str, Any]:
-    """Six z19 chips (EPSG:3857, 256 px) with three bright rectangular buildings each on a noisy dark ground, and their
-    labels."""
+    """Twenty-four z19 chips (EPSG:3857, 256 px) with three bright rectangular buildings each on a noisy dark ground,
+    and their labels."""
     rng = np.random.default_rng(0)
     chips_dir = root / "chips"
     chips_dir.mkdir()
@@ -107,7 +107,7 @@ def _build_dataset_stac_item(chips_dir: Path, labels_dir: Path, bbox: list[float
             "label:properties": ["building"],
             "label:classes": [{"name": "building", "classes": ["yes"]}],
             "label:description": "Segmentation labels",
-            "keywords": ["building"],
+            "keywords": ["building", "polygon"],
             "fair:user_id": "test",
             "version": "1",
             "deprecated": False,

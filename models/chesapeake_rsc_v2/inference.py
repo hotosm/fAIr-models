@@ -16,6 +16,7 @@ PATCH_SIZE = 512
 STRIDE = PATCH_SIZE // 2
 MAX_MOSAIC_PIXELS = 16_000_000
 MIN_ROAD_LENGTH_M = 10.0
+CONFIDENCE_THRESHOLD = 0.08
 
 
 def _fill_batch(batch: np.ndarray, rgb: np.ndarray, scale: float) -> None:
@@ -126,7 +127,7 @@ def predict(session: Any, input_images: dict[str, str], params: dict[str, Any]) 
     """Mosaic chips, blend road probabilities, and trace centerlines."""
     from .centerlines import probability_ridges, trace
 
-    threshold = float(params.get("confidence_threshold", 0.08))
+    threshold = float(params.get("confidence_threshold", CONFIDENCE_THRESHOLD))
     if not 0 <= threshold <= 1:
         raise ValueError("confidence_threshold must be between zero and one")
     min_length = float(params.get("min_road_length_m", MIN_ROAD_LENGTH_M))

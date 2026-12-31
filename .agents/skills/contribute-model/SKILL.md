@@ -26,8 +26,10 @@ replace the model code.
 
 1. `pipeline.py` and `predict.py`: the guide's "pipeline.py and predict.py", including the import
    rule in "Required exports".
-2. Splits, evaluation and baseline scores: "split_dataset", "evaluate_model" and "Split so
-   validation looks like a new area".
+2. Splits, evaluation and baseline scores: "split_dataset", "evaluate_model" and "Split so test
+   sits apart from training". Split spatially, with a gap around test. `fair.stac.splits.spatial_split`
+   does this and is a good start; a split of your own works if it keeps the same separation.
+   `block_intervals` and `log_metric_intervals` log each test metric's interval.
 3. Defaults and training: "Designing for fine-tuning".
 4. Use maintained libraries and `fair/` helpers before writing tiling, mosaics, reprojection,
    metrics, splits, early stopping or ONNX export yourself.
@@ -56,12 +58,13 @@ just build <model>
 just example <model>
 just test-serve <model>
 just down
-just try <model> --labels <labels.geojson> --imagery '<TMS URL>'
+just try <model>
 ```
 
-`just example`, `just test-serve` and `just try` are for a trainable model; see the guide's "Trying a model in fAIr". Use labels from an
-area the base model didn't train on. The fine-tuned model must beat the base model on held-out
-labels. Look at both models' predictions on imagery before quoting a score.
+`just example`, `just test-serve` and `just try` are for a trainable model; see the guide's
+"Trying a model in fAIr". `just try <model>` fine-tunes on the item's fine-tune example, and the
+fine-tuned model must beat the base model there (View details). Look at both models' predictions
+on imagery before quoting a score.
 
 ## 7. Open the pull request
 

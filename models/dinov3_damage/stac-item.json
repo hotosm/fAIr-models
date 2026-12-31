@@ -260,7 +260,7 @@
       {
         "key": "dmg_macro_f1",
         "name": "Damage macro F1",
-        "description": "Mean of the per-class damage F1 scores over building pixels of the held-out images, for each class labelled or predicted in them."
+        "description": "Mean of the per-class damage F1 scores over building pixels of the test images, for each class labelled or predicted in them."
       },
       {
         "key": "dmg_f1",
@@ -270,7 +270,7 @@
       {
         "key": "destroyed_f1",
         "name": "Destroyed F1",
-        "description": "F1 of the destroyed class against all other classes over building pixels of the held-out images."
+        "description": "F1 of the destroyed class against all other classes over building pixels of the test images."
       },
       {
         "key": "loc_iou",
@@ -523,7 +523,7 @@
       "strategy": "spatial",
       "default_ratio": 0.3,
       "seed": 42,
-      "description": "Chips are grouped into 2x2 tile blocks, the model's 512 px windows. Whole blocks that touch a label are assigned to train or val, stratified by the set of damage classes each block holds, with numpy default_rng(seed)."
+      "description": "The model reads windows of 2 x 2 tiles, and neighboring windows stay together: whole blocks of windows are set aside for testing, then for validation, and the rest train the model. Windows next to a test window, or sharing a building with one, are left out of all three. Each damage class is spread across the three in about its share, and of 10 tries the best balanced split is kept."
     },
     "fair:hyperparameters_spec": [
       {
@@ -564,7 +564,15 @@
         "default": 0.3,
         "min": 0.05,
         "max": 0.5,
-        "description": "Share of 2x2 tile blocks held out for validation"
+        "description": "Share of 2 x 2 chip windows held out as spatial validation blocks."
+      },
+      {
+        "key": "test_ratio",
+        "type": "float",
+        "default": 0.1,
+        "min": 0.05,
+        "max": 0.5,
+        "description": "Share of 2 x 2 chip windows held out as spatial test blocks, which the reported scores come from."
       },
       {
         "key": "split_seed",
@@ -572,7 +580,7 @@
         "default": 42,
         "min": 0,
         "max": 2147483647,
-        "description": "Seed of the block split and of training"
+        "description": "First of the 10 seeds tried for the block split; training uses the seed the split kept."
       },
       {
         "key": "confidence_threshold",

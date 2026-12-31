@@ -46,7 +46,7 @@ def test_predict_returns_feature_collection(toy_chips: Path) -> None:
     result = predict(StubSession(), {"image": str(toy_chips)}, {})
 
     assert result["type"] == "FeatureCollection"
-    assert len(result["features"]) == 18  # 3 buildings in each of the 6 chips
+    assert len(result["features"]) == 72  # 3 buildings in each of the 24 chips
     with rasterio.open(sorted(toy_chips.iterdir())[0]) as src:
         first_chip = shapely.box(*transform_bounds(src.crs, "EPSG:4326", *src.bounds))
     in_first = 0

@@ -295,6 +295,16 @@ def test_k8s_settings_cuda():
     assert pod["node_selectors"] == _workload_selector("training")
 
 
+@pytest.mark.parametrize("accelerator,force_cpu", [("cuda", ""), ("cuda", "1"), (None, "")])
+def test_k8s_settings_mount_memory_backed_shm(monkeypatch, accelerator, force_cpu):
+    monkeypatch.setenv("FAIR_FORCE_CPU", force_cpu)
+    pod = _scheduling_settings(_item_with_accelerator(accelerator), "training")["orchestrator.kubernetes"][
+        "pod_settings"
+    ]
+    assert pod["volumes"] == [{"name": "shared-memory", "emptyDir": {"medium": "Memory"}}]
+    assert pod["volume_mounts"] == [{"name": "shared-memory", "mountPath": "/dev/shm"}]
+
+
 def test_k8s_settings_cpu_returns_workload_toleration():
     item = _item_with_accelerator()
     settings = _scheduling_settings(item, "training")

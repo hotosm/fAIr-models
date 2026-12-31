@@ -89,19 +89,19 @@ targets (interior, perimeter, vectors) are rasterized from the polygons, so the 
 returns a fine-tuned ONNX model and val metrics: pixel IoU, and instance precision, recall, F1 and panoptic quality at
 IoU 0.5.
 
-- **What trains**: only the decoder's output head, a 1x1 convolution with 132 parameters. The encoder and the rest of the
-  decoder stay frozen. In the v1.1-a fine-tuning benchmark, shown below, training the whole decoder made results worse.
-- **Data**: the train chips are cut into 256 px windows at z19. Each epoch draws `samples_per_epoch` windows (default 48)
+- **What trains**: the decoder (2.91 M parameters). Its output head learns at the learning rate and the rest of the
+  decoder at a tenth of it. The encoder stays frozen. See [How much of the decoder to train](#how-much-of-the-decoder-to-train).
+- **Data**: the train chips are cut into 256 px windows at z19. Each epoch draws `samples_per_epoch` windows (default 512)
   with replacement, in batches of `batch_size` (default 8). Each batch is randomly flipped and rotated by multiples of 90°,
   and the vector targets are turned to match.
 - **Targets**: the same as for v1.1-a, drawn on the 256 px maps. The perimeter falls from 1 on the outline to 0 at 1 px from
   it. The interior is the part of the building that is at least 0.5 px inside its outline and not on the perimeter.
 - **Loss**: fine-tuning uses the same loss as the base model (see [Pretraining](#pretraining)) plus L2 regularization toward
   the base model weights (base-L2): 3e-3 times
-  the sum of the squared changes to the head's weights and bias. The val loss leaves it out.
+  the sum of the squared changes to the decoder's weights. The val loss leaves it out.
 - **Optimizer**: AdamW with weight decay 1e-4 (toward zero). The default learning rate is 2e-4 with a cosine decay to 0
   over `epochs` (default 50).
-- **Checkpoint**: the val loss is computed for the base model before training and again after every epoch. The head with the
+- **Checkpoint**: the val loss is computed for the base model before training and again after every epoch. The decoder with the
   lowest val loss is kept, so a fine-tune never ends worse on val than the base model.
 - **Early stopping**: training stops once the val loss has not improved for `early_stop_patience` epochs (default 10; 0
   turns it off).
@@ -111,7 +111,8 @@ IoU 0.5.
   and the default if it does not. Promotion makes the saved value the fine-tuned model's default `confidence_threshold`.
   Set `tune_postprocess_trials` to 0 to turn tuning off.
 - **Defaults**: the learning rate (2e-4) and base-L2 strength (3e-3) come from the Bayesian optimization shown below. A
-  fine-tune can change the learning rate; base-L2 is fixed.
+  fine-tune can change the learning rate; base-L2 is fixed. The search ran for head-only training on the `v1.1`
+  checkpoint and wasn't repeated for decoder training.
 
 #### Hyperparameter testing
 
@@ -145,7 +146,22 @@ final upsampling block.
 | Whole decoder         |     0.53305 |      0.52533 |      0.51928 |
 
 Head-only training scored highest at 100 and 200 polygons. At 50 polygons, adding two convolutions gained about 0.0006 PQ
-over the head alone, which is likely a fluke. Training the whole decoder scored lowest at every budget.
+over the head alone, which is likely a fluke. Training the whole decoder at the full learning rate scored lowest at every
+budget.
+
+With the v1.1-a checkpoint, the whole decoder was trained with the layers below the head at a tenth of the learning rate
+and 512 windows per epoch, on OSM buildings in five areas. In the three areas with a head-only run it scored at least as
+high as head-only. Against the base model the gain is clear in Mtandire; the Nairobi and Borongan intervals include zero. Each area was split with
+`fair.stac.splits.spatial_split`, and instance F1 at IoU 0.5 was measured on its test tiles. The interval is the 95%
+interval of the change against the base model over the test blocks (`block_intervals`).
+
+| Area                               | Train chips | Base F1 | Head only | Decoder | Decoder change against base |
+| ---------------------------------- | ----------: | ------: | --------: | ------: | --------------------------- |
+| Nairobi, Kenya                     |         354 |   0.596 |     0.599 |   0.652 | -0.032 to +0.143            |
+| Mtandire, Malawi                   |         567 |   0.792 |     0.792 |   0.814 | +0.015 to +0.028            |
+| Borongan, Philippines              |         623 |   0.643 |     0.643 |   0.644 | -0.033 to +0.034            |
+| Mtandire, Malawi (small area)      |          24 |   0.823 |   not run |   0.865 | one test block, no interval |
+| Borongan, Philippines (small area) |          31 |   0.717 |   not run |   0.750 | one test block, no interval |
 
 #### Tuning the inference parameters
 
@@ -234,15 +250,14 @@ cut the time per tile by 27%. It also changes the outputs, and its PQ was not me
 
 ## Compute footprint
 
-|                                      |                         |
-| ------------------------------------ | ----------------------: |
-| Total parameters                     |                   ~31 M |
-| Decoder (trained in v1.1-a)          |                  2.91 M |
-| Trained in fine-tuning (output head) |                     132 |
-| Frozen encoder                       |     27.8 M (ConvNeXt-T) |
-| Checkpoint / ONNX size               |             123 MB each |
-| CPU time per z19 tile, network       |   96 ms (2 threads, M4) |
-| CPU time per z19 tile, post          | ~145 ms (`regular`, M4) |
+|                                                |                         |
+| ---------------------------------------------- | ----------------------: |
+| Total parameters                               |                   ~31 M |
+| Decoder (trained in v1.1-a and in fine-tuning) |                  2.91 M |
+| Frozen encoder                                 |     27.8 M (ConvNeXt-T) |
+| Checkpoint / ONNX size                         |             123 MB each |
+| CPU time per z19 tile, network                 |   96 ms (2 threads, M4) |
+| CPU time per z19 tile, post                    | ~145 ms (`regular`, M4) |
 
 The CPU times were measured with ONNX Runtime 1.28 on an Apple M4 with 2 threads and one window per tile (`sliding_stride` 256), on 10 dense Banepa
 z19 tiles with ~47 buildings each. With `regular` outlines and one window per tile, a tile takes about 240 ms in total, against 182 ms for HOT
@@ -258,7 +273,7 @@ tile, measured on a loaded machine, so this figure is an upper bound. The infere
 - **Imagery**: RGB only. SAR, multispectral and grayscale imagery are out of range.
 - **Shapes**: walls are squared to one direction, and round huts become an ellipse or a circle. Other shapes, such as curved
   walls, are approximated.
-- **Frozen encoder**: fine-tuning changes only the output head, so it cannot adapt the encoder's features to new imagery.
+- **Frozen encoder**: fine-tuning changes only the decoder, so it cannot adapt the encoder's features to new imagery.
 - **Labels**: the OSM labels are cleaned but imperfect. Buildings that mappers often skip, such as sheds and buildings under
   trees, are found less reliably.
 

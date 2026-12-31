@@ -1,5 +1,4 @@
 import hashlib
-import random
 import shutil
 import tempfile
 from pathlib import Path
@@ -9,9 +8,10 @@ from zenml import log_metadata, pipeline, step
 
 from fair.inference import predict_in_blocks
 from fair.stac.inputs import IMAGE_INPUT
+from fair.stac.splits import block_intervals, spatial_split, sum_counts
 from fair.zenml.instrumentation import log_evaluation_results, mlflow_training_context
 from fair.zenml.materializers import CheckpointBytesMaterializer, ONNXMaterializer
-from fair.zenml.metrics import log_baseline_metrics
+from fair.zenml.metrics import log_baseline_metrics, log_metric_intervals
 
 from .grid import build_grid_gdf, build_mosaic, pick_utm_crs, read_cell_array_from_mosaic
 from .predict import CELL_SIZE_M, CLASS_NAMES, MODEL_INPUT_SIZE
@@ -84,36 +84,14 @@ def _restore_checkpoint(trained_model: Any) -> Any:
     return YOLO(trained_model)
 
 
-def dataset_cache_dir(chips_path: str, labels_path: str, threshold: float, cell_size_m: float) -> Path:
-    key = hashlib.sha256(f"{chips_path}|{labels_path}|{threshold}|{cell_size_m}".encode()).hexdigest()[:16]
+def dataset_cache_dir(
+    chips_path: str, labels_path: str, threshold: float, cell_size_m: float, chip_splits: dict[str, str]
+) -> Path:
+    splits = sorted(chip_splits.items())
+    key = hashlib.sha256(
+        f"{chips_path}|{labels_path}|{threshold}|{cell_size_m}|{splits}|cells named by chip".encode()
+    ).hexdigest()[:16]
     return Path(tempfile.gettempdir()) / f"yolo_cls_dataset_{key}"
-
-
-def _subset_chips_dir(chips_path: str, fraction: float) -> str:
-    """Return an evenly distributed, deterministic subset of chip files."""
-    if not 0.0 < fraction <= 1.0:
-        msg = "sample_fraction must be greater than 0 and no greater than 1"
-        raise ValueError(msg)
-    if fraction == 1.0:
-        return chips_path
-    from fair.utils.data import resolve_directory
-
-    chips = sorted(resolve_directory(chips_path).rglob("*.tif"))
-    sample_size = min(len(chips), max(1, round(len(chips) * fraction)))
-    if sample_size == len(chips):
-        return chips_path
-
-    subset = Path(tempfile.mkdtemp(prefix="yolo_chips_subset_"))
-    if sample_size == 1:
-        selected_chips = [chips[0]]
-    else:
-        selected_chips = [chips[round(index * (len(chips) - 1) / (sample_size - 1))] for index in range(sample_size)]
-    for chip in selected_chips:
-        (subset / chip.name).symlink_to(chip)
-        sidecar = chip.with_name(chip.name + ".aux.xml")
-        if sidecar.exists():
-            (subset / sidecar.name).symlink_to(sidecar)
-    return str(subset)
 
 
 def load_labels(labels_path: Path, target_crs) -> Any:
@@ -127,39 +105,6 @@ def load_labels(labels_path: Path, target_crs) -> Any:
     if "label" not in labels.columns:
         raise ValueError(f"labels in {labels_path} have no `label` column; fine-tune through FairClient to set it")
     return labels.reset_index(drop=True)
-
-
-def split_cells(cells, source_polygons, val_ratio: float, test_ratio: float, seed: int) -> dict[int, str]:
-    """Split complete source label-polygon groups; a cell that overlaps no source polygon is its own group."""
-    if source_polygons.empty:
-        groups = [[cell_id] for cell_id in cells.index]
-    else:
-        groups_by_polygon: dict[int, list[int]] = {}
-        sampled_groups: list[list[int]] = []
-        for cell_id, cell in cells.iterrows():
-            overlap = source_polygons.geometry.intersection(cell.geometry).area
-            if overlap.max() <= 0:
-                sampled_groups.append([cell_id])
-                continue
-            polygon_id = int(overlap.idxmax())
-            groups_by_polygon.setdefault(polygon_id, []).append(cell_id)
-        groups = [*groups_by_polygon.values(), *sampled_groups]
-
-    random.Random(seed).shuffle(groups)
-    val_count = round(len(groups) * val_ratio)
-    test_count = round(len(groups) * test_ratio)
-    val_count = max(1, val_count) if val_ratio else 0
-    test_count = max(1, test_count) if test_ratio else 0
-    if val_count + test_count >= len(groups):
-        msg = "Not enough source label polygons to create train, validation, and test splits"
-        raise ValueError(msg)
-
-    split_by_cell = {cell_id: "train" for group in groups for cell_id in group}
-    for group in groups[:val_count]:
-        split_by_cell.update(dict.fromkeys(group, "val"))
-    for group in groups[val_count : val_count + test_count]:
-        split_by_cell.update(dict.fromkeys(group, "test"))
-    return split_by_cell
 
 
 def align_bounds_to_labels(bounds_proj, label_bounds, cell_size: float) -> tuple[float, float, float, float]:
@@ -261,25 +206,26 @@ def _prepare_yolo_classification_dataset(
     chips_path: str,
     labels_path: str,
     waste_overlap_threshold: float,
+    chip_splits: dict[str, str],
     cell_size_m: float = CELL_SIZE_M,
-    val_ratio: float = 0.1,
-    test_ratio: float = 0.1,
     seed: int = 42,
-) -> tuple[Path, dict[str, int], dict[str, int], dict[str, int], dict[str, Any]]:
+) -> tuple[Path, dict[str, int], dict[str, int], dict[str, int]]:
+    """Cells take the split of the chip holding their centre; cells of chips in no split are left out."""
+    import mercantile
     import rasterio
     from pyproj import Transformer
-    from shapely.geometry import mapping
-    from shapely.ops import transform as shapely_transform
-    from shapely.ops import unary_union
 
-    yolo_dir = dataset_cache_dir(chips_path, labels_path, waste_overlap_threshold, cell_size_m)
+    from fair.stac.splits import chip_tile
+
+    yolo_dir = dataset_cache_dir(chips_path, labels_path, waste_overlap_threshold, cell_size_m, chip_splits)
+    tile_splits = {chip_tile(name): split for name, split in chip_splits.items()}
+    zoom = next(iter(tile_splits)).z
     chip_paths = resolve_chip_paths(chips_path)
     label_file = resolve_label_file(labels_path)
     reset_yolo_dirs(yolo_dir)
     train_counts: dict[str, int] = {cls: 0 for cls in CLASS_NAMES}
     val_counts: dict[str, int] = {cls: 0 for cls in CLASS_NAMES}
     test_counts: dict[str, int] = {cls: 0 for cls in CLASS_NAMES}
-    split_geometries: dict[str, list[Any]] = {"train": [], "val": [], "test": []}
 
     mosaic_path = build_mosaic(chip_paths)
     try:
@@ -302,6 +248,7 @@ def _prepare_yolo_classification_dataset(
             )
             grid = build_grid_gdf(grid_bounds, cell_size_m, target_crs)
             utm_to_mosaic = Transformer.from_crs(target_crs, mosaic_crs, always_xy=True)
+            to_wgs84 = Transformer.from_crs(target_crs, "EPSG:4326", always_xy=True)
             waste_union = waste_polygons.geometry.union_all()
             background_polygons = label_polygons[label_polygons["label"] == 0]
             background_union = None if background_polygons.empty else background_polygons.geometry.union_all()
@@ -316,17 +263,18 @@ def _prepare_yolo_classification_dataset(
                 nodata=nodata,
             )
             for label_value, cls_name in enumerate(CLASS_NAMES):
-                class_cells = grid[grid["label"] == label_value]
-                source_polygons = waste_polygons if label_value == 1 else background_polygons
-                split_by_cell = split_cells(class_cells, source_polygons, val_ratio, test_ratio, seed)
-
-                for cell_id, cell in class_cells.iterrows():
+                for _, cell in grid[grid["label"] == label_value].iterrows():
+                    centre = cell.geometry.centroid
+                    tile = mercantile.tile(*to_wgs84.transform(centre.x, centre.y), zoom)
+                    split = tile_splits.get(tile)
+                    if split is None:
+                        continue
                     arr = read_cell_array_from_mosaic(mosaic, cell.geometry, utm_to_mosaic, nodata)
                     if arr is None or arr.size == 0:
                         continue
-                    split = split_by_cell[cell_id]
-                    split_geometries[split].append(cell.geometry)
-                    out_path = yolo_dir / split / cls_name / f"cell_{int(cell.cell_id):08d}.png"
+                    out_path = (
+                        yolo_dir / split / cls_name / f"cell_{int(cell.cell_id):08d}_{tile.x}-{tile.y}-{tile.z}.png"
+                    )
                     save_arr_as_png(arr, out_path)
                     if split == "val":
                         val_counts[cls_name] += 1
@@ -334,16 +282,10 @@ def _prepare_yolo_classification_dataset(
                         test_counts[cls_name] += 1
                     else:
                         train_counts[cls_name] += 1
-            to_wgs84 = Transformer.from_crs(target_crs, "EPSG:4326", always_xy=True)
-            split_areas = {
-                split: mapping(shapely_transform(to_wgs84.transform, unary_union(geometries)))
-                for split, geometries in split_geometries.items()
-                if geometries
-            }
     finally:
         shutil.rmtree(mosaic_path.parent)
 
-    return yolo_dir, train_counts, val_counts, test_counts, split_areas
+    return yolo_dir, train_counts, val_counts, test_counts
 
 
 def _resolve_yolo_dir_for_step(
@@ -357,17 +299,19 @@ def _resolve_yolo_dir_for_step(
     if all((yolo_dir / split / cls).is_dir() for split in ("train", "val", "test") for cls in CLASS_NAMES):
         return yolo_dir
 
-    chips_path = _subset_chips_dir(dataset_chips, hyperparameters.get("sample_fraction", 1.0))
-    yolo_dir, _, _, _, _ = _prepare_yolo_classification_dataset(
-        chips_path,
+    yolo_dir, _, _, _ = _prepare_yolo_classification_dataset(
+        dataset_chips,
         dataset_labels,
         waste_overlap_threshold=split_info.get("waste_overlap_threshold", 0.8),
+        chip_splits=_chip_splits(split_info),
         cell_size_m=split_info.get("cell_size_m", CELL_SIZE_M),
-        val_ratio=split_info["val_ratio"],
-        test_ratio=split_info["test_ratio"],
-        seed=split_info.get("seed", 42),
+        seed=hyperparameters.get("split_seed", 42),
     )
     return yolo_dir
+
+
+def _chip_splits(split_info: dict[str, Any]) -> dict[str, str]:
+    return {name: split for split in ("train", "val", "test") for name in split_info[f"{split}_chip_names"]}
 
 
 @step
@@ -382,28 +326,39 @@ def split_dataset(
     waste_overlap_threshold = hyperparameters.get("waste_overlap_threshold", 0.8)
     cell_size_m = hyperparameters.get("cell_size_m", CELL_SIZE_M)
 
-    chips_path = _subset_chips_dir(dataset_chips[IMAGE_INPUT], hyperparameters.get("sample_fraction", 1.0))
-    yolo_dir, train_counts, val_counts, test_counts, split_areas = _prepare_yolo_classification_dataset(
+    chips_path = dataset_chips[IMAGE_INPUT]
+    # spatial_split reads GeoJSON in EPSG:4326; this model also takes GeoPackage and other CRSs.
+    split_labels = Path(tempfile.mkdtemp()) / "labels.geojson"
+    load_labels(resolve_label_file(dataset_labels), "EPSG:4326").to_file(split_labels, driver="GeoJSON")
+    chips = spatial_split(
+        [path.name for path in resolve_chip_paths(chips_path)],
+        val_ratio,
+        test_ratio,
+        seed,
+        labels=str(split_labels),
+    )
+    yolo_dir, train_counts, val_counts, test_counts = _prepare_yolo_classification_dataset(
         chips_path,
         dataset_labels,
         waste_overlap_threshold=waste_overlap_threshold,
+        chip_splits=_chip_splits(chips),
         cell_size_m=cell_size_m,
-        val_ratio=val_ratio,
-        test_ratio=test_ratio,
         seed=seed,
     )
 
-    train_count = sum(train_counts.values())
-    val_count = sum(val_counts.values())
-    test_count = sum(test_counts.values())
+    cell_counts = {"train": train_counts, "val": val_counts, "test": test_counts}
+    if empty := [split for split, counts in cell_counts.items() if not any(counts.values())]:
+        msg = (
+            f"No cells in the {', '.join(empty)} split at cell_size_m={cell_size_m:g} and "
+            f"waste_overlap_threshold={waste_overlap_threshold:.0%}. Label whole waste areas, or lower either value."
+        )
+        raise ValueError(msg)
+
     split_info = {
-        "strategy": "grid_5m_stratified_grouped",
-        "val_ratio": val_ratio,
-        "test_ratio": test_ratio,
-        "seed": seed,
-        "train_count": train_count,
-        "val_count": val_count,
-        "test_count": test_count,
+        **chips,
+        "train_count": sum(train_counts.values()),
+        "val_count": sum(val_counts.values()),
+        "test_count": sum(test_counts.values()),
         "train_counts_per_class": train_counts,
         "val_counts_per_class": val_counts,
         "test_counts_per_class": test_counts,
@@ -411,17 +366,19 @@ def split_dataset(
         "cell_size_m": cell_size_m,
         "class_names": list(CLASS_NAMES),
         "description": (
-            f"5 m x 5 m grid over the chip mosaic; cells with >= "
-            f"{waste_overlap_threshold:.0%} label coverage are 'waste', "
-            f"else 'background'. Waste and background cells are grouped by their source "
-            f"label polygon. Validation and test target "
-            f"{val_ratio:.0%} and {test_ratio:.0%} of source-polygon groups."
+            f"{chips['description']} Each chip is cut into {cell_size_m:g} m x {cell_size_m:g} m cells that take "
+            "its split; cells with >= "
+            f"{waste_overlap_threshold:.0%} label coverage are 'waste', else 'background'. The split counts are cells; "
+            "left_out_count is chips."
         ),
-        "split_areas": split_areas,
         "_yolo_dir": str(yolo_dir),
     }
     log_metadata(
-        metadata={"fair/split": {k: v for k, v in split_info.items() if not k.startswith("_") and k != "split_areas"}}
+        metadata={
+            "fair/split": {
+                k: v for k, v in split_info.items() if not k.startswith("_") and not k.endswith("_chip_names")
+            }
+        }
     )
     return split_info
 
@@ -497,7 +454,7 @@ def train_model(
 
 
 def waste_scores(confusion: Any) -> dict[str, float]:
-    """Waste-class precision, recall and F1 from an Ultralytics confusion matrix indexed [predicted, true]."""
+    """Waste-class precision, recall and F1 from a confusion matrix indexed [predicted, true]."""
     waste = CLASS_NAMES.index("waste")
     true_positives = float(confusion[waste, waste])
     predicted = float(confusion[waste, :].sum())
@@ -508,6 +465,43 @@ def waste_scores(confusion: Any) -> dict[str, float]:
     recall = true_positives / actual
     f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
     return {"waste_precision": precision, "waste_recall": recall, "waste_f1": f1}
+
+
+def cell_chip(path: Path) -> str:
+    """The x-y-z tile of the chip whose split a cell took, from the cell's file name."""
+    return path.stem.rsplit("_", 1)[1]
+
+
+def chip_counts(model: Any, test_dir: Path, chip_size: int) -> dict[str, dict[str, float]]:
+    """Top-1 counts of the test cells per chip, which `count_scores` turns into metrics."""
+    waste = CLASS_NAMES.index("waste")
+    counts: dict[str, dict[str, float]] = {}
+    cells = [str(path) for path in sorted(test_dir.rglob("cell_*.png"))]
+    for result in model.predict(cells, imgsz=chip_size, verbose=False, stream=True):
+        path = Path(result.path)
+        actual = CLASS_NAMES.index(path.parent.name)
+        predicted = int(result.probs.top1)
+        chip = counts.setdefault(
+            cell_chip(path), dict.fromkeys(("correct", "total", "waste_tp", "predicted_waste", "actual_waste"), 0.0)
+        )
+        chip["correct"] += predicted == actual
+        chip["total"] += 1
+        chip["waste_tp"] += predicted == actual == waste
+        chip["predicted_waste"] += predicted == waste
+        chip["actual_waste"] += actual == waste
+    return counts
+
+
+def count_scores(summed: dict[str, float]) -> dict[str, float]:
+    """Accuracy and waste scores from summed chip counts, as `evaluate_model` reports them."""
+    import numpy as np
+
+    waste = CLASS_NAMES.index("waste")
+    confusion = np.zeros((len(CLASS_NAMES), len(CLASS_NAMES)))
+    confusion[waste, waste] = summed["waste_tp"]
+    confusion[waste, 1 - waste] = summed["predicted_waste"] - summed["waste_tp"]
+    confusion[1 - waste, waste] = summed["actual_waste"] - summed["waste_tp"]
+    return {"accuracy": summed["correct"] / summed["total"], **waste_scores(confusion)}
 
 
 @step
@@ -529,22 +523,15 @@ def evaluate_model(
         split_info,
     )
 
-    def score(checkpoint: Any) -> dict[str, Any]:
-        results = _restore_checkpoint(checkpoint).val(data=str(yolo_dir), imgsz=chip_size, verbose=False, split="test")
+    def score(checkpoint: Any) -> tuple[dict[str, Any], dict[str, dict[str, float]]]:
+        counts = chip_counts(_restore_checkpoint(checkpoint), yolo_dir / "test", chip_size)
+        return count_scores(sum_counts(counts)), counts
 
-        if not hasattr(results, "results_dict") or not results.results_dict:
-            msg = "YOLO validation produced no results"
-            raise RuntimeError(msg)
-
-        accuracy = results.results_dict.get("metrics/accuracy_top1")
-        if accuracy is None:
-            msg = "YOLO validation did not report top-1 accuracy"
-            raise RuntimeError(msg)
-        return {"accuracy": float(accuracy), **waste_scores(results.confusion_matrix.matrix)}
-
-    metrics_dict = score(trained_model)
+    metrics_dict, counts = score(trained_model)
     log_evaluation_results(metrics_dict)
-    log_baseline_metrics(score(str(_download_checkpoint(base_model_weights))))
+    baseline, baseline_counts = score(str(_download_checkpoint(base_model_weights)))
+    log_baseline_metrics(baseline)
+    log_metric_intervals(block_intervals(counts, count_scores, split_info["block_size"], baseline_counts))
     return metrics_dict
 
 

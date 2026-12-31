@@ -334,23 +334,23 @@ class TestBuildDatasetItem:
         self_links = [lnk for lnk in item.links if lnk.rel == "self"]
         assert len(self_links) == 1
 
-    def test_geometry_type_stamped_when_provided(self, geojson_path):
+    def test_geometry_types_replace_the_geometry_keywords(self, geojson_path):
         item = build_dataset_item(
             label_type="vector",
             label_tasks=["object-detection"],
             label_classes=[{"name": "highway", "classes": ["primary"]}],
-            keywords=["road"],
+            keywords=["road", "polygon"],
             chips_hrefs={"image": "c/"},
             labels_href=geojson_path,
             title="T",
             description="D",
             user_id="u",
             providers=_PROVIDERS,
-            geometry_type="line",
+            geometry_types=["line", "point"],
         )
-        assert item.properties["fair:geometry_type"] == "line"
+        assert item.properties["keywords"] == ["road", "line", "point"]
 
-    def test_geometry_type_absent_when_not_provided(self, geojson_path):
+    def test_keywords_are_kept_without_geometry_types(self, geojson_path):
         item = build_dataset_item(
             label_type="vector",
             label_tasks=["segmentation"],
@@ -363,7 +363,7 @@ class TestBuildDatasetItem:
             user_id="u",
             providers=_PROVIDERS,
         )
-        assert "fair:geometry_type" not in item.properties
+        assert item.properties["keywords"] == ["building"]
 
     def test_tile_selection_is_recorded_when_provided(self, geojson_path):
         item = build_dataset_item(
@@ -579,6 +579,35 @@ class TestBuildLocalModelItem:
                 jsonschema.validate(local.to_dict(), schema)
         else:
             jsonschema.validate(local.to_dict(), schema)
+
+    @pytest.mark.parametrize(("interval", "valid"), [([0.61, 0.74], True), ([0.61], False)])
+    def test_the_local_model_schema_checks_metric_intervals(self, interval: list[float], valid: bool):
+        intervals = {"method": "block jackknife", "level": 0.95, "blocks": 4, "metrics": {"f1": interval}, "change": {}}
+        local = build_local_model_item(
+            base_model_item=_base_model(),
+            item_id="local-v1",
+            checkpoint_href="https://example.com/finetuned.pt",
+            onnx_href="https://example.com/finetuned.onnx",
+            mlm_hyperparameters={"training.epochs": 1, "inference.confidence_threshold": 0.5},
+            keywords=["building"],
+            base_model_href="../base-models/example-unet/example-unet.json",
+            dataset_href="../datasets/ds-1/ds-1.json",
+            version="1",
+            title="Local UNet v1",
+            description="Finetuned model.",
+            user_id="osm-42",
+            providers=_PROVIDERS,
+            splits_href="https://example.com/splits.geojson",
+            metrics={"f1": 0.68},
+            metric_intervals=intervals,
+        )
+        assert local.properties["fair:metrics_interval"] == intervals
+        schema = json.loads(files("fair.schemas").joinpath("v1.1.0/local-model/schema.json").read_text())
+        if valid:
+            jsonschema.validate(local.to_dict(), schema)
+        else:
+            with pytest.raises(jsonschema.ValidationError, match="too short"):
+                jsonschema.validate(local.to_dict(), schema)
 
     def test_prediction_variables_inherited_with_local_extent(self):
         base = _base_model()

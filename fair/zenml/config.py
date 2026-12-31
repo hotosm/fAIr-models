@@ -110,6 +110,13 @@ def _accelerator(item: pystac.Item, workload: str) -> tuple[str | None, str]:
     return accelerator, str(count)
 
 
+# /dev/shm is 64 MiB in a pod and PyTorch dataloader workers fill it; tmpfs without sizeLimit follows KEP-1967.
+_SHARED_MEMORY = {
+    "volumes": [{"name": "shared-memory", "emptyDir": {"medium": "Memory"}}],
+    "volume_mounts": [{"name": "shared-memory", "mountPath": "/dev/shm"}],
+}
+
+
 def _scheduling_settings(item: pystac.Item, workload: str, resources_item: pystac.Item | None = None) -> dict[str, Any]:
     cpu_resources = _cpu_resources(resources_item or item, workload)
 
@@ -117,6 +124,7 @@ def _scheduling_settings(item: pystac.Item, workload: str, resources_item: pysta
         return {
             "orchestrator.kubernetes": {
                 "pod_settings": {
+                    **_SHARED_MEMORY,
                     "node_selectors": _workload_selector(workload),
                     "tolerations": [_workload_toleration(workload)],
                     "resources": cpu_resources,
@@ -129,6 +137,7 @@ def _scheduling_settings(item: pystac.Item, workload: str, resources_item: pysta
         return {
             "orchestrator.kubernetes": {
                 "pod_settings": {
+                    **_SHARED_MEMORY,
                     "node_selectors": _workload_selector(workload),
                     "tolerations": [_workload_toleration(workload)],
                     "resources": cpu_resources,
@@ -138,6 +147,7 @@ def _scheduling_settings(item: pystac.Item, workload: str, resources_item: pysta
     return {
         "orchestrator.kubernetes": {
             "pod_settings": {
+                **_SHARED_MEMORY,
                 "node_selectors": _workload_selector(workload),
                 "resources": {"requests": {"nvidia.com/gpu": count}, "limits": {"nvidia.com/gpu": count}},
                 "tolerations": [

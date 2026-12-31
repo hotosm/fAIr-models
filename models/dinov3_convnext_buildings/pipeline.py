@@ -3,7 +3,7 @@
 The decoder predicts the building interior and perimeter, and a vector field pointing toward each building's center.
 The buildings are found by following the vectors, and outlined with straight, square walls.
 
-The base model is v1.1-a of LundAISociety/hot-models. Fine-tuning trains only the decoder's output head on the user's
+The base model is v1.1-a of LundAISociety/hot-models. Fine-tuning trains the decoder on the user's
 chips (`train.py`); see README.md.
 """
 
@@ -15,10 +15,11 @@ from zenml import log_metadata, pipeline, step
 
 from fair.inference import predict_in_blocks
 from fair.stac.inputs import IMAGE_INPUT
+from fair.stac.splits import block_intervals, spatial_split, sum_counts
 from fair.utils.data import resolve_directory
 from fair.zenml.instrumentation import log_evaluation_results, mlflow_training_context
 from fair.zenml.materializers import ONNXMaterializer
-from fair.zenml.metrics import log_baseline_metrics, log_loss_history
+from fair.zenml.metrics import log_baseline_metrics, log_loss_history, log_metric_intervals
 
 from .predict import postprocess as postprocess
 from .predict import predict as predict
@@ -28,14 +29,14 @@ MODEL_NAME = "dinov3-convnext-buildings"
 DEFAULT_HYPERPARAMETERS: dict[str, Any] = {
     "epochs": 50,
     "early_stop_patience": 10,
-    "samples_per_epoch": 48,
+    "samples_per_epoch": 512,
     "batch_size": 8,
     "learning_rate": 2e-4,
     "weight_decay": 1e-4,
     "l2_to_base": 3e-3,
     "val_ratio": 0.2,
+    "test_ratio": 0.1,
     "split_seed": 42,
-    "block_size": 4,
     "tune_postprocess_trials": 15,
 }
 
@@ -62,60 +63,16 @@ def split_dataset(
     dataset_labels: str,
     hyperparameters: dict[str, Any],
 ) -> Annotated[dict[str, Any], "split_info"]:
-    """Spatial split: chips named OAM-x-y-z are grouped into blocks of block_size x block_size tiles, and whole blocks
-    go to val until val_ratio of the chips are there. Other names, or a single block, fall back to a seeded random split
-    of the chips."""
-    import random
-    import re
-
     from . import data
 
-    val_ratio = float(_hp(hyperparameters, "val_ratio"))
-    seed = int(_hp(hyperparameters, "split_seed"))
-    block_size = int(_hp(hyperparameters, "block_size"))
     names = [p.name for p in data.chip_paths(Path(resolve_directory(dataset_chips[IMAGE_INPUT], "*.tif*")))]
-    if len(names) < 2:
-        raise ValueError(f"need at least 2 chips to split, got {len(names)}")
-    want = max(1, round(len(names) * val_ratio))
-
-    blocks: dict[Any, list[str]] = {}
-    for name in names:
-        m = re.match(r"OAM-(\d+)-(\d+)-(\d+)", name)
-        key = (int(m[1]) // block_size, int(m[2]) // block_size, int(m[3])) if m else None
-        blocks.setdefault(key, []).append(name)
-    rng = random.Random(seed)
-    if None not in blocks and len(blocks) > 1:
-        strategy = "spatial"
-        order = sorted(blocks)
-        rng.shuffle(order)
-        val: list[str] = []
-        for key in order[:-1]:  # the last block stays in train
-            if len(val) >= want:
-                break
-            val += blocks[key]
-    else:
-        strategy = "random"
-        shuffled = sorted(names)
-        rng.shuffle(shuffled)
-        val = shuffled[: min(want, len(names) - 1)]
-    val_set = set(val)
-    train = [n for n in names if n not in val_set]
-
-    info = {
-        "strategy": strategy,
-        "val_ratio": len(val) / len(names),
-        "seed": seed,
-        "block_size": block_size,
-        "train_count": len(train),
-        "val_count": len(val),
-        "train_chip_names": train,
-        "val_chip_names": sorted(val_set),
-        "description": (
-            "Whole blocks of block_size x block_size OAM tiles go to val until val_ratio of the chips are there"
-            if strategy == "spatial"
-            else "Seeded random split of the chips (no OAM-x-y-z names, or a single block)"
-        ),
-    }
+    info = spatial_split(
+        names,
+        float(_hp(hyperparameters, "val_ratio")),
+        float(_hp(hyperparameters, "test_ratio")),
+        int(_hp(hyperparameters, "split_seed")),
+        labels=dataset_labels,
+    )
     log_metadata(metadata={"fair/split": info})
     return info
 
@@ -132,7 +89,7 @@ def train_model(
     base_model_id: str | None = None,
     dataset_id: str | None = None,
 ) -> Annotated[Any, "trained_model_artifact"]:
-    """Fine-tune the decoder's output head on the train split, keeping the epoch with the lowest val loss."""
+    """Fine-tune the decoder on the train split, keeping the epoch with the lowest val loss."""
     import mlflow
 
     from . import data, net, train
@@ -177,17 +134,26 @@ def evaluate_model(
     num_classes: int = 2,
     class_names: list[str] | None = None,
 ) -> Annotated[dict[str, Any], "metrics"]:
-    """Pixel IoU and instance precision / recall / F1 / panoptic quality on the val split, with the default inference
+    """Pixel IoU and instance precision / recall / F1 / panoptic quality on the test split, with the default inference
     parameters, for the fine-tuned model and, as its baseline, the base model."""
     from . import data, net, post, train
 
     chips_dir = Path(resolve_directory(dataset_chips[IMAGE_INPUT], "*.tif*"))
     labels = data.Labels(data.read_labels(data.labels_file(Path(resolve_directory(dataset_labels, "*.geojson")))))
-    val_names = split_info["val_chip_names"]
-    metrics = train.evaluate(train.torch_runner(trained_model), chips_dir, val_names, labels, post.Settings())
+    test_names = split_info["test_chip_names"]
+    settings = post.Settings()
+
+    def counts(run: Any) -> dict[str, dict[str, float]]:
+        found = train.chip_maps(run, chips_dir, test_names, labels, settings.sliding_stride)
+        pairs = zip(test_names, found, strict=True)
+        return {name: train.chip_counts(maps, truth, settings) for name, (maps, truth) in pairs}
+
+    fine = counts(train.torch_runner(trained_model))
+    metrics = train.pooled_scores(sum_counts(fine))
     log_evaluation_results(metrics)
-    base = net.load(_download_checkpoint(base_model_weights))
-    log_baseline_metrics(train.evaluate(train.torch_runner(base), chips_dir, val_names, labels, post.Settings()))
+    base = counts(train.torch_runner(net.load(_download_checkpoint(base_model_weights))))
+    log_baseline_metrics(train.pooled_scores(sum_counts(base)))
+    log_metric_intervals(block_intervals(fine, train.interval_scores, split_info["block_size"], baseline_counts=base))
     return metrics
 
 

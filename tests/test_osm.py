@@ -83,7 +83,7 @@ def test_fetch_osm_asks_geomltoolkits_for_the_area_and_saves_the_answer(
     target = fetch_osm(
         engine,
         {"natural": ["tree"]},
-        "point",
+        ["point", "polygon"],
         AREA,
         tmp_path / "o.geojson",
         raw_data_api_url="https://raw.test/v1",
@@ -97,7 +97,7 @@ def test_fetch_osm_asks_geomltoolkits_for_the_area_and_saves_the_answer(
             "source": source,
             "api_url": url,
             "tags": [{"natural": ["tree"]}],
-            "geometry_types": ["point"],
+            "geometry_types": ["point", "polygon"],
             "use_st_within": False,
             "max_wait_seconds": 42,
         }
@@ -111,9 +111,9 @@ def test_fetch_osm_raises_one_error_type(tmp_path, monkeypatch, error) -> None:
 
     monkeypatch.setattr(toolkit, "download_osm_data", download)
     with pytest.raises(OSMFetchError, match=str(error)):
-        fetch_osm("raw-data", {"building": ["*"]}, "polygon", AREA, tmp_path / "o.geojson")
+        fetch_osm("raw-data", {"building": ["*"]}, ["polygon"], AREA, tmp_path / "o.geojson")
 
 
 def test_fetch_osm_rejects_an_unknown_engine(tmp_path) -> None:
     with pytest.raises(ValueError, match="engine"):
-        fetch_osm("overpass", {"building": ["*"]}, "polygon", AREA, tmp_path / "o.geojson")  # ty: ignore[invalid-argument-type]
+        fetch_osm("overpass", {"building": ["*"]}, ["polygon"], AREA, tmp_path / "o.geojson")  # ty: ignore[invalid-argument-type]

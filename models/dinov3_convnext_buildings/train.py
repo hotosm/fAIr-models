@@ -1,17 +1,18 @@
-"""Fine-tuning the decoder's output head on a fAIr dataset, and scoring a model on chips.
+"""Fine-tuning the decoder on a fAIr dataset, and scoring a model on chips.
 
-Only the decoder's output head (a 1x1 convolution) trains; the encoder and the rest of the decoder are frozen. Each
+The decoder trains, its output head (a 1x1 convolution) at the learning rate and the rest at `DECODER_LR_SCALE` of it;
+the encoder is frozen. Each
 epoch draws `samples_per_epoch` 256 px windows of the train chips, randomly flipped and rotated by multiples of 90°. The
 loss is the one the base model was trained with: soft BCE + dice on the interior and the perimeter, and squared error on
 the vector, weighted 1 : 2 : 4. The training loss also has `l2_to_base` times the sum of the squared changes to the
-head's weights and bias (base-L2), which keeps the head near the base model's; AdamW's weight decay still pulls toward
-0. The val loss, without base-L2, is checked before training and after every epoch, and the head with the lowest val
+decoder's weights (base-L2), which keeps the decoder near the base model's; AdamW's weight decay still pulls toward
+0. The val loss, without base-L2, is checked before training and after every epoch, and the decoder with the lowest val
 loss is kept.
 """
 
 import math
 import os
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -22,12 +23,16 @@ import torch
 import torch.nn.functional as F
 from torch import Tensor
 
+from fair.stac.splits import sum_counts
+
 from . import data, outlines, post
 from .net import CHIP, SIZE, BuildingNet
 from .targets import targets
 
 SEED = 0
 VAL_BATCH = 16
+# The decoder below its output head learns at this share of the learning rate.
+DECODER_LR_SCALE = 0.1
 
 
 @dataclass
@@ -41,7 +46,7 @@ class Samples:
 class Fit:
     losses: list[list[float]] = field(default_factory=list)  # the training loss of every step, per epoch
     validations: list[float] = field(default_factory=list)  # the val loss before training and after each epoch
-    chosen: int = 0  # the epoch whose head is kept (0: the base model's)
+    chosen: int = 0  # the epoch whose decoder is kept (0: the base model's)
 
 
 def device() -> torch.device:
@@ -152,8 +157,8 @@ def fit(
     patience: int = 0,
     on_epoch: Callable[[int, float, float | None], None] | None = None,
 ) -> Fit:
-    """Train the decoder's output head of `net` on `train` and keep the head of the epoch with the lowest loss on
-    `val` (without `val`, the last epoch's). With `val` and `patience` > 0, stop early once `patience` epochs in a row
+    """Train the decoder of `net` on `train` and keep the decoder of the epoch with the lowest loss on `val` (without
+    `val`, the last epoch's). With `val` and `patience` > 0, stop early once `patience` epochs in a row
     have not lowered the val loss. The learning rate schedule still spans `epochs`. `on_epoch(epoch, train loss, val
     loss)` follows each epoch."""
     dev = device()
@@ -161,14 +166,17 @@ def fit(
     rng = np.random.default_rng(SEED)
     net.to(dev).train()
     net.requires_grad_(False)
-    head = net.decoder.head.requires_grad_(True)
-    parameters = list(head.parameters())
+    tuned = net.decoder.requires_grad_(True)
+    head = list(tuned.head.parameters())
+    rest = [p for p in tuned.parameters() if all(p is not h for h in head)]
+    parameters = head + rest
     base = [p.detach().clone() for p in parameters]
-    optimizer = torch.optim.AdamW(parameters, lr=learning_rate, weight_decay=weight_decay)
+    groups = [{"params": head}, {"params": rest, "lr": learning_rate * DECODER_LR_SCALE}]
+    optimizer = torch.optim.AdamW(groups, lr=learning_rate, weight_decay=weight_decay)
     steps = math.ceil(samples_per_epoch / batch_size)
     schedule = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, max(1, epochs * steps))
     result = Fit()
-    best = {k: v.detach().clone() for k, v in head.state_dict().items()}
+    best = {k: v.detach().clone() for k, v in tuned.state_dict().items()}
     if val is not None:
         result.validations.append(validate(net, val, dev))
 
@@ -187,7 +195,7 @@ def fit(
         result.losses.append(losses)
         value = validate(net, val, dev) if val is not None else None
         if value is None or value < min(result.validations):
-            best = {k: v.detach().clone() for k, v in head.state_dict().items()}
+            best = {k: v.detach().clone() for k, v in tuned.state_dict().items()}
             result.chosen = epoch
         if value is not None:
             result.validations.append(value)
@@ -195,7 +203,7 @@ def fit(
             on_epoch(epoch, float(np.mean(losses)), value)
         if val is not None and patience > 0 and epoch - result.chosen >= patience:
             break
-    head.load_state_dict(best)
+    tuned.load_state_dict(best)
     net.requires_grad_(False)
     return result
 
@@ -240,25 +248,36 @@ def chip_maps(
     return out
 
 
+def chip_counts(maps: np.ndarray, truth: np.ndarray, settings: post.Settings) -> dict[str, float]:
+    """One chip's pixel and instance counts for `pooled_scores`; instances match at IoU > 0.5."""
+    pred = outlines.instance_map(maps, **settings.flow())
+    p, t = int(pred.max()), int(truth.max())
+    pairs = np.bincount(pred.ravel().astype(np.int64) * (t + 1) + truth.ravel(), minlength=(p + 1) * (t + 1))
+    pairs = pairs.reshape(p + 1, t + 1)
+    both = pairs[1:, 1:].astype(np.float64)
+    area_pred, area_true = pairs[1:].sum(1)[:, None], pairs[:, 1:].sum(0)[None]
+    iou = both / np.maximum(area_pred + area_true - both, 1)
+    return {
+        "inter": int(((pred > 0) & (truth > 0)).sum()),
+        "union": int(((pred > 0) | (truth > 0)).sum()),
+        "tp": int((iou > 0.5).sum()),
+        "iou_sum": float(iou[iou > 0.5].sum()),
+        "n_pred": int((area_pred > 0).sum()),
+        "n_true": int((area_true > 0).sum()),
+    }
+
+
 def score(chips: Sequence[tuple[np.ndarray, np.ndarray]], settings: post.Settings) -> dict[str, float]:
     """Pixel IoU and instance precision, recall, F1 and panoptic quality of `settings` on `chip_maps`, pooled over the
-    chips. A predicted and a true instance match at IoU > 0.5, which makes the match unique."""
-    inter = union = tp = n_pred = n_true = 0
-    iou_sum = 0.0
-    for maps, truth in chips:
-        pred = outlines.instance_map(maps, **settings.flow())
-        inter += int(((pred > 0) & (truth > 0)).sum())
-        union += int(((pred > 0) | (truth > 0)).sum())
-        p, t = int(pred.max()), int(truth.max())
-        pairs = np.bincount(pred.ravel().astype(np.int64) * (t + 1) + truth.ravel(), minlength=(p + 1) * (t + 1))
-        pairs = pairs.reshape(p + 1, t + 1)
-        both = pairs[1:, 1:].astype(np.float64)
-        area_pred, area_true = pairs[1:].sum(1)[:, None], pairs[:, 1:].sum(0)[None]
-        iou = both / np.maximum(area_pred + area_true - both, 1)
-        tp += int((iou > 0.5).sum())
-        iou_sum += float(iou[iou > 0.5].sum())
-        n_pred += int((area_pred > 0).sum())
-        n_true += int((area_true > 0).sum())
+    chips."""
+    counts = {str(i): chip_counts(maps, truth, settings) for i, (maps, truth) in enumerate(chips)}
+    return pooled_scores(sum_counts(counts))
+
+
+def pooled_scores(counts: Mapping[str, float]) -> dict[str, float]:
+    """Pixel IoU and instance precision, recall, F1 and panoptic quality from summed `chip_counts`."""
+    inter, union, tp, iou_sum = (counts.get(key, 0) for key in ("inter", "union", "tp", "iou_sum"))
+    n_pred, n_true = counts.get("n_pred", 0), counts.get("n_true", 0)
     precision = tp / n_pred if n_pred else 0.0
     recall = tp / n_true if n_true else 0.0
     return {
@@ -270,8 +289,8 @@ def score(chips: Sequence[tuple[np.ndarray, np.ndarray]], settings: post.Setting
     }
 
 
-def evaluate(
-    run: post.Run, chips_dir: Path, names: Sequence[str], labels: data.Labels, settings: post.Settings
-) -> dict[str, float]:
-    """`score` of `settings` on the chips `names`."""
-    return score(chip_maps(run, chips_dir, names, labels, settings.sliding_stride), settings)
+def interval_scores(counts: Mapping[str, float]) -> dict[str, float]:
+    """`pooled_scores` for `block_intervals`, raising where recall has no true building to count."""
+    if not counts.get("n_true"):
+        raise ZeroDivisionError("no true building in these chips")
+    return pooled_scores(counts)

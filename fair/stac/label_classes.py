@@ -20,14 +20,14 @@ class ModelClass:
     osm_tags: Mapping[str, list[str]] = field(default_factory=dict)
 
 
-def model_classes(properties: Mapping[str, Any]) -> list[ModelClass]:
-    """Classes of the model's first `mlm:output` that declares `classification:classes`, without nodata ones."""
+def model_classes(properties: Mapping[str, Any], *, with_nodata: bool = False) -> list[ModelClass]:
+    """Classes of the first `mlm:output` that declares `classification:classes`; nodata ones with `with_nodata`."""
     for output in properties.get("mlm:output", []):
         if classes := output.get("classification:classes"):
             return [
                 ModelClass(cls["name"], int(cls["value"]), cls.get(OSM_TAGS_FIELD, {}))
                 for cls in classes
-                if not cls.get("nodata")
+                if with_nodata or not cls.get("nodata")
             ]
     raise LabelClassError("the model declares no classification:classes in mlm:output")
 
@@ -64,7 +64,7 @@ def resolve_classes(
     class_map: Mapping[str, str] | None = None,
 ) -> dict[tuple[str, str], ModelClass]:
     """Model class for each dataset class: `class_map` first, then the class's `fair:osm_tags` or its name."""
-    classes = model_classes(model_properties)
+    classes = model_classes(model_properties, with_nodata=True)
     by_name = {cls.name: cls for cls in classes}
     pairs = dataset_classes(dataset_properties)
     known = {class_key(name, value) for name, value in pairs}

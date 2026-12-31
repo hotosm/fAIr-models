@@ -14,10 +14,11 @@ from typing import Annotated, Any
 from zenml import log_metadata, pipeline, step
 
 from fair.inference import predict_in_blocks
+from fair.stac.splits import block_intervals, chip_tile, spatial_split, sum_counts
 from fair.utils.data import resolve_directory, resolve_path
 from fair.zenml.instrumentation import log_evaluation_results, mlflow_training_context
 from fair.zenml.materializers import CheckpointBytesMaterializer, ONNXMaterializer
-from fair.zenml.metrics import log_baseline_metrics, log_loss_history
+from fair.zenml.metrics import log_baseline_metrics, log_loss_history, log_metric_intervals
 
 from .predict import POST_INPUT, PRE_INPUT, buildings_geojson_uri, dda_config
 from .predict import postprocess as postprocess
@@ -59,18 +60,33 @@ def _damage_windows(
     chip_names: list[str],
 ) -> list[dict[str, Any]]:
     """dda training windows for `chip_names`."""
-    from dda.pipeline.chip_windows import windows_from_chips
+    return list(_keyed_damage_windows(dataset_chips, dataset_labels, chip_names).values())
+
+
+def _keyed_damage_windows(
+    dataset_chips: dict[str, str],
+    dataset_labels: str,
+    chip_names: list[str],
+) -> dict[str, dict[str, Any]]:
+    import mercantile
+    from dda.pipeline.chip_windows import parse_chip_name, windows_from_chips
 
     labels = _read_labels(dataset_labels)
     # dda numbers the xBD damage grades 1..4.
     labels["damage"] = labels["label"] + 1
-    return windows_from_chips(
-        resolve_directory(dataset_chips[POST_INPUT], "*.tif*"),
-        resolve_directory(dataset_chips[PRE_INPUT], "*.tif*"),
-        labels,
-        chip_names,
-        dda_config(),
-    )
+    blocks: dict[str, list[str]] = defaultdict(list)
+    for name in chip_names:
+        parent = mercantile.parent(*parse_chip_name(name))
+        blocks[f"OAM-{parent.x}-{parent.y}-{parent.z}.tif"].append(name)
+    windows = {}
+    post_dir = resolve_directory(dataset_chips[POST_INPUT], "*.tif*")
+    pre_dir = resolve_directory(dataset_chips[PRE_INPUT], "*.tif*")
+    # One block per call, so a block windows_from_chips drops can't shift later windows off their keys.
+    for key in sorted(blocks, key=parse_chip_name):
+        found = windows_from_chips(post_dir, pre_dir, labels, blocks[key], dda_config())
+        if found:
+            [windows[key]] = found
+    return windows
 
 
 @step
@@ -79,48 +95,41 @@ def split_dataset(
     dataset_labels: str,
     hyperparameters: dict[str, Any],
 ) -> Annotated[dict[str, Any], "split_info"]:
-    """Seeded split of the labelled 2x2 tile blocks, the model's 512 px windows, stratified by the set of
-    damage classes each block holds."""
+    """`fair.stac.splits.spatial_split` of the labelled 2x2 tile blocks, the model's 512 px windows, with each damage
+    class in about its share of the labels."""
     import mercantile
-    import numpy as np
     from dda.pipeline.chip_windows import parse_chip_name
     from shapely.geometry import box
 
     chip_names = sorted(path.name for path in resolve_directory(dataset_chips[POST_INPUT], "*.tif*").glob("OAM-*.tif"))
-    blocks: dict[tuple[int, int, int], list[str]] = defaultdict(list)
+    windows: dict[str, list[str]] = defaultdict(list)
     for name in chip_names:
-        x, y, z = parse_chip_name(name)
-        blocks[(x // 2, y // 2, z)].append(name)
+        parent = mercantile.parent(*parse_chip_name(name))
+        windows[f"OAM-{parent.x}-{parent.y}-{parent.z}.tif"].append(name)
     labels = _read_labels(dataset_labels)
-    blocks_by_classes: dict[tuple[int, ...], list[tuple[int, int, int]]] = defaultdict(list)
-    for key in sorted(blocks):
-        block_x, block_y, zoom = key
-        west, _, _, north = mercantile.bounds(2 * block_x, 2 * block_y, zoom)
-        _, south, east, _ = mercantile.bounds(2 * block_x + 1, 2 * block_y + 1, zoom)
-        hits = labels.iloc[labels.sindex.query(box(west, south, east, north), predicate="intersects")]
-        if len(hits):
-            blocks_by_classes[tuple(sorted(hits["label"].unique()))].append(key)
-    if not blocks_by_classes:
+    labelled = [
+        name
+        for name in windows
+        if len(labels.sindex.query(box(*mercantile.bounds(chip_tile(name))), predicate="intersects"))
+    ]
+    if not labelled:
         raise ValueError(f"no chip block in {dataset_chips[POST_INPUT]} intersects the labels")
-    val_ratio = float(hyperparameters["val_ratio"])
-    seed = int(hyperparameters["split_seed"])
-    rng = np.random.default_rng(seed)
-    val_blocks: set[tuple[int, int, int]] = set()
-    for classes in sorted(blocks_by_classes):
-        keys = blocks_by_classes[classes]
-        val_blocks |= {keys[index] for index in rng.permutation(len(keys))[: round(len(keys) * val_ratio)]}
-    labelled = sorted(key for keys in blocks_by_classes.values() for key in keys)
-    if not val_blocks or val_blocks == set(labelled):
-        raise ValueError(f"val_ratio={val_ratio} leaves no labelled block for one split of {len(labelled)}")
-    info = {
-        "strategy": "spatial",
-        "val_ratio": val_ratio,
-        "seed": seed,
-        "train_chip_names": [name for key in labelled if key not in val_blocks for name in blocks[key]],
-        "val_chip_names": [name for key in labelled if key in val_blocks for name in blocks[key]],
-    }
-    info["train_count"] = len(info["train_chip_names"])
-    info["val_count"] = len(info["val_chip_names"])
+    info = spatial_split(
+        labelled,
+        float(hyperparameters["val_ratio"]),
+        float(hyperparameters.get("test_ratio", 0.1)),
+        int(hyperparameters["split_seed"]),
+        labels=dataset_labels,
+        # One window holds the four chips that min_piece asks of a chip split.
+        min_piece=1,
+    )
+    info["description"] = f"Each tile here is a window of 2 x 2 chips. {info['description']}"
+    for key in ("train", "val", "test"):
+        info[f"{key}_chip_names"] = sorted(chip for window in info[f"{key}_chip_names"] for chip in windows[window])
+        info[f"{key}_count"] = len(info[f"{key}_chip_names"])
+    info["left_out_count"] = sum(len(windows[window]) for window in labelled) - sum(
+        info[f"{key}_count"] for key in ("train", "val", "test")
+    )
     log_metadata(metadata={"fair/split": info})
     return info
 
@@ -195,17 +204,27 @@ def evaluate_model(
     num_classes: int = DAMAGE_CLASS_COUNT,
     class_names: list[str] | None = None,
 ) -> Annotated[dict[str, Any], "metrics"]:
-    """Damage macro and harmonic F1 over the labelled or predicted classes, destroyed F1 and localization IoU on the val
-    windows."""
-    from dda.pipeline.fewshot_damage import evaluate_damage_windows
+    """Damage macro and harmonic F1 over the labelled or predicted classes, destroyed F1 and localization IoU on the
+    test windows."""
+    from dda.pipeline.fewshot_damage import damage_scores_from_counts
 
-    val_windows = _damage_windows(dataset_chips, dataset_labels, split_info["val_chip_names"])
+    test_windows = _keyed_damage_windows(dataset_chips, dataset_labels, split_info["test_chip_names"])
     batch_size = int(hyperparameters["batch_size"])
     with _checkpoint_file(trained_model) as checkpoint:
-        metrics = evaluate_damage_windows(val_windows, checkpoint, batch_size=batch_size)
+        fine = _window_counts(test_windows, checkpoint, batch_size)
+    base = _window_counts(test_windows, resolve_path(base_model_weights), batch_size)
+    metrics = damage_scores_from_counts(sum_counts(fine))
     log_evaluation_results(metrics)
-    log_baseline_metrics(evaluate_damage_windows(val_windows, resolve_path(base_model_weights), batch_size=batch_size))
+    log_baseline_metrics(damage_scores_from_counts(sum_counts(base)))
+    intervals = block_intervals(fine, damage_scores_from_counts, split_info["block_size"], baseline_counts=base)
+    log_metric_intervals(intervals)
     return metrics
+
+
+def _window_counts(windows: dict[str, dict[str, Any]], checkpoint: Path, batch_size: int) -> dict[str, dict[str, int]]:
+    from dda.pipeline.fewshot_damage import damage_window_counts
+
+    return dict(zip(windows, damage_window_counts(list(windows.values()), checkpoint, batch_size), strict=True))
 
 
 @step

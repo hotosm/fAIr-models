@@ -27,6 +27,7 @@ from fair.zenml.metrics import (
     read_baseline_metrics,
     read_fair_metrics,
     read_loss_history,
+    read_metric_intervals,
     read_training_wall_time,
 )
 
@@ -243,6 +244,7 @@ def publish_promoted_model(
         training_duration_seconds = wall_time
     metrics = read_fair_metrics(raw_meta)
     baseline_metrics = read_baseline_metrics(raw_meta)
+    metric_intervals = read_metric_intervals(raw_meta)
     loss_history = read_loss_history(raw_meta)
     # The splits asset holds the areas, so chip lists and geometries stay off the item.
     split_info = {
@@ -376,6 +378,7 @@ def publish_promoted_model(
         geometry=resolved_geometry,
         metrics=metrics,
         baseline_metrics=baseline_metrics,
+        metric_intervals=metric_intervals,
         labeled_chip_count=labeled_chip_count,
         thumbnail_href=thumbnail_href,
         predecessor_version_href=predecessor_href,

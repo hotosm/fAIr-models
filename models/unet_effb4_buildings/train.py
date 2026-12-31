@@ -9,6 +9,7 @@ Fine-tuning supervises all four output channels with the targets and loss of the
 import json
 import os
 import tempfile
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -30,6 +31,7 @@ from torchgeo.datasets import RasterDataset, VectorDataset, stack_samples
 from torchgeo.samplers import GridGeoSampler, RandomGeoSampler, Units
 from upath import UPath
 
+from fair.stac.splits import sum_counts
 from fair.utils.data import resolve_directory
 
 from . import decode
@@ -140,6 +142,8 @@ class OAMDataset(RasterDataset):
     filename_regex = r"^OAM-(?P<x>\d+)-(?P<y>\d+)-(?P<z>\d+)\.tif$"
     is_image = True
     separate_files = False
+    # Chips are RGB or RGBA.
+    all_bands = ("red", "green", "blue")
 
 
 def chips_subset_dir(chips_path: str, names: list[str]) -> str:
@@ -357,24 +361,34 @@ def true_instances(tree: STRtree, polygons: list[Any], transform: Any, crs: Any,
     return rasterize(shapes, out_shape=size, transform=transform, fill=0, dtype="int32")
 
 
+def instance_counts(pred: np.ndarray, truth: np.ndarray) -> dict[str, float]:
+    """One chip's pixel and instance counts for `pooled_scores`; instances match at IoU > 0.5."""
+    p, t = int(pred.max()), int(truth.max())
+    counts = np.bincount(pred.ravel().astype(np.int64) * (t + 1) + truth.ravel(), minlength=(p + 1) * (t + 1))
+    counts = counts.reshape(p + 1, t + 1)
+    both = counts[1:, 1:].astype(np.float64)
+    area_pred, area_true = counts[1:].sum(1)[:, None], counts[:, 1:].sum(0)[None]
+    iou = both / np.maximum(area_pred + area_true - both, 1)
+    return {
+        "inter": int(((pred > 0) & (truth > 0)).sum()),
+        "union": int(((pred > 0) | (truth > 0)).sum()),
+        "tp": int((iou > 0.5).sum()),
+        "iou_sum": float(iou[iou > 0.5].sum()),
+        "n_pred": int((area_pred > 0).sum()),
+        "n_true": int((area_true > 0).sum()),
+    }
+
+
 def instance_scores(chips: list[tuple[np.ndarray, np.ndarray]]) -> dict[str, float]:
     """Pixel IoU and instance precision, recall, F1 and panoptic quality, pooled over (predicted, true) instance id
-    maps. A predicted and a true instance match at IoU > 0.5, which makes the match unique."""
-    inter = union = tp = n_pred = n_true = 0
-    iou_sum = 0.0
-    for pred, truth in chips:
-        inter += int(((pred > 0) & (truth > 0)).sum())
-        union += int(((pred > 0) | (truth > 0)).sum())
-        p, t = int(pred.max()), int(truth.max())
-        counts = np.bincount(pred.ravel().astype(np.int64) * (t + 1) + truth.ravel(), minlength=(p + 1) * (t + 1))
-        counts = counts.reshape(p + 1, t + 1)
-        both = counts[1:, 1:].astype(np.float64)
-        area_pred, area_true = counts[1:].sum(1)[:, None], counts[:, 1:].sum(0)[None]
-        iou = both / np.maximum(area_pred + area_true - both, 1)
-        tp += int((iou > 0.5).sum())
-        iou_sum += float(iou[iou > 0.5].sum())
-        n_pred += int((area_pred > 0).sum())
-        n_true += int((area_true > 0).sum())
+    maps."""
+    return pooled_scores(sum_counts({str(i): instance_counts(*chip) for i, chip in enumerate(chips)}))
+
+
+def pooled_scores(counts: Mapping[str, float]) -> dict[str, float]:
+    """Pixel IoU and instance precision, recall, F1 and panoptic quality from summed `instance_counts`."""
+    inter, union, tp, iou_sum = (counts.get(key, 0) for key in ("inter", "union", "tp", "iou_sum"))
+    n_pred, n_true = counts.get("n_pred", 0), counts.get("n_true", 0)
     precision = tp / n_pred if n_pred else 0.0
     recall = tp / n_true if n_true else 0.0
     return {
@@ -386,11 +400,18 @@ def instance_scores(chips: list[tuple[np.ndarray, np.ndarray]]) -> dict[str, flo
     }
 
 
-def evaluate(model: Any, device: str, chip_paths: list[Path], polygons: list[Any]) -> dict[str, float]:
-    """`instance_scores` of each chip decoded as `predict` decodes it with the default inference parameters."""
+def interval_scores(counts: Mapping[str, float]) -> dict[str, float]:
+    """`pooled_scores` for `block_intervals`, raising where recall has no true building to count."""
+    if not counts.get("n_true"):
+        raise ZeroDivisionError("no true building in these chips")
+    return pooled_scores(counts)
+
+
+def chip_counts(model: Any, device: str, chip_paths: list[Path], polygons: list[Any]) -> dict[str, dict[str, float]]:
+    """`instance_counts` of each chip by name, decoded as `predict` decodes with default parameters."""
     session = TorchSession(model, device)
     tree = STRtree(polygons)
-    chips = []
+    chips = {}
     for path in chip_paths:
         image, _, transform, crs = decode.mosaic([path])
         mask_prob, centreness_prob = decode.sliding_probabilities(session, image, tta=False)
@@ -401,5 +422,5 @@ def evaluate(model: Any, device: str, chip_paths: list[Path], polygons: list[Any
             decode.DEFAULT_SEED_H,
             decode.DEFAULT_MIN_INSTANCE_PX,
         )
-        chips.append((pred, true_instances(tree, polygons, transform, crs, pred.shape)))
-    return instance_scores(chips)
+        chips[path.name] = instance_counts(pred, true_instances(tree, polygons, transform, crs, pred.shape))
+    return chips

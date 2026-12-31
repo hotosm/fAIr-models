@@ -3,12 +3,13 @@
 # requires-python = ">=3.12"
 # dependencies = ["httpx>=0.27", "rasterio>=1.4"]
 # ///
-"""Put one model, base and fine-tuned, into a local fAIr try-now page run from fAIr's published images.
+"""Put one model, base and fine-tuned, into a fAIr try-now page: a local fAIr, or with --remote a running one.
 
     just try 86                                   # a pull request
     just try dinov3_convnext_buildings            # a model in this checkout
     just try 86 --labels=area.geojson --imagery='https://.../{z}/{x}/{y}'
     just try dinov3_damage --labels=area.geojson --imagery='pre=https://...' --imagery='post=https://...'
+    FAIR_TOKEN=... just try 86 --remote=<commit> --api=https://stage.ai.hotosm.org   # CI images, on a running fAIr
 
 Without --labels it fine-tunes on the item's fair:finetune-example; --sample fine-tunes on the model's sample,
 which only proves the pipeline runs.
@@ -18,6 +19,7 @@ Tested on Linux only. It runs the pull request's code with access to the Docker 
 import argparse
 import json
 import math
+import os
 import re
 import subprocess
 import sys
@@ -29,12 +31,14 @@ from typing import Any
 
 import httpx
 import rasterio
+from fair_client import FairApi, StepError, require, run, wait_for_http
 
 MODELS_ROOT = Path(__file__).resolve().parent.parent
 CACHE = Path.home() / ".cache" / "fair-try"
 FAIR_DIR = CACHE / "fair"
 FAIR_RAW = "https://raw.githubusercontent.com/hotosm/fAIr"
 REGISTRY = "localhost:5055"
+GHCR = "ghcr.io/hotosm/fair-models"
 REGISTRY_CONTAINER = "fair-try-registry"
 REGISTRY_IMAGE = "registry:2.8.3"
 NETWORK = "fair-net"
@@ -44,33 +48,17 @@ FINETUNE_EXAMPLE_REL = "fair:finetune-example"
 REPO_RAW = "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/"
 
 
-class StepError(Exception):
-    pass
-
-
-def require(condition: object, message: str) -> None:
-    if not condition:
-        raise StepError(message)
-
-
-def run(*command: str, cwd: Path | None = None) -> str:
-    result = subprocess.run(command, cwd=cwd, text=True, capture_output=True)
-    if result.returncode != 0:
-        detail = result.stderr.strip()[-600:]
-        raise StepError(f"`{' '.join(command[:4])} ...` exited {result.returncode}: {detail}")
-    return result.stdout.strip()
-
-
-def wait_for_http(url: str, timeout_seconds: int) -> None:
-    deadline = time.monotonic() + timeout_seconds
-    while time.monotonic() < deadline:
-        try:
-            if httpx.get(url, timeout=5).status_code == 200:
-                return
-        except httpx.TransportError:  # the container is still starting; retry until the deadline
-            pass
-        time.sleep(5)
-    raise StepError(f"{url} did not answer 200 within {timeout_seconds}s")
+def inspect_image(reference: str) -> tuple[str, str] | None:
+    """The digest and the commit CI built a published image from; None when it isn't published or lacks the commit."""
+    labels = '{{.Manifest.Digest}} {{index .Image.Config.Labels "org.opencontainers.image.revision"}}'
+    result = subprocess.run(
+        ["docker", "buildx", "imagetools", "inspect", reference, "--format", labels], text=True, capture_output=True
+    )
+    require(
+        result.returncode == 0 or "not found" in result.stderr, f"{reference}: {result.stderr.strip()}; or pass --build"
+    )
+    digest, _, revision = result.stdout.strip().partition(" ")
+    return (digest, revision) if re.fullmatch(r"[0-9a-f]{40}", revision) else None
 
 
 def read_env(path: Path) -> dict[str, str]:
@@ -130,35 +118,6 @@ class FairStack:
         run(
             "docker", "compose", "-p", "fair", "-f", "docker-compose.yml", "-f", str(override), *arguments, cwd=FAIR_DIR
         )
-
-
-class FairApi:
-    def __init__(self, base_url: str, token: str) -> None:
-        self.base_url = base_url.rstrip("/")
-        self.http = httpx.Client(
-            base_url=f"{self.base_url}/api/v1",
-            headers={"Authorization": f"Bearer {token}"},
-            timeout=120.0,
-        )
-
-    def get(self, path: str) -> Any:
-        return self._json(self.http.get(path))
-
-    def post(self, path: str, payload: dict | None = None, **kwargs: Any) -> Any:
-        return self._json(self.http.post(path, json=payload, **kwargs))
-
-    def wait(self, path: str, finished: set[str], timeout_seconds: int) -> dict:
-        deadline = time.monotonic() + timeout_seconds
-        while (record := self.get(path))["status"] not in finished:
-            require(time.monotonic() < deadline, f"{path} still {record['status']}")
-            time.sleep(10)
-        return record
-
-    @staticmethod
-    def _json(response: httpx.Response) -> Any:
-        if response.is_error:
-            raise StepError(f"HTTP {response.status_code} {response.url}: {response.text[:300]}")
-        return response.json()
 
 
 @dataclass(frozen=True)
@@ -275,7 +234,7 @@ def coordinates(geometry: Any) -> Iterator[tuple[float, float]]:
 class TrainingData:
     labels: Path
     bounds: tuple[float, float, float, float]
-    geometry_type: str
+    geometry_types: list[str]
     imagery: dict[str, str]
     zoom: int
     class_property: str | None
@@ -305,7 +264,7 @@ class TrainingData:
         return cls(
             labels=sample / item["assets"]["labels"]["href"],
             bounds=(west, south, east, north),
-            geometry_type=properties["fair:geometry_type"],
+            geometry_types=[k for k in properties["keywords"] if k in ("point", "line", "polygon")],
             imagery=imagery,
             zoom=zoom,
             class_property=",".join(properties["label:properties"]),
@@ -319,11 +278,11 @@ class TrainingData:
         features = read_features(labels)
         points = [p for f in features for p in coordinates(f["geometry"]["coordinates"])]
         longitudes, latitudes = zip(*points, strict=True)
-        first = features[0]["geometry"]["type"]
+        kinds = {f["geometry"]["type"].removeprefix("Multi").replace("LineString", "Line").lower() for f in features}
         return cls(
             labels=labels,
             bounds=(min(longitudes), min(latitudes), max(longitudes), max(latitudes)),
-            geometry_type=first.removeprefix("Multi").replace("LineString", "Line").lower(),
+            geometry_types=sorted(kinds),
             imagery=imagery,
             zoom=zoom,
             class_property=class_property,
@@ -354,13 +313,13 @@ class TrainingData:
 
 def read_href(href: str, model_directory: Path, repo: Path) -> bytes:
     """A file this checkout holds (relative to the model, or a develop URL into this repository) or a download."""
-    if href.startswith(REPO_RAW):
-        return (repo / href.removeprefix(REPO_RAW)).read_bytes()
-    if not href.startswith(("http://", "https://")):
-        return (model_directory / href).read_bytes()
-    response = httpx.get(href, follow_redirects=True, timeout=120)
-    require(response.status_code == 200, f"{href} returned HTTP {response.status_code}")
-    return response.content
+    if href.startswith(("http://", "https://")) and not href.startswith(REPO_RAW):
+        response = httpx.get(href, follow_redirects=True, timeout=120)
+        require(response.status_code == 200, f"{href} returned HTTP {response.status_code}")
+        return response.content
+    path = repo / href.removeprefix(REPO_RAW) if href.startswith(REPO_RAW) else model_directory / href
+    require(path.resolve().is_relative_to(repo.resolve()), f"{href} points outside the repository")
+    return path.read_bytes()
 
 
 class Trial:
@@ -377,21 +336,25 @@ class Trial:
         self.category = ""
         self.base_model_id = ""
         self.dataset_id = ""
+        self.dataset_row_id = 0
         self.class_map: dict[str, str] = {}
         self.training_id = 0
         self.local_model_id = ""
+        self.local_model_row_id = 0
         self.local_model_title = ""
 
     def steps(self) -> list[tuple[str, Callable[[], str]]]:
+        remote = self.args.remote
         return [
             ("resolve model", self.resolve_model),
-            ("start fAIr", self.start_stack),
-            ("build images", self.build_images),
-            ("serve model", self.serve_model),
+            ("wait for the PR's code on fAIr", self.connect) if remote else ("start fAIr", self.start_stack),
+            ("resolve images", self.resolve_images),
+            *([] if remote else [("serve model", self.serve_model)]),
             ("register base model", self.register_base_model),
-            ("build dataset", self.build_dataset),
-            ("fine-tune", self.fine_tune),
-            ("publish local model", self.publish),
+            ("build dataset", self.trainable(self.build_dataset)),
+            ("fine-tune", self.trainable(self.fine_tune)),
+            ("publish local model", self.trainable(self.publish)),
+            ("compare scores", self.trainable(self.scores)),
         ]
 
     def resolve_model(self) -> str:
@@ -400,6 +363,54 @@ class Trial:
         else:
             self.source = ModelSource.from_checkout(self.args.target, MODELS_ROOT)
         return f"{self.source.name} from {self.source.origin} ({self.source.root})"
+
+    def trainable(self, step: Callable[[], str]) -> Callable[[], str]:
+        def run_if_trainable() -> str:
+            if "mlm:training" not in self.source.item["assets"]:
+                return f"skipped: {self.source.name} has no mlm:training"
+            return step()
+
+        return run_if_trainable
+
+    def connect(self) -> str:
+        """Wait until the fAIr at --api has loaded this PR's commit (fAIr's chart, backend.previewModels)."""
+        self.api = FairApi(self.args.api, os.environ["FAIR_TOKEN"], survives_restarts=True)
+        commit = run("git", "-C", str(self.source.root), "rev-parse", "HEAD")
+        require(
+            commit == self.args.commit,
+            f"PR {self.args.target} moved to {commit} after CI built {self.args.commit}; remove and re-add the label",
+        )
+        # ArgoCD polls Git every 3 minutes, then the backend pod restarts.
+        deadline = time.monotonic() + 1800
+        while commit not in self.api.poll(f"{self.api.base_url}/api/").get("fair_models_revisions", []):
+            require(time.monotonic() < deadline, f"{self.api.base_url} hasn't loaded {commit}")
+            time.sleep(30)
+        return f"{self.api.base_url} runs {commit}"
+
+    def resolve_images(self) -> str:
+        tag = f"pr-{self.args.target}" if self.args.target.isdigit() else "latest"
+        for asset, target, suffix in (("mlm:training", "runtime", ""), ("mlm:inference", "inference", "-inference")):
+            if asset not in self.source.item["assets"]:
+                continue
+            reference = f"{GHCR}/{self.source.name}:{tag}{suffix}"
+            published = None if self.args.build else self.published(reference)
+            require(published or not self.args.remote, f"{reference} isn't built from {self.args.commit}")
+            self.images[asset] = published or self.build_image(target)
+        return ", ".join(self.images.values())
+
+    def published(self, reference: str) -> str | None:
+        found = inspect_image(reference)
+        if not found:
+            return None
+        digest, revision = found
+        paths = [f"models/{self.source.name}", "models/__init__.py", "models/conftest.py", "models/test_integration.py"]
+        git = ["git", "-C", str(self.source.root)]
+        unchanged = (
+            subprocess.run([*git, "diff", "--quiet", revision, "--", *paths], capture_output=True).returncode == 0
+        )
+        if not unchanged or run(*git, "ls-files", "--others", "--exclude-standard", "--", *paths):
+            return None
+        return f"{reference.rsplit(':', 1)[0]}@{digest}"
 
     def start_stack(self) -> str:
         self.token = self.stack.fetch(self.args.fair_ref, self.args.env_file)
@@ -431,33 +442,27 @@ class Trial:
                 REGISTRY_IMAGE,
             )
 
-    def build_images(self) -> str:
+    def build_image(self, target: str) -> str:
         self.ensure_registry()
-        dockerfile = str(self.source.directory / "Dockerfile")
-        for asset, target in (("mlm:training", "runtime"), ("mlm:inference", "inference")):
-            if asset not in self.source.item["assets"]:
-                continue
-            reference = f"{REGISTRY}/fair-try/{self.source.name}:{target}"
-            if not self.args.skip_build:
-                # Host networking uses the host resolver; some routers refuse DNS from the bridge.
-                run(
-                    "docker",
-                    "build",
-                    "-q",
-                    "--network",
-                    "host",
-                    "-f",
-                    dockerfile,
-                    "--target",
-                    target,
-                    "-t",
-                    reference,
-                    str(self.source.root),
-                )
-                run("docker", "push", "-q", reference)
-            digests = run("docker", "inspect", "--format", "{{range .RepoDigests}}{{println .}}{{end}}", reference)
-            self.images[asset] = next(d for d in digests.split() if d.startswith(f"{REGISTRY}/"))
-        return ", ".join(self.images.values())
+        reference = f"{REGISTRY}/fair-try/{self.source.name}:{target}"
+        # Host networking uses the host resolver; some routers refuse DNS from the bridge.
+        run(
+            "docker",
+            "build",
+            "-q",
+            "--network",
+            "host",
+            "-f",
+            str(self.source.directory / "Dockerfile"),
+            "--target",
+            target,
+            "-t",
+            reference,
+            str(self.source.root),
+        )
+        run("docker", "push", "-q", reference)
+        digests = run("docker", "inspect", "--format", "{{range .RepoDigests}}{{println .}}{{end}}", reference)
+        return next(d for d in digests.split() if d.startswith(f"{REGISTRY}/"))
 
     def serve_model(self) -> str:
         require("mlm:inference" in self.images, f"{self.source.name} has no mlm:inference image to serve")
@@ -500,10 +505,16 @@ class Trial:
         item = self.source.item
         for asset, reference in self.images.items():
             item["assets"][asset]["href"] = reference
+        if self.args.remote:
+            at_commit = REPO_RAW.replace("refs/heads/develop", self.args.commit)
+            item = json.loads(json.dumps(item).replace(REPO_RAW, at_commit))
+            item["id"] += f"-pr-{self.args.target}"
+            item["properties"]["mlm:name"] += f"-pr-{self.args.target}"
         self.category = self.args.category or self.guess_category(item["properties"]["keywords"])
-        created = self.api.post(
-            "/base-models/", {"stac_item": item, "category": self.category, "inference_endpoint": self.endpoint}
-        )
+        payload = {"stac_item": item, "category": self.category}
+        if self.endpoint:
+            payload["inference_endpoint"] = self.endpoint
+        created = self.api.post("/base-models/", payload)
         model = self.api.wait(f"/base-models/{created['id']}/", {"active", "failed"}, 3600)
         require(model["status"] == "active", f"registration failed: {model['error'] or WORKER_LOGS}")
         self.base_model_id = model["stac_item_id"]
@@ -512,8 +523,8 @@ class Trial:
     def guess_category(self, keywords: list[str]) -> str:
         slugs = [category["slug"] for category in self.api.get("/categories/")["results"]]
         matches = [s for k in keywords for s in slugs if s.rstrip("s") == k.rstrip("s")]
-        require(matches, f"no category matches keywords {keywords}; pass --category")
-        return matches[0]
+        require(matches or self.args.remote, f"no category matches keywords {keywords}; pass --category")
+        return matches[0] if matches else "other"
 
     def training_data(self) -> TrainingData:
         properties = self.source.item["properties"]
@@ -557,7 +568,7 @@ class Trial:
             "label_tasks": json.dumps(properties["mlm:tasks"][:1]),
             "keywords": json.dumps(properties["keywords"]),
             "label_type": "vector",
-            "geometry_type": data.geometry_type,
+            "geometry_types": json.dumps(data.geometry_types),
         }
         if data.class_property:
             fields["class_property"] = data.class_property
@@ -565,7 +576,7 @@ class Trial:
         created = self.api.post("/datasets/build/", data=fields, files=labels)
         dataset = self.api.wait(f"/datasets/{created['id']}/", {"built", "failed"}, 1800)
         require(dataset["status"] == "built", f"dataset build failed: {dataset['error'] or WORKER_LOGS}")
-        self.dataset_id = created["stac_id"]
+        self.dataset_id, self.dataset_row_id = created["stac_id"], created["id"]
         self.class_map = data.class_map
         return f"dataset {self.dataset_id} from {data.origin} at zoom {data.zoom}"
 
@@ -585,9 +596,24 @@ class Trial:
             {"completed", "failed", "cancelled"},
             self.args.train_timeout,
         )
-        require(training["status"] == "completed", f"training {training['status']}: {WORKER_LOGS}")
-        self.training_id = created["id"]
+        if training["status"] != "completed":
+            raise StepError(f"training {training['status']}: {self.training_error(training)}")
+        self.training_id, self.local_model_row_id = created["id"], training["local_model"]
         return f"training {self.training_id} completed"
+
+    def training_error(self, training: dict) -> str:
+        # ZenML's Kubernetes orchestrator reports only which step's Job failed; that step's logs hold the cause.
+        step = re.search(r"step `(\w+)`", training["error"])
+        if not step:
+            return training["error"] or WORKER_LOGS
+        try:
+            logs = self.api.get(f"/trainings/runs/{training['zenml_run_id']}/logs/?step={step[1]}&tail=200")
+        except StepError as failure:  # the log request failed: keep the run's error and say why
+            return f"{training['error']} (step logs unavailable: {failure})"
+        failed = [
+            entry["message"] for entry in logs if entry["message"].startswith(f"Failed to run step `{step[1]}`: ")
+        ]
+        return failed[-1] if failed else training["error"]
 
     def publish(self) -> str:
         self.local_model_title = f"try-{self.source.name}-training-{self.training_id}"
@@ -599,7 +625,19 @@ class Trial:
             },
         )
         self.local_model_id = published["local_model_stac_id"]
-        return f"local model {self.local_model_id} ({self.local_model_title})"
+        if self.args.public:
+            self.api.post(f"/local-models/{self.local_model_row_id}/publish/")
+            self.api.post(f"/datasets/{self.dataset_row_id}/publish/")
+        visibility = "public" if self.args.public else "private"
+        return f"{visibility} local model {self.local_model_id} ({self.local_model_title})"
+
+    def scores(self) -> str:
+        found = self.api.get(f"/local-models/?stac_item_id={self.local_model_id}&expand=stac")["results"]
+        require(found, f"{self.local_model_id} isn't listed on {self.api.base_url}")
+        properties = found[0]["stac"]["properties"]
+        tuned, base = properties.get("fair:metrics"), properties.get("fair:baseline_metrics")
+        require(tuned and base, f"{self.local_model_id} lacks fair:metrics or fair:baseline_metrics")
+        return "\n    ".join(f"{name}: base {base.get(name)}, fine-tuned {value}" for name, value in tuned.items())
 
 
 def parse_arguments() -> argparse.Namespace:
@@ -627,15 +665,30 @@ def parse_arguments() -> argparse.Namespace:
         type=json.loads,
         help="training hyperparameters as JSON, e.g. '{\"epochs\": 2}'",
     )
-    parser.add_argument("--skip-build", action="store_true", help="reuse images from the last run")
+    parser.add_argument(
+        "--build", action="store_true", help="build the images here even when the CI images match the model's files"
+    )
     parser.add_argument(
         "--fair-py-ops", action="store_true", help="run fAIr's api and worker on this checkout's fair package"
     )
+    parser.add_argument("--public", action="store_true", help="make the dataset and the local model public")
     parser.add_argument("--train-timeout", type=int, default=7200, help="seconds to wait for training")
     parser.add_argument("--fair-ref", default="develop", help="fAIr branch or tag for the compose file")
     parser.add_argument("--env-file", type=Path, help="fAIr settings; default: fAIr's env_example")
     parser.add_argument("--api", default="http://localhost:8000")
+    parser.add_argument(
+        "--remote",
+        metavar="COMMIT",
+        dest="commit",
+        help="register the PR's CI images (pr-<N>), built from COMMIT, as <name>-pr-<N> on the fAIr at --api, "
+        "signed in with FAIR_TOKEN",
+    )
     args = parser.parse_args()
+    args.remote = args.commit is not None
+    if args.remote and not (args.target.isdigit() and os.environ.get("FAIR_TOKEN")):
+        parser.error("--remote needs a PR number and FAIR_TOKEN")
+    if args.remote and args.build:
+        parser.error("--remote uses the CI images; --build applies to the local fAIr")
     if bool(args.labels) != bool(args.imagery):
         parser.error("--labels and --imagery go together")
     if not args.labels and (args.zoom or args.class_property):
@@ -663,10 +716,9 @@ def main() -> int:
             print(f"{label} FAILED after {time.monotonic() - started:.0f}s\n    {failure}")
             return 1
         print(f"{label} ok ({time.monotonic() - started:.0f}s)\n    {detail}", flush=True)
-    print(f"""
-Open {args.api}/try-fair, switch to Advanced mode and pick
-  base model  {trial.base_model_id}
-  fine-tuned  {trial.local_model_title}""")
+    print(f"\nOpen {args.api}/try-fair, switch to Advanced mode and pick\n  base model  {trial.base_model_id}")
+    if trial.local_model_title:
+        print(f"  fine-tuned  {trial.local_model_title}")
     return 0
 
 

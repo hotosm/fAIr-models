@@ -96,7 +96,7 @@ def _dataset_item() -> pystac.Item:
             "coordinates": [[[85.51, 27.63], [85.53, 27.63], [85.53, 27.64], [85.51, 27.64], [85.51, 27.63]]],
         },
         bbox=[85.51, 27.63, 85.53, 27.64],
-        geometry_type="polygon",
+        geometry_types=["polygon"],
         gsd=0.53,
     )
 
@@ -307,7 +307,6 @@ def test_publish_takes_the_output_geometry_from_the_base_model_not_the_labels(mo
     cm.publish_item("base-models", base)
     points = _dataset_item()
     points.properties["keywords"] = ["tree", "point"]
-    points.properties["fair:geometry_type"] = "point"
     cm.publish_item("datasets", points)
 
     item = _publish(cm, version=1, keywords=[])
@@ -433,6 +432,18 @@ def test_publish_stores_baseline_metrics_beside_fair_metrics(mock_cls, cm):
     item = _publish(cm, version=1)
     assert item.properties["fair:metrics"] == {"accuracy": 0.9}
     assert item.properties["fair:baseline_metrics"] == {"accuracy": 0.85}
+
+
+@patch("fair.zenml.promotion.Client")
+def test_publish_stores_metric_intervals(mock_cls, cm):
+    intervals = {"method": "block jackknife", "blocks": 4, "metrics": {"accuracy": [0.8, 0.95]}}
+    mv, client = _mock_mv({"epochs": 1})
+    mv.run_metadata = {**_EVALUATED, "fair/baseline_metrics": {"accuracy": 0.85}, "fair/metric_intervals": intervals}
+    mock_cls.return_value = client
+    client.get_model_version.return_value = mv
+    item = _publish(cm, version=1)
+    assert item.properties["fair:metrics_interval"] == intervals
+    assert item.properties["fair:metrics"] == {"accuracy": 0.9}
 
 
 @patch("fair.zenml.promotion._upload_model_artifacts")

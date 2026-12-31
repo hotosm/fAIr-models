@@ -66,6 +66,16 @@ def test_unmatched_dataset_classes_name_both_sides() -> None:
         resolve_classes(_dataset("building", ["yes"]), _TREES)
 
 
+@pytest.mark.parametrize(
+    ("value", "class_map"),
+    [("unknown", None), ("unreviewed", {"class=unreviewed": "unknown"})],
+    ids=["by_name", "by_class_map"],
+)
+def test_a_dataset_class_maps_to_a_nodata_class(value: str, class_map: dict[str, str] | None) -> None:
+    resolved = resolve_classes(_dataset("class", [value]), _ROOFS, class_map)
+    assert {key: cls.value for key, cls in resolved.items()} == {("class", value): 9}
+
+
 def test_class_map_resolves_a_mismatch() -> None:
     resolved = resolve_classes(_dataset("roof", ["iron"]), _ROOFS, {"roof=iron": "metal_sheet"})
     assert resolved[("roof", "iron")].value == 1

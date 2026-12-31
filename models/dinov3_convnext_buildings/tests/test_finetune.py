@@ -41,15 +41,15 @@ def house_samples(n: int = 2) -> train.Samples:
     return train.Samples(np.repeat(rgb[None], n, 0), np.repeat(maps[None], n, 0), np.ones((n, CHIP, CHIP), np.uint8))
 
 
-def test_fit_trains_only_the_head_and_keeps_the_epoch_with_the_lowest_val_loss(
+def test_fit_trains_only_the_decoder_and_keeps_the_epoch_with_the_lowest_val_loss(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(train, "device", lambda: torch.device("cpu"))
     script = iter([1.0, 0.9, 0.8, 0.85, 0.95])
-    heads: list[dict[str, Tensor]] = []
+    decoders: list[dict[str, Tensor]] = []
 
     def fake_validate(model: Any, val: object, dev: object) -> float:
-        heads.append({k: v.clone() for k, v in model.decoder.head.state_dict().items()})
+        decoders.append({k: v.clone() for k, v in model.decoder.state_dict().items()})
         return next(script)
 
     monkeypatch.setattr(train, "validate", fake_validate)
@@ -59,8 +59,9 @@ def test_fit_trains_only_the_head_and_keeps_the_epoch_with_the_lowest_val_loss(
     assert result.chosen == 2 and result.validations == [1.0, 0.9, 0.8, 0.85, 0.95]
     assert [len(e) for e in result.losses] == [2] * 4
     changed = {k for k in before if not torch.equal(before[k], net.state_dict()[k])}
-    assert changed == {"decoder.head.weight", "decoder.head.bias"}
-    assert all(torch.equal(v, net.decoder.head.state_dict()[k]) for k, v in heads[2].items())
+    assert {"decoder.head.weight", "decoder.head.bias"} < changed
+    assert all(k.startswith("decoder.") for k in changed)
+    assert all(torch.equal(v, net.decoder.state_dict()[k]) for k, v in decoders[2].items())
     assert train.loss_history(result) == ([pytest.approx(np.mean(e)) for e in result.losses], [0.9, 0.8, 0.85, 0.95])
 
 
@@ -84,14 +85,33 @@ def test_fit_without_val_keeps_the_last_epoch(monkeypatch: pytest.MonkeyPatch) -
     assert train.loss_history(result)[1] == []
 
 
-def test_base_l2_keeps_the_head_near_the_base_model(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_fit_trains_the_decoder_below_the_head_at_a_tenth_of_the_learning_rate(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(train, "device", lambda: torch.device("cpu"))
+    groups: list[list[dict[str, Any]]] = []
+    adamw = torch.optim.AdamW
+
+    def recording_adamw(params: Any, **kwargs: Any) -> torch.optim.AdamW:
+        optimizer = adamw(params, **kwargs)
+        groups.append(optimizer.param_groups)
+        return optimizer
+
+    monkeypatch.setattr(torch.optim, "AdamW", recording_adamw)
+    net = cast(BuildingNet, TinyNet())
+    train.fit(net, house_samples(), None, 1, 2, 2, learning_rate=1e-3)
+    head, rest = groups[0]
+    assert head["initial_lr"] == pytest.approx(1e-3) and rest["initial_lr"] == pytest.approx(1e-4)
+    assert {id(p) for p in head["params"]} == {id(p) for p in net.decoder.head.parameters()}
+    assert len(head["params"]) + len(rest["params"]) == len(list(net.decoder.parameters()))
+
+
+def test_base_l2_keeps_the_decoder_near_the_base_model(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(train, "device", lambda: torch.device("cpu"))
 
     def moved(l2_to_base: float) -> float:
         net = cast(BuildingNet, TinyNet())
-        base = [p.detach().clone() for p in net.decoder.head.parameters()]
+        base = [p.detach().clone() for p in net.decoder.parameters()]
         train.fit(net, house_samples(), None, 3, 4, 2, learning_rate=1e-2, l2_to_base=l2_to_base)
-        return train.distance_to_base(list(net.decoder.head.parameters()), base).item()
+        return train.distance_to_base(list(net.decoder.parameters()), base).item()
 
     assert 0 < moved(10.0) < moved(0.0)
 
@@ -150,8 +170,16 @@ def test_evaluate_matches_instances(monkeypatch: pytest.MonkeyPatch, toy_chips: 
     monkeypatch.setattr(post, "predict_maps", lambda run, rgb, stride: np.zeros((4, *next(shapes).shape)))
     found = iter(preds)
     monkeypatch.setattr(train.outlines, "instance_map", lambda maps, **_: next(found))
-    metrics = train.evaluate(cast(Any, None), toy_chips, names, labels, post.Settings())
+    settings = post.Settings()
+    metrics = train.score(train.chip_maps(cast(Any, None), toy_chips, names, labels, settings.sliding_stride), settings)
     assert metrics["instance_precision"] == 1.0
     assert metrics["instance_recall"] == pytest.approx(5 / 6)
     assert metrics["panoptic_quality"] == pytest.approx(5 / (5 + 0.5))
     assert 0.8 < metrics["pixel_iou"] < 1.0
+
+
+def test_interval_scores_raise_without_a_true_building() -> None:
+    counts = {"inter": 5, "union": 8, "tp": 1, "iou_sum": 0.6, "n_pred": 2, "n_true": 2}
+    assert train.interval_scores(counts) == train.pooled_scores(counts)
+    with pytest.raises(ZeroDivisionError):
+        train.interval_scores({**counts, "tp": 0, "iou_sum": 0, "n_true": 0})

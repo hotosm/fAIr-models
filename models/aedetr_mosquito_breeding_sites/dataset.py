@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import mercantile
+from PIL import Image
 
 from fair.stac.splits import chip_tile
 
@@ -66,16 +67,22 @@ def leave_gap(chip_names: list[str], test_chip_names: list[str], gap_tiles: int)
     return [name for name in chip_names if chip_tile(name)[:2] not in gap]
 
 
-def find_windows(chips: dict[mercantile.Tile, Path], split: str) -> list[Window]:
+def find_windows(chips: dict[mercantile.Tile, Path], split: str, single_chips: bool = False) -> list[Window]:
     """The images of a split: single chips below zoom 22, and 2 x 2 windows from there on.
 
-    Only windows with all chips in the split are used, so none crosses the border to another split. Training also
-    gets the single chips and the shifted windows. Validation and test cover each chip once."""
+    Validation and test only use windows with all chips in the split, and cover each chip once. Training also gets the
+    shifted windows, incomplete windows for chips that are in no complete one, and, with `single_chips`, the single
+    chips."""
     single = join_chips(chips, size=1)
     if min(chips).z < JOIN_CHIPS_FROM_ZOOM:
         return single
-    complete = [window for window in join_chips(chips, size=2) if all(tile in chips for row in window for tile in row)]
-    return single + complete if split == "train" else [window for window in complete if window[0][0].x % 2 == 0]
+    windows = join_chips(chips, size=2)
+    complete = [window for window in windows if all(tile in chips for row in window for tile in row)]
+    if split != "train":
+        return [window for window in complete if window[0][0].x % 2 == 0]
+    left_over = set(chips) - {tile for window in complete for row in window for tile in row}
+    incomplete = [w for w in windows if w[0][0].x % 2 == 0 and any(tile in left_over for row in w for tile in row)]
+    return (single if single_chips else []) + complete + incomplete
 
 
 def find_boxes(window: Window, labels: Any, size: int) -> list[tuple[int, list[float]]]:
@@ -97,6 +104,19 @@ def repeat_rare_classes(boxes: dict[Window, list]) -> list[Window]:
     images = Counter(class_id for found in classes.values() for class_id in found)
     repeats = {class_id: round(sqrt(max(images.values()) / n)) for class_id, n in images.items()}
     return [window for window in classes for _ in range(max((repeats[c] for c in classes[window]), default=1))]
+
+
+def limit_backgrounds(samples: list[Window], boxes: dict, image_paths: dict[Window, Path], max_share: float) -> list:
+    """Limit images without labels to `max_share` of all images, spread over the area. Black images go first."""
+    backgrounds = [window for window in samples if not boxes[window]]
+    if len(backgrounds) <= max_share * len(samples):
+        return samples
+    limit = int(max_share / (1 - max_share) * (len(samples) - len(backgrounds)))
+    backgrounds = [window for window in backgrounds if Image.open(image_paths[window]).getbbox()]
+    if len(backgrounds) > limit:
+        backgrounds = [backgrounds[i * len(backgrounds) // limit] for i in range(limit)]
+    kept = set(backgrounds)
+    return [window for window in samples if boxes[window] or window in kept]
 
 
 def write_image(window: Window, chips: dict[mercantile.Tile, Path], split_dir: Path) -> dict[str, Any]:
@@ -121,7 +141,16 @@ def build_coco(samples: list[Window], images: dict, boxes: dict) -> dict[str, An
     return coco
 
 
-def prepare_dataset(chips_dir: Path, labels_dir: Path, split_info: dict[str, Any], out_dir: Path) -> None:
+def prepare_dataset(
+    chips_dir: Path,
+    labels_dir: Path,
+    split_info: dict[str, Any],
+    out_dir: Path,
+    single_chips: bool = False,
+    max_background_share: float = 1.0,
+) -> None:
+    import shapely
+
     labels = load_labels(labels_dir)
     chip_names = {
         "train": split_info["train_chip_names"],
@@ -130,15 +159,22 @@ def prepare_dataset(chips_dir: Path, labels_dir: Path, split_info: dict[str, Any
     }
     for split, names in chip_names.items():
         chips = {chip_tile(name): chips_dir / name for name in names}
-        windows = find_windows(chips, split)
+        windows = find_windows(chips, split, single_chips)
         if not windows:
             raise ValueError(f"The {split} split has no complete 2 x 2 chips, got {len(chips)} chips")
 
         split_dir = out_dir / split
         split_dir.mkdir(parents=True)
         images = {window: write_image(window, chips, split_dir) for window in windows}
-        boxes = {window: find_boxes(window, labels, images[window]["width"]) for window in windows}
-        samples = repeat_rare_classes(boxes) if split == "train" else windows
+        # Missing chips are black in the image, so their labels are left out.
+        visible = labels.clip(shapely.union_all([shapely.box(*mercantile.bounds(tile)) for tile in chips]))
+        boxes = {window: find_boxes(window, visible, images[window]["width"]) for window in windows}
+        samples = windows
+        if split == "train":
+            image_paths = {window: split_dir / image["file_name"] for window, image in images.items()}
+            samples = limit_backgrounds(repeat_rare_classes(boxes), boxes, image_paths, max_background_share)
+            if not samples:
+                raise ValueError(f"{max_background_share=} leaves no train images, as none has a label")
         (split_dir / "_annotations.coco.json").write_text(json.dumps(build_coco(samples, images, boxes)))
 
         found = [{class_id for class_id, _ in boxes[window]} for window in samples]

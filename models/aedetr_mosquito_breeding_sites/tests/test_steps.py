@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import geopandas as gpd
@@ -43,7 +44,9 @@ def test_split_dataset_uses_the_connected_area_with_the_most_even_classes(tmp_pa
     labels = gpd.GeoDataFrame({"label": block_labels}, geometry=tiles, crs=4326).dropna().astype({"label": int})
     labels.to_file(tmp_path / "labels.geojson")
 
-    split_info = pipeline.split_dataset.entrypoint({"image": str(tmp_path)}, str(tmp_path), {"val_ratio": 0.2})
+    split_info = pipeline.split_dataset.entrypoint(
+        {"image": str(tmp_path)}, str(tmp_path), {"val_ratio": 0.2, "test_ratio": 0.1}
+    )
 
     assert sorted(split_info["val_chip_names"]) == ["OAM-44-0-19.tif", "OAM-48-0-19.tif", "OAM-52-0-19.tif"]
     assert split_info["train_count"] == 10
@@ -95,10 +98,29 @@ def test_evaluate_model(dataset: dict[str, Any], base_hyperparameters: dict[str,
         hyperparameters=base_hyperparameters,
         split_info=split_info,
         base_model_weights=pretrained_weights,
+        recommended_inference_params={},
     )
 
     stac_item = json.loads(Path(pipeline.__file__).with_name("stac-item.json").read_text())
     assert set(metrics) == {entry["key"] for entry in stac_item["properties"]["fair:metrics_spec"]}
+
+
+def test_tune_threshold_recommends_only_a_better_threshold(dataset: dict[str, Any], monkeypatch) -> None:
+    label = SimpleNamespace(xyxy=np.array([[0, 0, 10, 10]]), class_id=np.array([2]))
+    detections = SimpleNamespace(
+        xyxy=np.array([[0, 0, 10, 10], [50, 50, 60, 60]]), class_id=np.array([2, 2]), confidence=np.array([0.62, 0.42])
+    )
+    monkeypatch.setattr(pipeline, "predict_split", lambda model, split_dir: [(detections, label)])
+    split_info = pipeline.split_dataset.entrypoint(**dataset, hyperparameters={})
+
+    def recommend(default: float) -> dict[str, Any]:
+        hyperparameters = {"confidence_threshold": default}
+        return pipeline.tune_threshold.entrypoint(
+            None, **dataset, hyperparameters=hyperparameters, split_info=split_info
+        )
+
+    assert recommend(0.25) == {"confidence_threshold": 0.6}
+    assert recommend(0.5) == {}
 
 
 def test_export_onnx(pretrained_weights: str) -> None:

@@ -10,21 +10,21 @@
     "type": "Polygon",
     "coordinates": [
       [
-        [85.2786255, 27.6864163],
-        [85.2786255, 27.6872523],
-        [85.2763081, 27.6872523],
-        [85.2763081, 27.6864163],
-        [85.2786255, 27.6864163]
+        [85.283432, 27.6744071],
+        [85.283432, 27.6783596],
+        [85.2806854, 27.6783596],
+        [85.2806854, 27.6744071],
+        [85.283432, 27.6744071]
       ]
     ]
   },
-  "bbox": [85.2763081, 27.6864163, 85.2786255, 27.6872523],
+  "bbox": [85.2806854, 27.6744071, 85.283432, 27.6783596],
   "properties": {
     "title": "Kirtipur mosquito breeding site fine-tune example",
     "description": "Tires, waste and water tanks in a neighborhood of Kirtipur, Nepal, drawn on OpenAerialMap imagery (Togglecorp, CC BY 4.0). The base model didn't train on this scene.",
-    "datetime": "2026-12-28T00:00:00Z",
+    "datetime": "2026-12-31T00:00:00Z",
     "dataset:zoom": 22,
-    "label:description": "Hand-drawn outlines of all visible tires, waste and water tanks inside the area; `class` names the type.",
+    "label:description": "Outlines of all visible tires, waste and water tanks inside the area; `class` names the type. Part of the tire and water tank outlines were proposed by a fine-tuned model and checked by hand.",
     "label:type": "vector",
     "label:properties": ["class"],
     "label:classes": [
@@ -34,22 +34,22 @@
       }
     ],
     "label:tasks": ["detection"],
-    "label:methods": ["manual"],
+    "label:methods": ["manual", "automated"],
     "label:overviews": [
       {
         "property_key": "class",
         "counts": [
           {
             "name": "tires",
-            "count": 1
+            "count": 55
           },
           {
             "name": "waste",
-            "count": 9
+            "count": 25
           },
           {
             "name": "water_tank",
-            "count": 182
+            "count": 459
           }
         ]
       }

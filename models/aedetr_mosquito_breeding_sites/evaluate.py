@@ -1,4 +1,4 @@
-from collections.abc import Iterable
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -29,7 +29,7 @@ def predict_split(model: Any, split_dir: Path) -> list[tuple[Any, Any]]:
 
 
 def score(
-    images: list[tuple[Any, Any]], confidence: float, class_ids: Iterable[int] = range(len(CLASS_NAMES))
+    images: list[tuple[Any, Any]], confidence: float, class_ids: Sequence[int] = range(len(CLASS_NAMES))
 ) -> dict[str, float]:
     counts = [
         match_groups(
@@ -46,10 +46,10 @@ def score(
     return {"f1": f1, "precision": precision, "recall": recall}
 
 
-def find_best_thresholds(images: list[tuple[Any, Any]]) -> dict[str, dict[str, float]]:
-    best = {}
-    for class_id, name in enumerate(CLASS_NAMES):
-        f1, threshold = max((score(images, i / 20, [class_id])["f1"], i / 20) for i in range(1, 20))
-        label_count = sum(int((labels.class_id == class_id).sum()) for _, labels in images)
-        best[name] = {"threshold": threshold, "f1": f1, "labels": label_count}
-    return best
+def find_threshold(
+    images: list[tuple[Any, Any]], class_ids: Sequence[int] = range(len(CLASS_NAMES))
+) -> dict[str, float]:
+    """The confidence threshold with the best F1 over the given classes, with that F1 and the number of labels."""
+    f1, threshold = max((score(images, i / 20, class_ids)["f1"], i / 20) for i in range(1, 20))
+    label_count = sum(int(np.isin(labels.class_id, class_ids).sum()) for _, labels in images)
+    return {"threshold": threshold, "f1": f1, "labels": label_count}

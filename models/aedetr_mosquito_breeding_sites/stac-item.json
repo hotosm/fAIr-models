@@ -76,7 +76,7 @@
       {
         "key": "f1",
         "name": "F1",
-        "description": "F1 with group matching. Fine-tuned model: test split, all classes together, 30 % coverage, default confidence threshold. Base model: val split, mean over the classes and three cross-validation runs, 40 % coverage, best threshold per class and run. See the README."
+        "description": "F1 with group matching. Fine-tuned model: test split, all classes together, 30 % coverage, recommended confidence threshold. Base model: val split, mean over the classes and three cross-validation runs, 40 % coverage, best threshold per class and run. See the README."
       },
       {
         "key": "precision",
@@ -252,6 +252,8 @@
       "training.val_ratio": 0.2,
       "training.test_ratio": 0.1,
       "training.gap_tiles": 1,
+      "training.single_chips": false,
+      "training.max_background_share": 0.2,
       "inference.confidence_threshold": 0.25
     },
     "fair:split_spec": {
@@ -308,6 +310,20 @@
         "min": 0,
         "max": 8,
         "description": "Width of the gap around the test area, in tiles; the chips inside it are left out"
+      },
+      {
+        "key": "single_chips",
+        "type": "bool",
+        "default": false,
+        "description": "Also train on single chips from zoom 22 on, not only on 2 x 2 chips; takes several times longer"
+      },
+      {
+        "key": "max_background_share",
+        "type": "float",
+        "default": 0.2,
+        "min": 0.0,
+        "max": 1.0,
+        "description": "Largest share of training images without labels; 1 keeps all of them, lower values train faster"
       },
       {
         "key": "confidence_threshold",
@@ -396,6 +412,12 @@
       "href": "https://www.apache.org/licenses/LICENSE-2.0",
       "type": "text/html",
       "title": "Apache License 2.0"
+    },
+    {
+      "rel": "cite-as",
+      "href": "https://doi.org/10.5281/zenodo.25833448",
+      "type": "text/html",
+      "title": "AEDETR 1.0.0, Langer and Szamek (2026)"
     },
     {
       "rel": "fair:finetune-example",

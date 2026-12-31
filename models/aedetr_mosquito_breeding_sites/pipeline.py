@@ -24,8 +24,9 @@ from .dataset import (
     prepare_dataset,
     split_blocks,
 )
-from .evaluate import find_best_thresholds, predict_split, score
+from .evaluate import find_threshold, predict_split, score
 from .finetune import create_model, finetune, read_loss_history
+from .predict import CLASS_NAMES
 from .predict import postprocess as postprocess
 from .predict import predict as predict
 from .predict import preprocess as preprocess
@@ -106,11 +107,42 @@ def train_model(
     weights = resolve_path(base_model_weights)
     dataset_dir, out_dir = Path(tempfile.mkdtemp()), Path(tempfile.mkdtemp())
 
-    prepare_dataset(chips_dir, labels_dir, split_info, dataset_dir)
+    prepare_dataset(
+        chips_dir,
+        labels_dir,
+        split_info,
+        dataset_dir,
+        single_chips=hyperparameters.get("single_chips", False),
+        max_background_share=hyperparameters.get("max_background_share", 0.2),
+    )
     with mlflow_training_context(hyperparameters, model_name, base_model_id, dataset_id):
         model = finetune(weights, dataset_dir, out_dir, hyperparameters, split_info["seed"])
     log_loss_history(*read_loss_history(out_dir))
     return model
+
+
+@step
+def tune_threshold(
+    trained_model: Any,
+    dataset_chips: dict[str, str],
+    dataset_labels: str,
+    hyperparameters: dict[str, Any],
+    split_info: dict[str, Any],
+) -> Annotated[dict[str, Any], "recommended_inference_params"]:
+    """The confidence threshold with the best F1 on val, which becomes the default of the fine-tuned model. Empty if
+    none beats the current default."""
+    chips_dir = resolve_directory(dataset_chips[IMAGE_INPUT], "OAM-*.tif")
+    labels_dir = resolve_directory(dataset_labels, "*.geojson")
+    default = hyperparameters.get("confidence_threshold", 0.25)
+    dataset_dir = Path(tempfile.mkdtemp())
+
+    prepare_dataset(chips_dir, labels_dir, split_info, dataset_dir)
+    predictions = predict_split(trained_model, dataset_dir / "valid")
+    best = find_threshold(predictions)
+    threshold = best["threshold"] if best["f1"] > score(predictions, default)["f1"] else default
+    per_class = {name: find_threshold(predictions, [class_id]) for class_id, name in enumerate(CLASS_NAMES)}
+    log_metadata(metadata={"fair/best_thresholds": per_class, "fair/recommended_threshold": threshold})
+    return {} if threshold == default else {"confidence_threshold": threshold}
 
 
 @step
@@ -121,6 +153,7 @@ def evaluate_model(
     hyperparameters: dict[str, Any],
     split_info: dict[str, Any],
     base_model_weights: str,
+    recommended_inference_params: dict[str, Any],
     class_names: list[str] | None = None,
 ) -> Annotated[dict[str, Any], "metrics"]:
     chips_dir = resolve_directory(dataset_chips[IMAGE_INPUT], "OAM-*.tif")
@@ -130,12 +163,11 @@ def evaluate_model(
     dataset_dir = Path(tempfile.mkdtemp())
 
     prepare_dataset(chips_dir, labels_dir, split_info, dataset_dir)
-    metrics = score(predict_split(trained_model, dataset_dir / "test"), confidence)
+    tuned_confidence = recommended_inference_params.get("confidence_threshold", confidence)
+    metrics = score(predict_split(trained_model, dataset_dir / "test"), tuned_confidence)
     base_metrics = score(predict_split(base_model, dataset_dir / "test"), confidence)
-    best_thresholds = find_best_thresholds(predict_split(trained_model, dataset_dir / "valid"))
     log_evaluation_results(metrics)
     log_baseline_metrics(base_metrics)
-    log_metadata(metadata={"fair/best_thresholds": best_thresholds})
     return metrics
 
 
@@ -180,6 +212,13 @@ def training_pipeline(
         split_info=split_info,
         num_classes=num_classes,
     )
+    recommended_inference_params = tune_threshold(
+        trained_model=trained_model,
+        dataset_chips=dataset_chips,
+        dataset_labels=dataset_labels,
+        hyperparameters=hyperparameters,
+        split_info=split_info,
+    )
     evaluate_model(
         trained_model=trained_model,
         dataset_chips=dataset_chips,
@@ -187,6 +226,7 @@ def training_pipeline(
         hyperparameters=hyperparameters,
         split_info=split_info,
         base_model_weights=base_model_weights,
+        recommended_inference_params=recommended_inference_params,
     )
     export_onnx(trained_model=trained_model)
 

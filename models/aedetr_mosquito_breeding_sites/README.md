@@ -121,12 +121,13 @@ merged, the original labels covered at least 40 % of the merged box in 97 to 99 
 A small box inside a pile counts as correct, and the scores show whether the model finds the right places, not whether it
 counts the objects correctly.
 
-After a fine-tune, precision, recall and F1 cover all three classes together at the default confidence threshold. The
-base model is scored on the same test images, which makes the difference between the two more informative than the
-scores themselves. The test images select neither the epoch nor a threshold. However, only a narrow gap (by default 1
-chip, about 9 m at zoom 22) separates the test area from training chips that look similar, so the scores may be higher
-than in a more distant place. The threshold with the highest F1 on the validation images is logged for each class, but
-it is not applied.
+After a fine-tune, precision, recall and F1 cover all three classes together at the recommended confidence threshold.
+The base model is scored on the same test images at its own default, which makes the difference between the two more
+informative than the scores themselves. The test images select neither the epoch nor the threshold. However, only a
+narrow gap (by default 1 chip, about 9 m at zoom 22) separates the test area from training chips that look similar, so
+the scores may be higher than in a more distant place. Fine-tuning can shift the confidences, so the threshold with the
+highest F1 over all classes on the validation images becomes the default of the fine-tuned model, if it beats the
+previous default. The best threshold of each class is only logged.
 
 ## Limitations
 
@@ -158,10 +159,15 @@ on the example area in Kirtipur, Nepal, which the base model was not trained on,
 ### Fine-tuning
 
 The labels are polygons, each with the class `tires`, `waste` or `water_tank`; the training uses their bounding boxes.
-Two connected areas are held out, by default about 20 % of the blocks of 4 × 4 chips for validation and 10 % for
-testing, and chosen for an even share of each class. No image contains chips from more than one split. A gap around the
-test area, by default 1 chip wide, is left out of the training and validation. From zoom 22 on, the model trains on
-single chips as well as on both grids of 2 × 2 chips, while validation and test cover each chip at most once.
+Two connected areas are held out, by default about 20 % of the blocks of 4 × 4 chips for validation and 10 % for testing,
+and chosen for an even share of each class. No image contains chips from more than one split. A gap around the test
+area, by default 1 chip wide, is left out of the training and validation. From zoom 22 on, all images join 2 × 2 chips,
+as in the prediction. The model trains on two such grids, the second shifted by one chip, while validation and test
+cover each chip at most once. Training chips that are part of no complete 2 × 2 image are used with the missing chips in
+black. The hyperparameter `single_chips` (default `false`) adds the single chips to the training images, which shows
+objects larger but makes each epoch several times longer. Images without labels make up at most 20 % of the training
+images (`max_background_share`); the ones that are kept are spread evenly over the area, and fully black images are left
+out first. This shortens the training, and 1 keeps all images.
 
 All parts of the model are trained, the backbone at a learning rate that decreases towards its first layers. Images with
 rare classes are repeated, and all images are varied with flips, rotations, a zoom of up to 1.4 and light changes in
@@ -183,7 +189,17 @@ that show none of the classes need no label and are used as background examples.
 
 ## Citation
 
-TODO: reference for AEDETR.
+```bibtex
+@software{langer2026aedetr,
+  title     = {GIScience/mosquito-breeding-site-detection-for-fair: V1.0.0 Global AEDETR},
+  author    = {Langer, Clemens and Szamek, Levi},
+  year      = {2026},
+  version   = {1.0.0},
+  publisher = {Zenodo},
+  doi       = {10.5281/zenodo.25833448},
+  url       = {https://doi.org/10.5281/zenodo.25833448}
+}
+```
 
 AEDETR is based on RF-DETR:
 

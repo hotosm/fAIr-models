@@ -168,8 +168,9 @@ positive.
   groups are shown.
 - The weights are for non-commercial use only (CC-BY-NC-4.0), and so are models fine-tuned from them.
 - Sliding windows are slow on CPU. In the inference image limited to 2 CPUs and 3 GiB of memory (fAIr's default serving
-  limits), a prediction on 25 sample chips made 29 forward passes in about 41 s, about 1.4 s per window including the
-  library's decoding and merging; this was measured on a laptop, not on fAIr's servers. At the default overlap, an area
+  limits), a try-now preview (5 by 5 tiles at zoom 20) made 20 forward passes in about 31 s, about 1.5 s per window
+  including the library's filtering and merging, and 29 passes in about 43 s at the largest overlap, 0.4; this was
+  measured on a laptop, not on fAIr's servers. At the default overlap, an area
   of 6 by 6 tiles at zoom 20 (about 230 m square) needs 34 windows, so live predictions suit small areas; larger areas
   belong in batch predictions. Each prediction stitches its chips into mosaics, and the bounding rectangles of those
   mosaics may add up to at most 268,435,456 pixels (16,384 x 16,384).

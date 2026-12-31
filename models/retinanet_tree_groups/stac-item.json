@@ -80,6 +80,12 @@
         "description": "OAM-TCD tree-cover dataset used in base training: restor/tcd (CC-BY-4.0) and restor/tcd-nc (CC-BY-NC-4.0), whose non-commercial term the weights carry."
       },
       {
+        "name": "Omar Ashraf",
+        "roles": ["producer", "processor"],
+        "url": "https://github.com/Omarhelmy22",
+        "description": "Author of this model package; trained the model."
+      },
+      {
         "name": "Omdena (HOTOSM-fAIr-Trees)",
         "roles": ["producer", "processor"],
         "url": "https://github.com/OmdenaAI/HOTOSM-fAIr-Trees",

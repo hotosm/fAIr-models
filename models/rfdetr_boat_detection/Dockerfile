@@ -1,4 +1,4 @@
-ARG FAIR_PY_OPS_VERSION=0.8.3
+ARG FAIR_PY_OPS_VERSION=0.11.0
 
 # Builder stage: offline-prediction dependencies. The model is prediction-only and runs as ONNX, so there is no torch.
 # build-essential is for psutil 5.9.8 (via zenml), which has no arm64 wheel and compiles from source on arm64 builds.

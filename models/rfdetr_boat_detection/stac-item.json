@@ -77,7 +77,7 @@
         "url": "https://tiles.openaerialmap.org/5d9701090a75b7000670393d/0/5d9701090a75b7000670393e/{z}/{x}/{y}",
         "type": "tms",
         "name": "OpenAerialMap - Pemba Island",
-        "attribution": "OpenAerialMap"
+        "attribution": "Commission for Lands (COLA), Revolutionary Government of Zanzibar, via OpenAerialMap (CC BY 4.0)"
       },
       "place": {
         "name": "Pemba Island",

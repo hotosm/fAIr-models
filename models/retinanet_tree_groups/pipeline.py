@@ -181,7 +181,7 @@ def train_model(
                 out_dir=work / "run",
                 on_epoch_end=log_epoch,
                 val_params=_serving_params(),
-                num_workers=0,  # the pods' /dev/shm is 64 MB, too small for DataLoader workers
+                num_workers=0,  # DataLoader workers would take the step over its default CPU memory limit
                 device=_device(),
                 tmp_dir=work / "staging",
                 point_crowns=True,  # the library sizes points only when fewer than half have a diameter
@@ -247,7 +247,7 @@ def evaluate_model(
             ignore_path=ignore_path,
         )
         metrics = _scores(torch_run_fn(build_model(trained_model, trainable_layers=0).eval(), device), regions)
-        base = build_model(_start_weights(base_model_weights, Path(tmp) / "base"), trainable_layers=0).eval()
+        base = build_model(resolve_path(base_model_weights), trainable_layers=0).eval()
         log_baseline_metrics(_scores(torch_run_fn(base, device), regions))
     log_evaluation_results(metrics)
     return metrics

@@ -548,8 +548,10 @@ def test_evaluate_model_logs_baseline(
 
     stub_model = StubModel()
     real_build_model = fair_trees.train.build_model
+    built_from: list[Any] = []
 
     def build_model(weights: Any, **kwargs: Any) -> Any:
+        built_from.append(weights)
         return stub_model if isinstance(weights, bytes) else real_build_model(weights, **kwargs)
 
     monkeypatch.setattr("fair_trees.train.build_model", build_model)
@@ -571,6 +573,7 @@ def test_evaluate_model_logs_baseline(
         base_model_weights=base_weights,
     )
 
+    assert built_from == [random_checkpoint, Path(base_weights)]
     [base] = baseline
     assert base.keys() == metrics.keys() == METRIC_KEYS
     # Scored on the same val chips: the same label counts.

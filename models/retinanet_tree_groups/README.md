@@ -115,6 +115,11 @@ decimals:
   them here.
 - The Freetown counts are the ones the item gives in `fair:split`. Its areas come from the dataset's STAC tiles table
   (v0.1.0 and v0.1.1 assign every tile to the same split).
+- The square holes in the Freetown areas, about 340 to 680 m wide, and the gap at the test area's eastern edge are
+  Tasking Manager task squares that were never validated, so the dataset has no tiles there. The 16 much smaller holes,
+  of 1 to 6 tiles, are not: they lie in validated tasks and are mostly water or bare ground.
+- The Freetown test area shares a border with the train area, with no gap between them: that is the dataset's own
+  split. About 7% of the test area lies within 76 m of a training tile.
 - OAM-TCD and NeonTreeEvaluation trained the joint base (see Pretrained source). OAM-TCD's validation part is its fold 0,
   held out from training; 100 of these images, with the 9 of NeonTreeEvaluation, picked the best epoch. Ten of the 850
   overlap a training image, as the dataset's folds do. 218 images of the other folds were more than 80% masked, so they

@@ -1,0 +1,392 @@
+{
+  "type": "Feature",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://stac-extensions.github.io/mlm/v1.5.1/schema.json",
+    "https://stac-extensions.github.io/version/v1.2.0/schema.json",
+    "https://stac-extensions.github.io/classification/v2.0.0/schema.json",
+    "https://stac-extensions.github.io/file/v2.1.0/schema.json",
+    "https://stac-extensions.github.io/raster/v1.1.0/schema.json",
+    "https://stac-extensions.github.io/datacube/v2.3.0/schema.json",
+    "https://hotosm.github.io/fAIr-models/schemas/v1.0.0/base-model/schema.json"
+  ],
+  "id": "rfdetr_boat_detection",
+  "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+      [
+        [
+          -180,
+          -90
+        ],
+        [
+          180,
+          -90
+        ],
+        [
+          180,
+          90
+        ],
+        [
+          -180,
+          90
+        ],
+        [
+          -180,
+          -90
+        ]
+      ]
+    ]
+  },
+  "bbox": [
+    -180,
+    -90,
+    180,
+    90
+  ],
+  "properties": {
+    "datetime": "2026-12-28T00:00:00Z",
+    "created": "2026-12-28T00:00:00Z",
+    "updated": "2026-12-28T00:00:00Z",
+    "title": "Coastal Boat Detection",
+    "description": "An RF-DETR Base model that detects boats in high-resolution RGB aerial imagery, mostly from drones, and returns georeferenced GeoJSON box polygons with confidence scores. It was fine-tuned on imagery from Pemba Island, Tanzania, and other coastal areas. The fAIr package supports prediction only. Performance on coasts outside the training regions remains unverified.",
+    "mlm:name": "rfdetr-boat-detection",
+    "mlm:architecture": "RF-DETR Base",
+    "mlm:total_parameters": 26838236,
+    "fair:flops": 86969495408,
+    "mlm:tasks": [
+      "object-detection"
+    ],
+    "mlm:framework": "PyTorch",
+    "mlm:framework_version": "2.16.0",
+    "mlm:pretrained": true,
+    "mlm:accelerator": "amd64",
+    "mlm:accelerator_count": 1,
+    "gsd": 0.1493,
+    "fair:preview": {
+      "center": [
+        39.7892,
+        -4.9393
+      ],
+      "zoom": {
+        "recommended": 20,
+        "min": 20,
+        "max": 20
+      },
+      "imagery": {
+        "url": "https://tiles.openaerialmap.org/5d9701090a75b7000670393d/0/5d9701090a75b7000670393e/{z}/{x}/{y}",
+        "type": "tms",
+        "name": "OpenAerialMap - Pemba Island",
+        "attribution": "Commission for Lands (COLA), Revolutionary Government of Zanzibar, via OpenAerialMap (CC BY 4.0)"
+      },
+      "place": {
+        "name": "Pemba Island",
+        "country": "Tanzania",
+        "country_code": "TZ"
+      }
+    },
+    "keywords": [
+      "boat",
+      "object-detection",
+      "polygon"
+    ],
+    "license": "Apache-2.0",
+    "version": "1",
+    "deprecated": false,
+    "providers": [
+      {
+        "name": "Panoramic Geospatial",
+        "roles": [
+          "producer",
+          "processor"
+        ],
+        "url": "https://huggingface.co/panoramicgeospatial",
+        "description": "Producer and publisher of the Coastal Boat Detection V2 model artifact."
+      },
+      {
+        "name": "Roboflow",
+        "roles": [
+          "licensor"
+        ],
+        "url": "https://github.com/roboflow/rf-detr",
+        "description": "Upstream RF-DETR architecture and pretrained base model."
+      },
+      {
+        "name": "HOTOSM",
+        "roles": [
+          "host"
+        ],
+        "description": "Target host for the fAIr inference package."
+      }
+    ],
+    "mlm:input": [
+      {
+        "name": "image",
+        "bands": [
+          {
+            "name": "red"
+          },
+          {
+            "name": "green"
+          },
+          {
+            "name": "blue"
+          }
+        ],
+        "input": {
+          "shape": [
+            1,
+            3,
+            560,
+            560
+          ],
+          "dim_order": [
+            "batch",
+            "bands",
+            "height",
+            "width"
+          ],
+          "data_type": "float32"
+        },
+        "description": "High-resolution RGB aerial imagery, mostly from drones. The fAIr preview uses OpenAerialMap zoom 20. Image windows are resized to 560 × 560 pixels and normalized before inference.",
+        "pre_processing_function": {
+          "format": "python",
+          "expression": "models.rfdetr_boat_detection.pipeline:preprocess"
+        }
+      }
+    ],
+    "mlm:output": [
+      {
+        "name": "dets",
+        "description": "ONNX output dets: per query the box centre x, centre y, width and height, as fractions of the window's width and height. The fractions are the same for the 560 px model input and for the 512 px window it was resized from; postprocess multiplies them by the 512 px window size.",
+        "tasks": [
+          "object-detection"
+        ],
+        "result": {
+          "shape": [
+            1,
+            300,
+            4
+          ],
+          "dim_order": [
+            "batch",
+            "detections",
+            "box"
+          ],
+          "data_type": "float32"
+        },
+        "classification:classes": [
+          {
+            "name": "boat",
+            "value": 1,
+            "description": "A boat or other vessel, afloat or on shore"
+          }
+        ],
+        "post_processing_function": {
+          "format": "python",
+          "expression": "models.rfdetr_boat_detection.pipeline:postprocess"
+        },
+        "bands": []
+      },
+      {
+        "name": "labels",
+        "description": "ONNX output labels: per query two class logits; the score of a box is the sigmoid of a logit, and both logits count as boat.",
+        "tasks": [
+          "object-detection"
+        ],
+        "result": {
+          "shape": [
+            1,
+            300,
+            2
+          ],
+          "dim_order": [
+            "batch",
+            "detections",
+            "class"
+          ],
+          "data_type": "float32"
+        },
+        "classification:classes": [
+          {
+            "name": "boat",
+            "value": 1,
+            "description": "A boat or other vessel, afloat or on shore"
+          }
+        ],
+        "post_processing_function": {
+          "format": "python",
+          "expression": "models.rfdetr_boat_detection.pipeline:postprocess"
+        },
+        "bands": []
+      },
+      {
+        "name": "boats",
+        "description": "Boat boxes at or above confidence_threshold, merged across overlapping windows by non-maximum suppression at IoU 0.5, one polygon per feature.",
+        "tasks": [
+          "object-detection"
+        ],
+        "result": {
+          "shape": [
+            -1,
+            2
+          ],
+          "dim_order": [
+            "batch",
+            "variables"
+          ],
+          "data_type": "float32"
+        },
+        "variables": [
+          "class",
+          "confidence"
+        ],
+        "classification:classes": [
+          {
+            "name": "boat",
+            "value": 1,
+            "description": "A boat or other vessel, afloat or on shore"
+          }
+        ],
+        "post_processing_function": {
+          "format": "python",
+          "expression": "models.rfdetr_boat_detection.pipeline:postprocess"
+        }
+      }
+    ],
+    "cube:dimensions": {
+      "features": {
+        "type": "geometry",
+        "bbox": [
+          -180,
+          -90,
+          180,
+          90
+        ],
+        "geometry_types": [
+          "Polygon"
+        ],
+        "reference_system": 4326
+      }
+    },
+    "cube:variables": {
+      "class": {
+        "dimensions": [
+          "features"
+        ],
+        "type": "data",
+        "description": "Predicted class value (1 = boat).",
+        "values": [
+          1
+        ],
+        "data_type": "uint8"
+      },
+      "confidence": {
+        "dimensions": [
+          "features"
+        ],
+        "type": "data",
+        "description": "Detection score of the box, the sigmoid of its class logit.",
+        "extent": [
+          0,
+          1
+        ],
+        "data_type": "float32"
+      }
+    },
+    "mlm:hyperparameters": {
+      "inference.confidence_threshold": 0.3908100128173828
+    },
+    "fair:hyperparameters_spec": [
+      {
+        "key": "confidence_threshold",
+        "type": "float",
+        "default": 0.3908100128173828,
+        "min": 0,
+        "max": 1,
+        "description": "Minimum detection score of a box. The default maximises F1 in cross-validation on the training data; lower finds more boats and more false alarms."
+      }
+    ]
+  },
+  "assets": {
+    "model": {
+      "href": "https://huggingface.co/panoramicgeospatial/rfdetr-boat-detection/resolve/9e313f583af8aa19e336c49fd4a2fc35258d3626/rfdetr-base-boats-world-v2.onnx",
+      "title": "RF-DETR Base boat detector, ONNX (input 1x3x560x560 normalised RGB; outputs dets 1x300x4 and labels 1x300x2, no NMS)",
+      "type": "application/octet-stream; framework=onnx",
+      "file:size": 115860437,
+      "file:checksum": "122094f2efc2085481b4834e2a12b0ffb1d05cdf5640ffeffea0eb7d8a0a12998a8a",
+      "roles": [
+        "mlm:model",
+        "mlm:compiled"
+      ],
+      "mlm:artifact_type": "onnx",
+      "raster:bands": [
+        {
+          "name": "red"
+        },
+        {
+          "name": "green"
+        },
+        {
+          "name": "blue"
+        }
+      ]
+    },
+    "source-code": {
+      "href": "https://github.com/hotosm/fAIr-models/tree/develop/models/rfdetr_boat_detection",
+      "type": "text/html",
+      "roles": [
+        "code"
+      ],
+      "mlm:entrypoint": "models.rfdetr_boat_detection.pipeline:predict"
+    },
+    "mlm:inference": {
+      "href": "ghcr.io/hotosm/fair-models/rfdetr_boat_detection:latest-inference",
+      "type": "application/vnd.oci.image.index.v1+json",
+      "title": "Inference Docker Image",
+      "roles": [
+        "mlm:inference-runtime"
+      ],
+      "mlm:accelerator": "amd64",
+      "mlm:accelerator_count": 1
+    },
+    "batch-inference": {
+      "href": "ghcr.io/hotosm/fair-models/rfdetr_boat_detection:latest",
+      "type": "application/vnd.oci.image.index.v1+json",
+      "title": "Offline Prediction Docker Image",
+      "roles": [
+        "mlm:inference-runtime"
+      ],
+      "mlm:accelerator": "amd64",
+      "mlm:accelerator_count": 1
+    },
+    "readme": {
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/rfdetr_boat_detection/README.md",
+      "type": "text/markdown",
+      "roles": [
+        "metadata"
+      ],
+      "title": "Model README"
+    }
+  },
+  "links": [
+    {
+      "rel": "license",
+      "href": "https://www.apache.org/licenses/LICENSE-2.0",
+      "type": "text/html",
+      "title": "Apache License 2.0"
+    },
+    {
+      "rel": "cite-as",
+      "href": "https://arxiv.org/abs/2511.09554",
+      "type": "text/html",
+      "title": "RF-DETR: Neural Architecture Search for Real-Time Detection Transformers (ICLR 2026)"
+    },
+    {
+      "rel": "describedby",
+      "href": "https://huggingface.co/panoramicgeospatial/rfdetr-boat-detection/tree/9e313f583af8aa19e336c49fd4a2fc35258d3626",
+      "type": "text/html",
+      "title": "Open GeoAI for Coastal Boat Detection and Fisheries Mapping — V2 model release"
+    }
+  ]
+}

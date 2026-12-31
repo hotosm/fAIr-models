@@ -143,7 +143,8 @@ The fine-tune example, `finetune-example.json`, is a rectangle of 17 x 11 zoom-2
 Zanzibar, on OpenAerialMap drone imagery by the Commission for Lands, Revolutionary Government of Zanzibar
 (CC-BY-4.0). Its labels, `finetune-labels.geojson`, are the 484 OpenStreetMap `natural=tree` points inside the
 rectangle ((c) OpenStreetMap contributors, ODbL-1.0), taken from an OSM download of Nungwi's trees. None of them has a
-`diameter_crown`, so a fine-tune sizes them with per-tree crowns. The base model did not train there: the area lies
+`diameter_crown`, so a fine-tune sizes them with per-tree crowns: 40 take the box of the base model's detection on them
+and the other 444 get a square of the median matched crown, 6.2 m. The base model did not train there: the area lies
 outside the Freetown data, the nearest OAM-TCD image used is about 5 km away, and the NEON sites of NeonTreeEvaluation
 are in the United States. The rectangle was chosen where most trees stand apart, so its scores say nothing about
 overgrown land. By our count about half of the trees visible there are not in OSM, so a correct box can count as a false

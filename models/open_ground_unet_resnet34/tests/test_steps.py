@@ -325,3 +325,27 @@ def test_rgb_alpha_tiles_preserve_unknown_pixels(sample_data, tmp_path):
         image, valid = read_window(source, Window.from_slices((0, 256), (0, 256)))
     assert image.shape == (1, 3, 256, 256)
     np.testing.assert_array_equal(valid, alpha > 0)
+
+
+def test_shared_detection_controls_do_not_change_raster_settings():
+    from models.open_ground_unet_resnet34.core.config import INFERENCE_DEFAULTS, TRAINING_DEFAULTS, settings
+
+    shared = {"confidence_threshold": 0.5, "iou_threshold": 0.45, "min_class_value": 1}
+    expected = settings({"confidence_threshold": 0.5}, INFERENCE_DEFAULTS)
+    assert settings(shared, INFERENCE_DEFAULTS) == expected
+    with pytest.raises(ValueError, match="Unknown parameters"):
+        settings({"confidence_thresold": 0.5}, INFERENCE_DEFAULTS)
+    with pytest.raises(ValueError, match="Unknown parameters"):
+        settings({"iou_threshold": 0.45}, TRAINING_DEFAULTS)
+
+
+def test_prediction_accepts_ci_smoke_parameters(sample_data, onnx_bytes):
+    import onnxruntime as ort
+
+    from models.open_ground_unet_resnet34.predict import chip_paths, predict
+
+    session = ort.InferenceSession(onnx_bytes, providers=["CPUExecutionProvider"])
+    inputs = {"image": str(chip_paths(sample_data["chips"])[0])}
+    expected = predict(session, inputs, {"confidence_threshold": 0.5})
+    actual = predict(session, inputs, {"confidence_threshold": 0.5, "iou_threshold": 0.45, "min_class_value": 1})
+    assert actual == expected

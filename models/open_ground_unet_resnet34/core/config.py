@@ -29,6 +29,9 @@ INFERENCE_DEFAULTS = {
 
 
 def settings(values, defaults):
+    if defaults is INFERENCE_DEFAULTS:
+        # fAIr also sends detection controls; raster classes need neither NMS nor class-index filtering.
+        values = {key: value for key, value in values.items() if key not in {"iou_threshold", "min_class_value"}}
     unknown = set(values) - set(defaults)
     if unknown:
         raise ValueError(f"Unknown parameters: {sorted(unknown)}")

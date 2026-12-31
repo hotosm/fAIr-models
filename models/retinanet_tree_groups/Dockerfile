@@ -1,7 +1,7 @@
 ARG FAIR_PY_OPS_VERSION=0.11.0
 # One fair-trees release for every stage: training, the ONNX export and serving must share
 # the library's window preprocessing, box filtering and merging. This is the library's release tag.
-ARG FAIR_TREES_REF=v0.3.0
+ARG FAIR_TREES_REF=v0.3.1
 
 # Builder stage: training + batch dependencies (GPU torch).
 # PyTorch wheels bundle the CUDA runtime, so a plain python base works on GPU nodes

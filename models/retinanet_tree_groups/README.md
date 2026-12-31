@@ -40,7 +40,7 @@ this directory connects that library to fAIr.
   true on a tree whose box centre lies inside a tree-group box predicted on the same chips, false on other trees, and
   null on tree groups. In live predictions it is set before the result is cut to the requested area, so a tree can say
   `true` while its group's centre lies outside the area and the group is not returned.
-- Both container images take `fair_trees` from its GitHub repository at the library's `v0.3.0` release tag, the
+- Both container images take `fair_trees` from its GitHub repository at the library's `v0.3.1` release tag, the
   `FAIR_TREES_REF` argument of the Dockerfile. A library change reaches fAIr only after that argument moves to a newer
   release.
 
@@ -254,7 +254,7 @@ score below instead of the box score.
 Per-tree crowns turn on only when fewer than half of the tree points have a usable diameter. Training then first sizes
 the points without one by the start model's own detections over the train, validation and test chips. A start-model
 detection scoring at least 0.2 that covers exactly one point gives that point its own box, if the box is 3 to 9 m.
-Other points get a square of the median matched crown size, clamped to 3 to 9 m; this needs at least 30 matches on the
+Other points get a square of the median matched crown size, clamped to 3 to 9 m; this needs at least 10 matches on the
 train chips, otherwise the square is 4 m. Detections scoring at least 0.175, the base model's default threshold, that
 overlap no label become ignore zones: their pixels are blacked out in training and boxes there are not scored. Weaker
 detections with no label are learned as background. In Nungwi, a fine-tune on OSM tree points sized this way was level

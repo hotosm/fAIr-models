@@ -1,0 +1,599 @@
+{
+  "type": "Feature",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://stac-extensions.github.io/mlm/v1.5.1/schema.json",
+    "https://stac-extensions.github.io/version/v1.2.0/schema.json",
+    "https://stac-extensions.github.io/classification/v2.0.0/schema.json",
+    "https://stac-extensions.github.io/file/v2.1.0/schema.json",
+    "https://stac-extensions.github.io/raster/v1.1.0/schema.json",
+    "https://stac-extensions.github.io/datacube/v2.3.0/schema.json",
+    "https://hotosm.github.io/fAIr-models/schemas/v1.0.0/base-model/schema.json"
+  ],
+  "id": "open_ground_unet_resnet34",
+  "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+      [
+        [-180, -90],
+        [180, -90],
+        [180, 90],
+        [-180, 90],
+        [-180, -90]
+      ]
+    ]
+  },
+  "bbox": [-180, -90, 180, 90],
+  "properties": {
+    "datetime": "2026-12-31T00:00:00Z",
+    "title": "Candidate open ground U-Net ResNet34",
+    "description": "U-Net/ResNet34 for identifying and outlining candidate open ground from RGB aerial imagery. Developed by NAXA using OpenEarthMap pretraining and Nepal/Tokha fine-tuning. Natural and developed surfaces are retained as separate candidate polygon categories, joined across native 256-pixel windows and filtered at 420 m2 minimum area and 15 m interior width, with 0.16 m topology-preserving simplification.",
+    "mlm:name": "open-ground-unet-resnet34",
+    "mlm:architecture": "U-Net with ResNet34 encoder",
+    "mlm:framework": "PyTorch",
+    "mlm:framework_version": "2.5.1",
+    "mlm:tasks": ["semantic-segmentation"],
+    "mlm:pretrained": true,
+    "mlm:pretrained_source": "ImageNet encoder initialization, OpenEarthMap surface pretraining, and Nepal/Tokha geographic-partition fine-tuning.",
+    "mlm:total_parameters": 24427445,
+    "fair:flops": 15729229824,
+    "mlm:accelerator": "amd64",
+    "mlm:accelerator_count": 1,
+    "fair:cpu_request": "1",
+    "fair:cpu_limit": "2",
+    "fair:memory_request": "2Gi",
+    "fair:memory_limit": "4Gi",
+    "gsd": 0.08,
+    "keywords": ["open-ground", "semantic-segmentation", "polygon"],
+    "license": "Apache-2.0",
+    "version": "2",
+    "deprecated": false,
+    "providers": [
+      {
+        "name": "naxa-developers",
+        "url": "https://huggingface.co/naxa-developers",
+        "roles": ["producer", "licensor"]
+      }
+    ],
+    "fair:preview": {
+      "center": [85.5203, 27.6349],
+      "zoom": {
+        "recommended": 21,
+        "min": 21,
+        "max": 21
+      },
+      "imagery": {
+        "url": "https://tiles.openaerialmap.org/62d85d11d8499800053796c1/0/62d85d11d8499800053796c2/{z}/{x}/{y}",
+        "type": "tms",
+        "name": "OpenAerialMap - Banepa",
+        "attribution": "OpenAerialMap"
+      },
+      "place": {
+        "name": "Banepa",
+        "country": "Nepal",
+        "country_code": "NP"
+      }
+    },
+    "fair:metrics_spec": [
+      {
+        "key": "pixel_accuracy",
+        "name": "Pixel accuracy",
+        "description": "Pooled known-reference pixel counts; ignore 255 is excluded. The base model score uses the Nepal/Tokha test partition; local fine-tunes are scored on their own independent test split. Undefined ratios use zero, and classes with zero union are excluded from mean IoU."
+      },
+      {
+        "key": "mean_iou",
+        "name": "Mean iou",
+        "description": "Pooled known-reference pixel counts; ignore 255 is excluded. The base model score uses the Nepal/Tokha test partition; local fine-tunes are scored on their own independent test split. Undefined ratios use zero, and classes with zero union are excluded from mean IoU."
+      },
+      {
+        "key": "candidate_open_ground_iou",
+        "name": "Candidate open ground iou",
+        "description": "Pooled known-reference pixel counts; ignore 255 is excluded. The base model score uses the Nepal/Tokha test partition; local fine-tunes are scored on their own independent test split. Undefined ratios use zero, and classes with zero union are excluded from mean IoU."
+      },
+      {
+        "key": "candidate_open_ground_precision",
+        "name": "Candidate open ground precision",
+        "description": "Pooled known-reference pixel counts; ignore 255 is excluded. The base model score uses the Nepal/Tokha test partition; local fine-tunes are scored on their own independent test split. Undefined ratios use zero, and classes with zero union are excluded from mean IoU."
+      },
+      {
+        "key": "candidate_open_ground_recall",
+        "name": "Candidate open ground recall",
+        "description": "Pooled known-reference pixel counts; ignore 255 is excluded. The base model score uses the Nepal/Tokha test partition; local fine-tunes are scored on their own independent test split. Undefined ratios use zero, and classes with zero union are excluded from mean IoU."
+      },
+      {
+        "key": "candidate_open_ground_f1",
+        "name": "Candidate open ground f1",
+        "description": "Pooled known-reference pixel counts; ignore 255 is excluded. The base model score uses the Nepal/Tokha test partition; local fine-tunes are scored on their own independent test split. Undefined ratios use zero, and classes with zero union are excluded from mean IoU."
+      },
+      {
+        "key": "agriculture_iou",
+        "name": "Agriculture iou",
+        "description": "Pooled known-reference pixel counts; ignore 255 is excluded. The base model score uses the Nepal/Tokha test partition; local fine-tunes are scored on their own independent test split. Undefined ratios use zero, and classes with zero union are excluded from mean IoU."
+      },
+      {
+        "key": "agriculture_precision",
+        "name": "Agriculture precision",
+        "description": "Pooled known-reference pixel counts; ignore 255 is excluded. The base model score uses the Nepal/Tokha test partition; local fine-tunes are scored on their own independent test split. Undefined ratios use zero, and classes with zero union are excluded from mean IoU."
+      },
+      {
+        "key": "agriculture_recall",
+        "name": "Agriculture recall",
+        "description": "Pooled known-reference pixel counts; ignore 255 is excluded. The base model score uses the Nepal/Tokha test partition; local fine-tunes are scored on their own independent test split. Undefined ratios use zero, and classes with zero union are excluded from mean IoU."
+      },
+      {
+        "key": "agriculture_f1",
+        "name": "Agriculture f1",
+        "description": "Pooled known-reference pixel counts; ignore 255 is excluded. The base model score uses the Nepal/Tokha test partition; local fine-tunes are scored on their own independent test split. Undefined ratios use zero, and classes with zero union are excluded from mean IoU."
+      },
+      {
+        "key": "tree_iou",
+        "name": "Tree iou",
+        "description": "Pooled known-reference pixel counts; ignore 255 is excluded. The base model score uses the Nepal/Tokha test partition; local fine-tunes are scored on their own independent test split. Undefined ratios use zero, and classes with zero union are excluded from mean IoU."
+      },
+      {
+        "key": "tree_precision",
+        "name": "Tree precision",
+        "description": "Pooled known-reference pixel counts; ignore 255 is excluded. The base model score uses the Nepal/Tokha test partition; local fine-tunes are scored on their own independent test split. Undefined ratios use zero, and classes with zero union are excluded from mean IoU."
+      },
+      {
+        "key": "tree_recall",
+        "name": "Tree recall",
+        "description": "Pooled known-reference pixel counts; ignore 255 is excluded. The base model score uses the Nepal/Tokha test partition; local fine-tunes are scored on their own independent test split. Undefined ratios use zero, and classes with zero union are excluded from mean IoU."
+      },
+      {
+        "key": "tree_f1",
+        "name": "Tree f1",
+        "description": "Pooled known-reference pixel counts; ignore 255 is excluded. The base model score uses the Nepal/Tokha test partition; local fine-tunes are scored on their own independent test split. Undefined ratios use zero, and classes with zero union are excluded from mean IoU."
+      },
+      {
+        "key": "pavement_iou",
+        "name": "Pavement iou",
+        "description": "Pooled known-reference pixel counts; ignore 255 is excluded. The base model score uses the Nepal/Tokha test partition; local fine-tunes are scored on their own independent test split. Undefined ratios use zero, and classes with zero union are excluded from mean IoU."
+      },
+      {
+        "key": "pavement_precision",
+        "name": "Pavement precision",
+        "description": "Pooled known-reference pixel counts; ignore 255 is excluded. The base model score uses the Nepal/Tokha test partition; local fine-tunes are scored on their own independent test split. Undefined ratios use zero, and classes with zero union are excluded from mean IoU."
+      },
+      {
+        "key": "pavement_recall",
+        "name": "Pavement recall",
+        "description": "Pooled known-reference pixel counts; ignore 255 is excluded. The base model score uses the Nepal/Tokha test partition; local fine-tunes are scored on their own independent test split. Undefined ratios use zero, and classes with zero union are excluded from mean IoU."
+      },
+      {
+        "key": "pavement_f1",
+        "name": "Pavement f1",
+        "description": "Pooled known-reference pixel counts; ignore 255 is excluded. The base model score uses the Nepal/Tokha test partition; local fine-tunes are scored on their own independent test split. Undefined ratios use zero, and classes with zero union are excluded from mean IoU."
+      },
+      {
+        "key": "other_iou",
+        "name": "Other iou",
+        "description": "Pooled known-reference pixel counts; ignore 255 is excluded. The base model score uses the Nepal/Tokha test partition; local fine-tunes are scored on their own independent test split. Undefined ratios use zero, and classes with zero union are excluded from mean IoU."
+      },
+      {
+        "key": "other_precision",
+        "name": "Other precision",
+        "description": "Pooled known-reference pixel counts; ignore 255 is excluded. The base model score uses the Nepal/Tokha test partition; local fine-tunes are scored on their own independent test split. Undefined ratios use zero, and classes with zero union are excluded from mean IoU."
+      },
+      {
+        "key": "other_recall",
+        "name": "Other recall",
+        "description": "Pooled known-reference pixel counts; ignore 255 is excluded. The base model score uses the Nepal/Tokha test partition; local fine-tunes are scored on their own independent test split. Undefined ratios use zero, and classes with zero union are excluded from mean IoU."
+      },
+      {
+        "key": "other_f1",
+        "name": "Other f1",
+        "description": "Pooled known-reference pixel counts; ignore 255 is excluded. The base model score uses the Nepal/Tokha test partition; local fine-tunes are scored on their own independent test split. Undefined ratios use zero, and classes with zero union are excluded from mean IoU."
+      },
+      {
+        "key": "candidate_open_ground_polygon_precision",
+        "name": "Candidate open ground polygon precision",
+        "description": "Joined, area/width-qualified components from completely annotated evaluation areas; one-to-one IoU > 0.5. Partially annotated chips are excluded from local polygon scoring. The published base score uses complete Nepal/Tokha reference scenes."
+      },
+      {
+        "key": "candidate_open_ground_polygon_recall",
+        "name": "Candidate open ground polygon recall",
+        "description": "Joined, area/width-qualified components from completely annotated evaluation areas; one-to-one IoU > 0.5. Partially annotated chips are excluded from local polygon scoring. The published base score uses complete Nepal/Tokha reference scenes."
+      },
+      {
+        "key": "candidate_open_ground_polygon_f1",
+        "name": "Candidate open ground polygon f1",
+        "description": "Joined, area/width-qualified components from completely annotated evaluation areas; one-to-one IoU > 0.5. Partially annotated chips are excluded from local polygon scoring. The published base score uses complete Nepal/Tokha reference scenes."
+      },
+      {
+        "key": "pavement_polygon_precision",
+        "name": "Pavement polygon precision",
+        "description": "Joined, area/width-qualified components from completely annotated evaluation areas; one-to-one IoU > 0.5. Partially annotated chips are excluded from local polygon scoring. The published base score uses complete Nepal/Tokha reference scenes."
+      },
+      {
+        "key": "pavement_polygon_recall",
+        "name": "Pavement polygon recall",
+        "description": "Joined, area/width-qualified components from completely annotated evaluation areas; one-to-one IoU > 0.5. Partially annotated chips are excluded from local polygon scoring. The published base score uses complete Nepal/Tokha reference scenes."
+      },
+      {
+        "key": "pavement_polygon_f1",
+        "name": "Pavement polygon f1",
+        "description": "Joined, area/width-qualified components from completely annotated evaluation areas; one-to-one IoU > 0.5. Partially annotated chips are excluded from local polygon scoring. The published base score uses complete Nepal/Tokha reference scenes."
+      }
+    ],
+    "fair:metrics": {
+      "pixel_accuracy": 0.7542773998866529,
+      "mean_iou": 0.5784767650398741,
+      "candidate_open_ground_iou": 0.503193482258372,
+      "candidate_open_ground_precision": 0.6402402993050379,
+      "candidate_open_ground_recall": 0.7015606135217877,
+      "candidate_open_ground_f1": 0.6694992869479222,
+      "agriculture_iou": 0.47945567944958073,
+      "agriculture_precision": 0.6792885549690013,
+      "agriculture_recall": 0.6197437675989808,
+      "agriculture_f1": 0.6481514601748101,
+      "tree_iou": 0.7595215563381374,
+      "tree_precision": 0.9055441796317015,
+      "tree_recall": 0.8248715435052576,
+      "tree_f1": 0.8633273671495455,
+      "pavement_iou": 0.45071167503478643,
+      "pavement_precision": 0.7234787121081631,
+      "pavement_recall": 0.5445132353587926,
+      "pavement_f1": 0.6213663028857597,
+      "other_iou": 0.6995014321184942,
+      "other_precision": 0.7816426364391885,
+      "other_recall": 0.8693893651316762,
+      "other_f1": 0.8231842808705829,
+      "candidate_open_ground_polygon_precision": 0.5,
+      "candidate_open_ground_polygon_recall": 0.6666666666666666,
+      "candidate_open_ground_polygon_f1": 0.5714285714285714,
+      "pavement_polygon_precision": 0.0,
+      "pavement_polygon_recall": 0.0,
+      "pavement_polygon_f1": 0.0
+    },
+    "fair:split_spec": {
+      "strategy": "spatial",
+      "default_ratio": 0.2,
+      "seed": 42,
+      "description": "fAIr shared spatial split with whole blocks, class balancing, a test-area gap, and exclusion of labels crossing into test. Default validation/test ratios are 0.2/0.1; unmarked pixels remain unknown."
+    },
+    "mlm:input": [
+      {
+        "name": "image",
+        "bands": [
+          {
+            "name": "red"
+          },
+          {
+            "name": "green"
+          },
+          {
+            "name": "blue"
+          }
+        ],
+        "input": {
+          "shape": [-1, 3, 256, 256],
+          "dim_order": ["batch", "bands", "height", "width"],
+          "data_type": "float32"
+        },
+        "pre_processing_function": {
+          "format": "python",
+          "expression": "models.open_ground_unet_resnet34.pipeline:preprocess"
+        }
+      }
+    ],
+    "mlm:output": [
+      {
+        "name": "logits",
+        "tasks": ["semantic-segmentation"],
+        "description": "Surface-class logits; ignored pixels have no output channel.",
+        "result": {
+          "shape": [-1, 5, 256, 256],
+          "dim_order": ["batch", "channel", "height", "width"],
+          "data_type": "float32"
+        },
+        "classification:classes": [
+          {
+            "name": "candidate_open_ground",
+            "value": 0,
+            "description": "Natural exposed ground or relatively open low vegetation, excluding identifiable agriculture. This is a candidate surface, not a determination of humanitarian suitability."
+          },
+          {
+            "name": "agriculture",
+            "value": 1,
+            "description": "Identifiable cultivated, harvested or fallow agricultural fields, including OEM agricultural land."
+          },
+          {
+            "name": "tree",
+            "value": 2,
+            "description": "Visible individual tree crowns or groups of tree crowns, excluding identifiable agricultural orchards assigned to agriculture under the OEM-compatible convention."
+          },
+          {
+            "name": "pavement",
+            "value": 3,
+            "description": "OEM developed space: paved or compacted ground, courts, artificial sports surfaces, footpaths, parking areas and construction ground. It is neither automatically excluded from review nor automatically accepted as candidate open ground."
+          },
+          {
+            "name": "other",
+            "value": 4,
+            "description": "Buildings, motor-vehicle roads, water and other clearly separable excluded structures; not all small objects within developed space."
+          }
+        ],
+        "post_processing_function": {
+          "format": "python",
+          "expression": "models.open_ground_unet_resnet34.pipeline:postprocess"
+        },
+        "bands": []
+      },
+      {
+        "name": "polygons",
+        "tasks": ["semantic-segmentation"],
+        "description": "Connected natural and developed ground polygons after joining, area/width qualification, and simplification.",
+        "variables": [
+          "class",
+          "confidence",
+          "area_m2",
+          "component_area_m2",
+          "interior_width_m",
+          "minimum_width_m",
+          "width_filter_pending",
+          "area_filter_pending",
+          "simplify_tolerance_m",
+          "connection_width_m"
+        ],
+        "result": {
+          "shape": [-1, 10],
+          "dim_order": ["batch", "variables"],
+          "data_type": "float32"
+        },
+        "classification:classes": [
+          {
+            "name": "candidate_open_ground",
+            "value": 0,
+            "description": "Natural exposed ground or relatively open low vegetation, excluding identifiable agriculture. This is a candidate surface, not a determination of humanitarian suitability."
+          },
+          {
+            "name": "pavement",
+            "value": 3,
+            "description": "OEM developed space: paved or compacted ground, courts, artificial sports surfaces, footpaths, parking areas and construction ground. It is neither automatically excluded from review nor automatically accepted as candidate open ground."
+          }
+        ],
+        "post_processing_function": {
+          "format": "python",
+          "expression": "models.open_ground_unet_resnet34.pipeline:postprocess"
+        }
+      }
+    ],
+    "cube:dimensions": {
+      "features": {
+        "type": "geometry",
+        "bbox": [-180, -90, 180, 90],
+        "geometry_types": ["Polygon", "MultiPolygon"],
+        "reference_system": 4326
+      }
+    },
+    "cube:variables": {
+      "class": {
+        "dimensions": ["features"],
+        "type": "data",
+        "values": [0, 3],
+        "data_type": "uint8",
+        "description": "0: candidate open ground. 3: developed ground, review only."
+      },
+      "confidence": {
+        "dimensions": ["features"],
+        "type": "data",
+        "extent": [0, 1],
+        "data_type": "float32",
+        "description": "Area-weighted mean class probability of the connected surface."
+      },
+      "area_m2": {
+        "dimensions": ["features"],
+        "type": "data",
+        "data_type": "float64",
+        "description": "Geodesic area in square meters, of this polygon."
+      },
+      "component_area_m2": {
+        "dimensions": ["features"],
+        "type": "data",
+        "data_type": "float64",
+        "description": "Joined component geodesic area before simplification, in square metres."
+      },
+      "interior_width_m": {
+        "dimensions": ["features"],
+        "type": "data",
+        "data_type": "float64",
+        "description": "Largest inscribed-circle diameter before simplification, in metres."
+      },
+      "minimum_width_m": {
+        "dimensions": ["features"],
+        "type": "data",
+        "data_type": "float64",
+        "description": "Minimum accepted interior width in metres."
+      },
+      "width_filter_pending": {
+        "dimensions": ["features"],
+        "type": "data",
+        "data_type": "uint8",
+        "description": "Boundary geometry awaiting completion by a batch caller.",
+        "values": [0, 1]
+      },
+      "area_filter_pending": {
+        "dimensions": ["features"],
+        "type": "data",
+        "data_type": "uint8",
+        "description": "Boundary area awaiting completion by a batch caller.",
+        "values": [0, 1]
+      },
+      "simplify_tolerance_m": {
+        "dimensions": ["features"],
+        "type": "data",
+        "data_type": "float64",
+        "description": "Applied simplification tolerance in metres."
+      },
+      "connection_width_m": {
+        "dimensions": ["features"],
+        "type": "data",
+        "data_type": "float64",
+        "description": "Applied metric disk-opening diameter in metres; zero disables narrow-connection cleanup."
+      }
+    },
+    "mlm:hyperparameters": {
+      "training.epochs": 30,
+      "training.batch_size": 1,
+      "training.learning_rate": 5e-5,
+      "inference.confidence_threshold": 0.0,
+      "inference.min_area_m2": 420.0,
+      "inference.connection_width_m": 0.0,
+      "training.val_ratio": 0.2
+    },
+    "fair:hyperparameters_spec": [
+      {
+        "key": "epochs",
+        "type": "int",
+        "default": 30,
+        "min": 1,
+        "max": 500,
+        "description": "Maximum fine-tuning epochs."
+      },
+      {
+        "key": "batch_size",
+        "type": "int",
+        "default": 1,
+        "min": 1,
+        "max": 32,
+        "description": "Physical batch size; gradients accumulate over eight supervised batches."
+      },
+      {
+        "key": "learning_rate",
+        "type": "float",
+        "default": 5e-5,
+        "min": 1e-7,
+        "max": 0.1,
+        "description": "Decoder learning rate; encoder uses one fifth and output head uses ten times this value."
+      },
+      {
+        "key": "val_ratio",
+        "type": "float",
+        "default": 0.2,
+        "min": 0.05,
+        "max": 0.5,
+        "description": "Fraction of chips allocated to spatial validation blocks; an independent test split and gap remain reserved."
+      },
+      {
+        "key": "confidence_threshold",
+        "type": "float",
+        "default": 0.0,
+        "min": 0,
+        "max": 1,
+        "description": "Pixel probability threshold after argmax, applied to both natural and developed ground."
+      },
+      {
+        "key": "min_area_m2",
+        "type": "float",
+        "default": 420.0,
+        "min": 0,
+        "max": 1000000.0,
+        "description": "Minimum area of each resulting natural or developed ground polygon, in square metres."
+      },
+      {
+        "key": "connection_width_m",
+        "type": "float",
+        "default": 0.0,
+        "min": 0,
+        "max": 20,
+        "description": "Metric disk-opening diameter for trimming narrow connections before final area/width filtering. Zero disables cleanup; may round corners and remove narrow entrances."
+      }
+    ],
+    "updated": "2026-12-31T00:00:00Z",
+    "fair:split": {
+      "train_count": 77,
+      "val_count": 11,
+      "test_count": 12
+    }
+  },
+  "assets": {
+    "checkpoint": {
+      "href": "https://huggingface.co/naxa-developers/open-ground-unet-resnet34/resolve/aab2fbc39dc4b896ca31b9980ad943581f008781/checkpoint.pt",
+      "type": "application/octet-stream",
+      "roles": ["mlm:model", "mlm:weights"],
+      "mlm:artifact_type": "torch.save",
+      "raster:bands": [
+        {
+          "name": "red"
+        },
+        {
+          "name": "green"
+        },
+        {
+          "name": "blue"
+        }
+      ],
+      "file:checksum": "12204f74d920edbbad88bbfa319ad4fb4a3d77b66c65b11feba4586697ba80e3f559"
+    },
+    "model": {
+      "href": "https://huggingface.co/naxa-developers/open-ground-unet-resnet34/resolve/aab2fbc39dc4b896ca31b9980ad943581f008781/model.onnx",
+      "type": "application/octet-stream",
+      "roles": ["mlm:model", "mlm:compiled"],
+      "mlm:artifact_type": "onnx",
+      "raster:bands": [
+        {
+          "name": "red"
+        },
+        {
+          "name": "green"
+        },
+        {
+          "name": "blue"
+        }
+      ],
+      "file:checksum": "1220d150f091e71a2427f25907d28668535448bbf9c6e0b9e671c65008a931bbc85c"
+    },
+    "mlm:training": {
+      "href": "ghcr.io/hotosm/fair-models/open_ground_unet_resnet34:latest",
+      "type": "application/vnd.oci.image.index.v1+json",
+      "roles": ["mlm:training-runtime"],
+      "mlm:accelerator": "amd64",
+      "mlm:accelerator_count": 1
+    },
+    "mlm:inference": {
+      "href": "ghcr.io/hotosm/fair-models/open_ground_unet_resnet34:latest-inference",
+      "type": "application/vnd.oci.image.index.v1+json",
+      "roles": ["mlm:inference-runtime"],
+      "mlm:accelerator": "amd64",
+      "mlm:accelerator_count": 1
+    },
+    "source-code": {
+      "href": "https://github.com/hotosm/fAIr-models/tree/develop/models/open_ground_unet_resnet34",
+      "type": "text/html",
+      "roles": ["code"],
+      "mlm:entrypoint": "models.open_ground_unet_resnet34.pipeline:run_inference"
+    },
+    "readme": {
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/open_ground_unet_resnet34/README.md",
+      "type": "text/markdown",
+      "roles": ["metadata"]
+    },
+    "splits": {
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/open_ground_unet_resnet34/splits.geojson",
+      "type": "application/geo+json",
+      "roles": ["metadata"]
+    }
+  },
+  "links": [
+    {
+      "rel": "license",
+      "href": "https://www.apache.org/licenses/LICENSE-2.0"
+    },
+    {
+      "rel": "cite-as",
+      "href": "https://arxiv.org/abs/1505.04597",
+      "title": "U-Net"
+    },
+    {
+      "rel": "cite-as",
+      "href": "https://open-earth-map.org/",
+      "title": "OpenEarthMap"
+    },
+    {
+      "rel": "fair:finetune-example",
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/open_ground_unet_resnet34/finetune-example.json",
+      "type": "application/geo+json"
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+**
+!models/
+!models/open_ground_unet_resnet34/
+!models/open_ground_unet_resnet34/**
+models/open_ground_unet_resnet34/sample/
+models/open_ground_unet_resnet34/**/__pycache__/
+models/open_ground_unet_resnet34/.pytest_cache/
+models/open_ground_unet_resnet34/**/*.pt
+models/open_ground_unet_resnet34/**/*.onnx

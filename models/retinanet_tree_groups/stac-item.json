@@ -479,7 +479,7 @@
     "splits": {
       "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/retinanet_tree_groups/splits.geojson",
       "type": "application/geo+json",
-      "title": "Freetown train, validation and test areas",
+      "title": "Train, validation and test areas",
       "roles": ["metadata"]
     }
   },

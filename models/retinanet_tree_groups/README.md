@@ -100,11 +100,28 @@ against 0.771 on test) for about a third more window passes.
 The train, validation and test boxes were drawn the same way, so these scores say how well the model reproduces such
 boxes.
 
-`splits.geojson` maps these Freetown train, validation and test areas, one feature per split with its count of zoom-20
-tiles (38,705, 4,158 and 5,627), the counts the item gives in `fair:split`. It was made by merging the tile footprints
-of each split in the STAC tiles table of `hotosm/fAIr-guru-td-trees` (v0.1.0 and v0.1.1 assign every tile to the same
-split), with coordinates rounded to 6 decimals. The base weights' other training data, NeonTreeEvaluation and OAM-TCD,
-is not mapped in the file.
+`splits.geojson` maps the areas the weights were trained, validated and tested on, one feature per dataset and split.
+Each feature holds the footprints of the images themselves, with touching ones merged and coordinates rounded to 6
+decimals:
+
+| Dataset                     | Train        | Validation  | Test        | Counted in    |
+| --------------------------- | ------------ | ----------- | ----------- | ------------- |
+| `hotosm/fAIr-guru-td-trees` | 38,705 tiles | 4,158 tiles | 5,627 tiles | Zoom-20 tiles |
+| OAM-TCD                     | 3,338 images | 850 images  | not mapped  | Its own tiles |
+| NeonTreeEvaluation          | 7 images     | 9 images    | not mapped  | Its rasters   |
+
+- The test area is Freetown only, because the scores above were measured there and nowhere else. The other two datasets
+  also have test images, which the joint base was not trained on; they are not mapped because no score is published for
+  them here.
+- The Freetown counts are the ones the item gives in `fair:split`. Its areas come from the dataset's STAC tiles table
+  (v0.1.0 and v0.1.1 assign every tile to the same split).
+- OAM-TCD and NeonTreeEvaluation trained the joint base (see Pretrained source). OAM-TCD's validation part is its fold 0,
+  held out from training; 100 of these images, with the 9 of NeonTreeEvaluation, picked the best epoch. Ten of the 850
+  overlap a training image, as the dataset's folds do. 218 images of the other folds were more than 80% masked, so they
+  were not used and are not mapped.
+- Of the NeonTreeEvaluation training rasters, only the zoom-19 and zoom-20 tiles that were used are mapped: tiles within
+  1 km of its evaluation plots were left out.
+- The data that DeepForest trained `NEON.pt` on is not mapped, because its model card does not list the locations.
 
 The fine-tune example, `finetune-example.json`, is a rectangle of 10 x 10 zoom-20 tiles, about 380 m square, in Nungwi,
 Zanzibar, on OpenAerialMap drone imagery by the Commission for Lands, Revolutionary Government of Zanzibar

@@ -1,0 +1,8 @@
+*
+!models/__init__.py
+!models/seagrass_convnextv2_upernet/
+!models/conftest.py
+!models/test_integration.py
+models/seagrass_convnextv2_upernet/**/__pycache__/
+models/seagrass_convnextv2_upernet/**/.pytest_cache/
+models/seagrass_convnextv2_upernet/sample/

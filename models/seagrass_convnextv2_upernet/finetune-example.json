@@ -1,0 +1,78 @@
+{
+  "type": "Feature",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://stac-extensions.github.io/label/v1.0.1/schema.json",
+    "https://stac-extensions.github.io/web-map-links/v1.3.0/schema.json"
+  ],
+  "id": "seagrass-convnextv2-upernet-finetune-example",
+  "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+      [
+        [125.694236755, -8.531963258],
+        [125.694236755, -8.531453972],
+        [125.69355011, -8.531453972],
+        [125.69355011, -8.531963258],
+        [125.694236755, -8.531963258]
+      ]
+    ]
+  },
+  "bbox": [125.69355011, -8.531963258, 125.694236755, -8.531453972],
+  "properties": {
+    "title": "Hera seagrass fine-tune example (part of Tasking Manager project 55910)",
+    "description": "Seagrass meadows mapped in Tasking Manager project 55910 near Hera, Timor-Leste, on OpenAerialMap drone imagery 'Avenida Hera_30-04-2026' (CC BY 4.0): a block of 16 x 12 zoom-23 tiles (192 chips, about 76 x 57 m), outside the test tiles of the base model, about two thirds covered by seagrass, with the labels of fAIr-guru-td-seagrass v0.1.1 on those tiles. It was picked for its complete labels: 2 of its chips may hold seagrass the mappers did not label. The base model didn't train on this area.",
+    "datetime": "2026-10-26T10:53:43.335160Z",
+    "license": "ODbL-1.0",
+    "dataset:zoom": 23,
+    "dataset:labels": 1748,
+    "label:description": "OSM Sandbox `seamark:type` labels from Tasking Manager project 55910.",
+    "label:type": "vector",
+    "label:properties": ["class"],
+    "label:classes": [
+      {
+        "name": "class",
+        "classes": ["seagrass"]
+      }
+    ],
+    "label:tasks": ["segmentation"],
+    "label:methods": ["manual"],
+    "label:overviews": [
+      {
+        "property_key": "class",
+        "counts": [
+          {
+            "name": "seagrass",
+            "count": 1748
+          }
+        ]
+      }
+    ]
+  },
+  "links": [
+    {
+      "rel": "xyz",
+      "href": "https://tiles.openaerialmap.org/6a029b68ef395bce007be43a/0/6a029b68ef395bce007be43b/{z}/{x}/{y}",
+      "title": "OpenAerialMap"
+    },
+    {
+      "rel": "derived_from",
+      "href": "https://huggingface.co/datasets/hotosm/fAIr-guru-td-seagrass/raw/ffd576c15462d3efd9052069025e240b2825f2bc/stac/project-55910/project-55910.json",
+      "type": "application/json",
+      "title": "fAIr Open Mapping Gurus: seagrass, project 55910"
+    },
+    {
+      "rel": "via",
+      "href": "https://tasks.hotosm.org/projects/55910",
+      "type": "text/html",
+      "title": "Tasking Manager project"
+    }
+  ],
+  "assets": {
+    "labels": {
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/seagrass_convnextv2_upernet/finetune-labels.geojson",
+      "type": "application/geo+json",
+      "roles": ["labels", "labels-vector"]
+    }
+  }
+}

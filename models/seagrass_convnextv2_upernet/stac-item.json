@@ -1,0 +1,466 @@
+{
+  "type": "Feature",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://stac-extensions.github.io/mlm/v1.5.1/schema.json",
+    "https://stac-extensions.github.io/version/v1.2.0/schema.json",
+    "https://stac-extensions.github.io/classification/v2.0.0/schema.json",
+    "https://stac-extensions.github.io/file/v2.1.0/schema.json",
+    "https://stac-extensions.github.io/raster/v1.1.0/schema.json",
+    "https://stac-extensions.github.io/datacube/v2.3.0/schema.json",
+    "https://hotosm.github.io/fAIr-models/schemas/v1.0.0/base-model/schema.json"
+  ],
+  "id": "seagrass-convnextv2-upernet",
+  "geometry": {
+    "type": "MultiPolygon",
+    "coordinates": [
+      [
+        [
+          [125.696, -8.5304],
+          [125.696, -8.533],
+          [125.6928, -8.533],
+          [125.6928, -8.5304],
+          [125.696, -8.5304]
+        ]
+      ],
+      [
+        [
+          [10.1342, 59.0049],
+          [10.1338, 59.0049],
+          [10.1338, 59.0043],
+          [10.131, 59.0043],
+          [10.131, 59.0078],
+          [10.1338, 59.0078],
+          [10.1338, 59.0077],
+          [10.1338, 59.0071],
+          [10.1342, 59.0071],
+          [10.1342, 59.0049]
+        ]
+      ],
+      [
+        [
+          [14.9497, 67.2076],
+          [14.9497, 67.2094],
+          [14.9571, 67.2094],
+          [14.9571, 67.2076],
+          [14.9565, 67.2076],
+          [14.9565, 67.2074],
+          [14.9503, 67.2074],
+          [14.9503, 67.2076],
+          [14.9497, 67.2076]
+        ]
+      ],
+      [
+        [
+          [15.0059, 67.2151],
+          [15.0047, 67.2151],
+          [15.0047, 67.2158],
+          [15.0064, 67.2158],
+          [15.0064, 67.2154],
+          [15.011, 67.2154],
+          [15.011, 67.2131],
+          [15.0059, 67.2131],
+          [15.0059, 67.2151]
+        ]
+      ]
+    ]
+  },
+  "bbox": [10.131, -8.533, 125.696, 67.2158],
+  "properties": {
+    "datetime": "2026-12-14T00:00:00Z",
+    "created": "2026-12-14T00:00:00Z",
+    "updated": "2026-12-14T00:00:00Z",
+    "title": "Seagrass UPerNet (ConvNeXt V2-Tiny)",
+    "description": "Binary seagrass segmentation of shallow-water drone imagery at about 2 cm per pixel. A UPerNet decoder on a ConvNeXt V2-Tiny encoder, trained on the MASSIMAL hyperspectral drone dataset (Norway), rebuilt as RGB at the zoom-23 resolution, and not on fAIr data. Outputs WGS84 seagrass meadow polygons for mapper review.",
+    "mlm:name": "seagrass-convnextv2-upernet",
+    "mlm:architecture": "UPerNet with ConvNeXt V2-Tiny encoder",
+    "mlm:total_parameters": 37084289,
+    "fair:flops": 154482843792,
+    "mlm:tasks": ["semantic-segmentation"],
+    "mlm:framework": "PyTorch",
+    "mlm:framework_version": "2.15.0",
+    "mlm:pretrained": true,
+    "mlm:pretrained_source": "ConvNeXt V2-Tiny FCMAE ImageNet-22k/1k (encoder), MASSIMAL rebuilt as RGB (whole network): https://doi.org/10.11582/2025.00041",
+    "mlm:accelerator": "amd64",
+    "gsd": 0.0184,
+    "fair:preview": {
+      "center": [10.132655, 59.007065],
+      "zoom": {
+        "recommended": 23,
+        "min": 22,
+        "max": 23
+      },
+      "imagery": {
+        "url": "https://api.imagery.hotosm.org/raster/collections/openaerialmap/items/9e206932-66d0-490f-9ec7-4a1eed0b845e/tiles/WebMercatorQuad/{z}/{x}/{y}.png?assets=visual",
+        "type": "tms",
+        "name": "OpenAerialMap - MASSIMAL Larvik Olbergholmen",
+        "attribution": "MASSIMAL project (UiT, NIVA, Nord University) via OpenAerialMap (CC BY 4.0)"
+      },
+      "place": {
+        "name": "Larvik",
+        "country": "Norway",
+        "country_code": "NO"
+      }
+    },
+    "keywords": ["seagrass", "semantic-segmentation", "polygon"],
+    "license": "CC-BY-NC-4.0",
+    "version": "1",
+    "deprecated": false,
+    "providers": [
+      {
+        "name": "Omdena HOTOSM fAIr Seagrass team",
+        "roles": ["producer"]
+      },
+      {
+        "name": "Humanitarian OpenStreetMap Team",
+        "roles": ["licensor", "host"],
+        "url": "https://www.hotosm.org"
+      }
+    ],
+    "fair:hyperparameters_spec": [
+      {
+        "key": "confidence_threshold",
+        "name": "Confidence threshold",
+        "description": "A pixel is seagrass from this probability on. 0.1 gave the best F1 on the fAIr validation chips for these MASSIMAL-trained weights; about 0.3 suits a model fine-tuned on fAIr data.",
+        "type": "float",
+        "default": 0.1,
+        "min": 0.0,
+        "max": 1.0
+      },
+      {
+        "key": "min_area_m2",
+        "name": "Minimum area",
+        "description": "Seagrass polygons smaller than this many square metres are dropped. A polygon is cut at its chip's edges, so at zoom 23 none is larger than one chip, about 22 m²; at 10 m² about 90% of the seagrass area predicted on held-out Hera tiles is kept.",
+        "type": "float",
+        "default": 0.25,
+        "min": 0.0,
+        "max": 10.0
+      },
+      {
+        "key": "simplify_m",
+        "name": "Simplification",
+        "description": "Douglas-Peucker tolerance of the polygon outlines, in metres (0 keeps every pixel edge).",
+        "type": "float",
+        "default": 0.06,
+        "min": 0.0,
+        "max": 0.25
+      },
+      {
+        "key": "epochs",
+        "type": "int",
+        "default": 10,
+        "min": 1,
+        "max": 100,
+        "description": "Fine-tuning epochs; training stops earlier when the validation IoU stops improving."
+      },
+      {
+        "key": "batch_size",
+        "type": "int",
+        "default": 8,
+        "min": 1,
+        "max": 32,
+        "description": "Chips per training batch."
+      },
+      {
+        "key": "learning_rate",
+        "type": "float",
+        "default": 0.00003,
+        "min": 1e-6,
+        "max": 0.001,
+        "description": "AdamW learning rate of the decoder. The default keeps the fine-tuned model close to the base weights: at 1e-4 it learnt to mark dark water as seagrass."
+      },
+      {
+        "key": "freeze_encoder",
+        "type": "bool",
+        "default": true,
+        "description": "Train the decoder only, so fine-tuning on a new site keeps what the encoder learnt."
+      },
+      {
+        "key": "val_ratio",
+        "type": "float",
+        "default": 0.2,
+        "min": 0.05,
+        "max": 0.5,
+        "description": "Target fraction of chips held out for validation."
+      },
+      {
+        "key": "block_size",
+        "type": "int",
+        "default": 4,
+        "min": 1,
+        "max": 32,
+        "description": "Side of the square blocks of OAM tiles that go whole to train or validation. Larger blocks keep large meadows on one side; smaller ones suit small areas."
+      }
+    ],
+    "mlm:input": [
+      {
+        "name": "image",
+        "bands": [
+          {
+            "name": "red"
+          },
+          {
+            "name": "green"
+          },
+          {
+            "name": "blue"
+          }
+        ],
+        "input": {
+          "shape": [-1, 3, 256, 256],
+          "dim_order": ["batch", "bands", "height", "width"],
+          "data_type": "float32"
+        },
+        "value_scaling": [
+          {
+            "type": "min-max",
+            "minimum": 0,
+            "maximum": 255
+          },
+          {
+            "type": "min-max",
+            "minimum": 0,
+            "maximum": 255
+          },
+          {
+            "type": "min-max",
+            "minimum": 0,
+            "maximum": 255
+          }
+        ],
+        "pre_processing_function": {
+          "format": "python",
+          "expression": "models.seagrass_convnextv2_upernet.pipeline:preprocess"
+        }
+      }
+    ],
+    "mlm:output": [
+      {
+        "name": "seagrass probability",
+        "description": "Seagrass probability of every pixel of a 256 px window at 1.84 cm per pixel.",
+        "tasks": ["semantic-segmentation"],
+        "result": {
+          "shape": [-1, 256, 256],
+          "dim_order": ["batch", "height", "width"],
+          "data_type": "float32"
+        },
+        "classification:classes": [
+          {
+            "name": "background",
+            "value": 0,
+            "description": "Sand, rock, coral, algae, deep water and anything else that is not seagrass."
+          },
+          {
+            "name": "seagrass",
+            "value": 1,
+            "description": "Seagrass meadow.",
+            "color_hint": "2E8B57",
+            "fair:osm_tags": { "seamark:type": ["seagrass"] }
+          }
+        ],
+        "post_processing_function": {
+          "format": "python",
+          "expression": "models.seagrass_convnextv2_upernet.pipeline:postprocess"
+        }
+      },
+      {
+        "name": "seagrass polygons",
+        "description": "Seagrass meadows traced from the thresholded probability, one polygon set per chip.",
+        "tasks": ["semantic-segmentation"],
+        "result": {
+          "shape": [-1, 3],
+          "dim_order": ["batch", "variables"],
+          "data_type": "float32"
+        },
+        "variables": ["class", "confidence", "area_m2"],
+        "classification:classes": [
+          {
+            "name": "seagrass",
+            "value": 1,
+            "description": "Seagrass meadow.",
+            "color_hint": "2E8B57",
+            "fair:osm_tags": { "seamark:type": ["seagrass"] }
+          }
+        ],
+        "post_processing_function": {
+          "format": "python",
+          "expression": "models.seagrass_convnextv2_upernet.pipeline:postprocess"
+        }
+      }
+    ],
+    "cube:dimensions": {
+      "features": {
+        "type": "geometry",
+        "bbox": [-180, -90, 180, 90],
+        "geometry_types": ["Polygon"],
+        "reference_system": 4326
+      }
+    },
+    "cube:variables": {
+      "class": {
+        "dimensions": ["features"],
+        "type": "data",
+        "description": "Predicted class value (1 = seagrass).",
+        "values": [1],
+        "data_type": "uint8"
+      },
+      "confidence": {
+        "dimensions": ["features"],
+        "type": "data",
+        "description": "Mean seagrass probability over the polygon's pixels.",
+        "extent": [0, 1],
+        "data_type": "float32"
+      },
+      "area_m2": {
+        "dimensions": ["features"],
+        "type": "data",
+        "description": "Geodesic area of the polygon on the WGS84 ellipsoid, holes excluded.",
+        "unit": "m2",
+        "data_type": "float32"
+      }
+    },
+    "mlm:hyperparameters": {
+      "inference.confidence_threshold": 0.1,
+      "inference.min_area_m2": 0.25,
+      "inference.simplify_m": 0.06,
+      "training.epochs": 10,
+      "training.batch_size": 8,
+      "training.learning_rate": 0.00003,
+      "training.freeze_encoder": true,
+      "training.val_ratio": 0.2,
+      "training.block_size": 4
+    },
+    "fair:split_spec": {
+      "strategy": "spatial-object",
+      "default_ratio": 0.2,
+      "seed": 42,
+      "block_size": 4,
+      "gap": 1,
+      "description": "Object-aware spatial split on OAM x-y tile coordinates: chips are grouped into (x // block_size, y // block_size) blocks, blocks that share a labelled object (one OSM feature, even when the labels cut it per tile) are joined, and whole groups go to train or validation, so no meadow is cut between them. Train chips within gap tiles of a validation chip are left out of both. When the objects join too many blocks, the plain blocks are split and the run records strategy spatial."
+    },
+    "fair:metrics_spec": [
+      {
+        "key": "seagrass_iou",
+        "name": "Seagrass IoU",
+        "description": "Seagrass pixel IoU on the held-out split (the test split when there is one, otherwise validation), on the polygons the model returns at its `confidence_threshold` (after the clean-up), rasterised: true positive pixels divided by true positive, false positive and false negative pixels, summed over all chips at the model resolution."
+      },
+      {
+        "key": "seagrass_f1",
+        "name": "Seagrass F1",
+        "description": "Seagrass pixel F1 (harmonic mean of precision and recall) on the held-out split (the test split when there is one, otherwise validation), on the polygons the model returns at its `confidence_threshold` (after the clean-up), rasterised, pixels summed over all chips."
+      },
+      {
+        "key": "seagrass_precision",
+        "name": "Seagrass precision",
+        "description": "Fraction of the pixels predicted as seagrass that are labelled seagrass, on the held-out split (the test split when there is one, otherwise validation), on the polygons the model returns at its `confidence_threshold` (after the clean-up), rasterised."
+      },
+      {
+        "key": "seagrass_recall",
+        "name": "Seagrass recall",
+        "description": "Fraction of the labelled seagrass pixels that are predicted as seagrass, on the held-out split (the test split when there is one, otherwise validation), on the polygons the model returns at its `confidence_threshold` (after the clean-up), rasterised."
+      },
+      {
+        "key": "mean_iou",
+        "name": "Mean IoU (seagrass and background)",
+        "description": "Mean of the seagrass and background pixel IoU on the held-out split (the test split when there is one, otherwise validation), on the polygons the model returns at its `confidence_threshold` (after the clean-up), rasterised. Unlike seagrass IoU, it does not reward marking every pixel as seagrass."
+      }
+    ],
+    "fair:metrics": {
+      "seagrass_iou": 0.483,
+      "seagrass_f1": 0.652,
+      "seagrass_precision": 0.63,
+      "seagrass_recall": 0.675,
+      "mean_iou": 0.374
+    },
+    "fair:split": { "train_count": 1193, "val_count": 376, "test_count": 409 }
+  },
+  "assets": {
+    "checkpoint": {
+      "href": "https://huggingface.co/mariiamehab62/fair-seagrass-convnextv2-upernet/resolve/6782e832f264049b30bfd3170a4ef24c9eb84c43/seagrass_convnextv2_upernet.pt",
+      "type": "application/octet-stream; framework=pytorch",
+      "title": "PyTorch state dict of the seagrass UPerNet (trained on MASSIMAL, Norway)",
+      "roles": ["mlm:model", "mlm:weights"],
+      "mlm:artifact_type": "torch.save",
+      "raster:bands": [
+        {
+          "name": "red"
+        },
+        {
+          "name": "green"
+        },
+        {
+          "name": "blue"
+        }
+      ]
+    },
+    "model": {
+      "href": "https://huggingface.co/mariiamehab62/fair-seagrass-convnextv2-upernet/resolve/6782e832f264049b30bfd3170a4ef24c9eb84c43/seagrass_convnextv2_upernet.onnx",
+      "type": "application/octet-stream; framework=onnx",
+      "title": "ONNX model: image (N, 3, 256, 256) in [0, 1] -> probability (N, 256, 256)",
+      "roles": ["mlm:model", "mlm:compiled"],
+      "mlm:artifact_type": "onnx",
+      "raster:bands": [
+        {
+          "name": "red"
+        },
+        {
+          "name": "green"
+        },
+        {
+          "name": "blue"
+        }
+      ]
+    },
+    "splits": {
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/seagrass_convnextv2_upernet/splits.geojson",
+      "type": "application/geo+json",
+      "title": "Train and validate areas (MASSIMAL images, Norway) and test area (fAIr chips, Hera, Timor-Leste), one feature per split and site",
+      "roles": ["metadata"]
+    },
+    "source-code": {
+      "href": "https://github.com/hotosm/fAIr-models/tree/develop/models/seagrass_convnextv2_upernet",
+      "type": "text/html",
+      "roles": ["code"],
+      "mlm:entrypoint": "models.seagrass_convnextv2_upernet.pipeline:run_inference"
+    },
+    "mlm:training": {
+      "href": "ghcr.io/hotosm/fair-models/seagrass_convnextv2_upernet:latest",
+      "type": "application/vnd.oci.image.index.v1+json",
+      "title": "Training runtime image",
+      "roles": ["mlm:training-runtime"],
+      "mlm:accelerator": "cuda",
+      "mlm:accelerator_count": 1
+    },
+    "mlm:inference": {
+      "href": "ghcr.io/hotosm/fair-models/seagrass_convnextv2_upernet:latest-inference",
+      "type": "application/vnd.oci.image.index.v1+json",
+      "title": "Inference runtime image",
+      "roles": ["mlm:inference-runtime"],
+      "mlm:accelerator": "amd64"
+    },
+    "readme": {
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/seagrass_convnextv2_upernet/README.md",
+      "type": "text/markdown",
+      "title": "Model README",
+      "roles": ["metadata"]
+    }
+  },
+  "links": [
+    {
+      "rel": "cite-as",
+      "href": "https://doi.org/10.48550/arXiv.2301.00808",
+      "title": "ConvNeXt V2: Co-designing and Scaling ConvNets with Masked Autoencoders"
+    },
+    {
+      "rel": "derived_from",
+      "href": "https://doi.org/10.11582/2025.00041",
+      "title": "MASSIMAL hyperspectral drone dataset (training data, CC-BY-4.0)"
+    },
+    {
+      "rel": "fair:finetune-example",
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/seagrass_convnextv2_upernet/finetune-example.json",
+      "type": "application/geo+json",
+      "title": "Hera seagrass mapping (Tasking Manager project 55910), outside the base model's train split"
+    }
+  ]
+}

@@ -1,0 +1,113 @@
+{
+  "type": "Feature",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://stac-extensions.github.io/label/v1.0.1/schema.json",
+    "https://stac-extensions.github.io/file/v2.1.0/schema.json",
+    "https://stac-extensions.github.io/version/v1.2.0/schema.json",
+    "https://hotosm.github.io/fAIr-models/schemas/v1.0.0/dataset/schema.json"
+  ],
+  "id": "seagrass-sample-hera-timor-leste",
+  "geometry": {
+    "type": "MultiPolygon",
+    "coordinates": [
+      [
+        [
+          [
+            125.69449467658997,
+            -8.532005268911853
+          ],
+          [
+            125.69470839500427,
+            -8.532005268911853
+          ],
+          [
+            125.69470839500427,
+            -8.531793925128692
+          ],
+          [
+            125.69449467658997,
+            -8.531793925128692
+          ],
+          [
+            125.69449467658997,
+            -8.532005268911853
+          ]
+        ]
+      ]
+    ]
+  },
+  "bbox": [
+    125.69449467658997,
+    -8.532005268911853,
+    125.69470839500427,
+    -8.531793925128692
+  ],
+  "properties": {
+    "title": "seagrass-convnextv2-upernet-sample",
+    "description": "Sample for the seagrass_convnextv2_upernet pipeline: 25 zoom-23 chips of OpenAerialMap drone imagery near Hera, Timor-Leste, inside the area the fAIr labels cover.",
+    "label:type": "vector",
+    "label:tasks": [
+      "segmentation"
+    ],
+    "label:classes": [
+      {
+        "name": "seamark:type",
+        "classes": [
+          "seagrass"
+        ]
+      }
+    ],
+    "label:properties": [
+      "seamark:type"
+    ],
+    "keywords": [
+      "seagrass",
+      "semantic-segmentation",
+      "polygon"
+    ],
+    "fair:user_id": "anonymous",
+    "version": "1",
+    "deprecated": false,
+    "providers": [
+      {
+        "name": "anonymous",
+        "roles": [
+          "producer"
+        ]
+      }
+    ],
+    "fair:source_imagery": "https://api.imagery.hotosm.org/raster/collections/openaerialmap/items/6a029e0cef395bce007be62b/tiles/WebMercatorQuad/{z}/{x}/{y}.tif?assets=visual",
+    "fair:geometry_type": "polygon",
+    "license": "ODbL-1.0",
+    "label:description": "Seagrass meadow polygons (seamark:type=seagrass) from hotosm/vhr-seagrass-segmentation, the fAIr labels of the Hera flights.",
+    "created": "2026-12-14T00:42:17.041465+00:00",
+    "updated": "2026-12-14T00:42:17.041465+00:00",
+    "datetime": "2026-12-14T00:42:17.041465Z"
+  },
+  "links": [
+    {
+      "rel": "source",
+      "href": "https://api.imagery.hotosm.org/raster/collections/openaerialmap/items/6a029e0cef395bce007be62b/tiles/WebMercatorQuad/{z}/{x}/{y}.tif?assets=visual",
+      "title": "Imagery for input image"
+    }
+  ],
+  "assets": {
+    "chips-image": {
+      "href": "image.tif",
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+      "title": "Chips for input image",
+      "roles": [
+        "data"
+      ]
+    },
+    "labels": {
+      "href": "labels.parquet",
+      "type": "application/vnd.apache.parquet",
+      "title": "Training labels",
+      "roles": [
+        "labels"
+      ]
+    }
+  }
+}

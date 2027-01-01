@@ -1,0 +1,125 @@
+{
+  "type": "Feature",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://stac-extensions.github.io/label/v1.0.1/schema.json",
+    "https://stac-extensions.github.io/file/v2.1.0/schema.json",
+    "https://stac-extensions.github.io/version/v1.2.0/schema.json",
+    "https://hotosm.github.io/fAIr-models/schemas/v1.0.0/dataset/schema.json"
+  ],
+  "id": "aedetr_mosquito_breeding_sites-sample",
+  "geometry": {
+    "type": "MultiPolygon",
+    "coordinates": [
+      [
+        [
+          [
+            85.27648057937623,
+            27.6864171095387
+          ],
+          [
+            85.27716550827026,
+            27.6864171095387
+          ],
+          [
+            85.27716550827026,
+            27.68702341844274
+          ],
+          [
+            85.27648057937623,
+            27.68702341844274
+          ],
+          [
+            85.27648057937623,
+            27.6864171095387
+          ]
+        ]
+      ]
+    ]
+  },
+  "bbox": [
+    85.27648057937623,
+    27.6864171095387,
+    85.27716550827026,
+    27.68702341844274
+  ],
+  "properties": {
+    "title": "aedetr_mosquito_breeding_sites-sample",
+    "description": "Tires, waste and water tanks over OpenAerialMap imagery of Kirtipur, Nepal.",
+    "label:type": "vector",
+    "label:tasks": [
+      "object-detection"
+    ],
+    "label:classes": [
+      {
+        "name": "class",
+        "classes": [
+          "tires",
+          "waste",
+          "water_tank"
+        ]
+      }
+    ],
+    "label:properties": [
+      "class"
+    ],
+    "keywords": [
+      "mosquito-breeding-site",
+      "object-detection",
+      "polygon"
+    ],
+    "fair:user_id": "anonymous",
+    "version": "1",
+    "deprecated": false,
+    "providers": [
+      {
+        "name": "anonymous",
+        "roles": [
+          "producer"
+        ]
+      }
+    ],
+    "fair:location": {
+      "country": "Nepal",
+      "country_code": "NP",
+      "name": "Kirtipur"
+    },
+    "fair:source_imagery": "https://api.imagery.hotosm.org/raster/collections/openaerialmap/items/cf265022-88fb-4302-9ccb-4c3a066f269d/tiles/WebMercatorQuad/{z}/{x}/{y}?assets=visual",
+    "fair:geometry_type": "polygon",
+    "license": "CC-BY-4.0",
+    "label:description": "Hand-drawn outlines of all visible tires, waste and water tanks; `class` names the type.",
+    "created": "2026-12-29T23:24:38.291953+00:00",
+    "updated": "2026-12-29T23:24:38.291953+00:00",
+    "datetime": "2026-12-29T23:24:38.291953Z"
+  },
+  "links": [
+    {
+      "rel": "source",
+      "href": "https://api.imagery.hotosm.org/raster/collections/openaerialmap/items/cf265022-88fb-4302-9ccb-4c3a066f269d/tiles/WebMercatorQuad/{z}/{x}/{y}?assets=visual",
+      "title": "Imagery for input image"
+    },
+    {
+      "rel": "derived_from",
+      "href": "https://api.imagery.hotosm.org/stac/collections/openaerialmap/items/cf265022-88fb-4302-9ccb-4c3a066f269d",
+      "title": "Imagery for input image"
+    }
+  ],
+  "assets": {
+    "chips-image": {
+      "href": "image.tif",
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+      "title": "Chips for input image",
+      "roles": [
+        "data"
+      ]
+    },
+    "labels": {
+      "href": "labels.parquet",
+      "type": "application/vnd.apache.parquet",
+      "title": "Training labels",
+      "roles": [
+        "labels"
+      ]
+    }
+  }
+}

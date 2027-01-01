@@ -1,0 +1,7 @@
+# BuildKit uses <Dockerfile>.dockerignore automatically (no repo-level side effects)
+*
+!models/aedetr_mosquito_breeding_sites/
+!models/conftest.py
+!models/test_integration.py
+models/aedetr_mosquito_breeding_sites/sample/
+models/aedetr_mosquito_breeding_sites/images/

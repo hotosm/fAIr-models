@@ -106,7 +106,8 @@ Trees are also scored against the dataset's original OpenStreetMap points, on th
 | Test  | Trees | 0.550           | 0.773        | 0.643    | 10,340          |
 
 From the highest confidence down, each tree box claims the nearest free point it covers. Nothing is left out: a box on a
-tree that has no point, or inside a mapped tree group, counts as false. The size of a box is not judged.
+tree that has no point, or inside a mapped tree group, counts as false. The size of a box is not judged. The 10,340
+points are all of the dataset's test points; 136 of them lie inside tree groups and have no redrawn box.
 
 The train, validation and test boxes were drawn the same way, so the box scores say how well the model reproduces such
 boxes.
@@ -152,9 +153,9 @@ positive.
 
 ## Limitations
 
-- Scored in one city, Freetown, at one zoom, 20. Other cities, sensors, seasons and zoom levels are unmeasured.
-  Imagery coarser than 2 m per pixel is refused, and imagery coarser than about 0.62 m per pixel, coarser than training
-  saw, is predicted with a warning.
+- The scores under Accuracy come from one city, Freetown, at one zoom, 20. They say nothing about other cities, sensors,
+  seasons or zoom levels. Imagery coarser than 2 m per pixel is refused, and imagery coarser than about 0.62 m per
+  pixel, coarser than training saw, is predicted with a warning.
 - Tree groups are much weaker than trees (test F1 0.330 against 0.685 at the fAIr defaults). Most OSM tree data maps
   single trees only, so a mapper's fine-tune seldom has group labels to learn from.
 - Overgrown land, where bushes and small trees have grown into one another, is a weak spot. In three such places in
@@ -232,8 +233,9 @@ uv run --extra serve --extra bundle fair dataset build --from-preview models/ret
 Fine-tuning splits the chips in three with fAIr's `spatial_split`: whole blocks of tiles are held out for testing, then
 for validation, and the rest train the model. The chips around the test blocks (two tiles at zoom 20, about 76 m), and
 chips that share a labelled feature with one, are left out of all three. About 10% of the chips go to the test part and
-`val_ratio` of them, 20% by default, to validation. In an area of 100 to 200 chips the gap costs about a quarter to a
-third of the chips, and an area of fewer than about 25 to 35 zoom-20 chips can be refused as too small.
+`val_ratio` of them, 20% by default, to validation. In an area of 100 to 200 chips the gap often costs about a fifth of
+the chips (38 of 187 in the Nungwi example) and sometimes up to a third. An area of fewer than about 25 to 35 zoom-20
+chips can be refused as too small.
 
 Training starts from the `v0.3.0` checkpoint and by default trains only the FPN and the detection heads
 (`trainable_layers` 0, as the HOT fine-tune did), with SGD at learning rate 0.001 and a cosine schedule, for up to 10

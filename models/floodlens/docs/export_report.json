@@ -1,0 +1,33 @@
+{
+  "model": "FloodLens",
+  "version": "1.0.0",
+  "checkpoint": "M1_S2",
+  "parameters": 24436514,
+  "onnx_opset": 18,
+  "parity": [
+    {
+      "batch": 1,
+      "max_abs_difference": 1.71661376953125e-05,
+      "class_agreement": 1.0
+    },
+    {
+      "batch": 4,
+      "max_abs_difference": 1.71661376953125e-05,
+      "class_agreement": 1.0
+    }
+  ],
+  "torch": "2.14.1+cu126",
+  "smp": "0.6.0",
+  "onnx": "1.24.0",
+  "onnxruntime": "1.32.0",
+  "files": {
+    "floodlens.pth": {
+      "sha256": "470fb78ec016e2a329a17fd0c097b07211dd1b5977e18731732e190c3df0b57a",
+      "bytes": 97921375
+    },
+    "floodlens.onnx": {
+      "sha256": "2a80619a8e68a49e51ce4b986dd93ccdc9a537811fdf07f2bbe5f104875b4b6b",
+      "bytes": 97744913
+    }
+  }
+}

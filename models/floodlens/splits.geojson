@@ -1,0 +1,486 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -51.260977365305884,
+              -30.057235652548428
+            ],
+            [
+              -51.205864470271464,
+              -30.057333480020713
+            ],
+            [
+              -51.20576540679335,
+              -30.009390788409508
+            ],
+            [
+              -51.26085178175814,
+              -30.009293148721085
+            ],
+            [
+              -51.260977365305884,
+              -30.057235652548428
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "ml-aoi:split": "train",
+        "event": "Brazil-Flooding-May24",
+        "catalog_id": "10300100FACC3E00",
+        "accepted_chips": 5032,
+        "extent_basis": "Source raster corners including any NoData borders"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              79.91185706622265,
+              7.144309540565704
+            ],
+            [
+              79.9599618917529,
+              7.144420534083358
+            ],
+            [
+              79.95985290303878,
+              7.192468903195642
+            ],
+            [
+              79.91174303883068,
+              7.192357155650628
+            ],
+            [
+              79.91185706622265,
+              7.144309540565704
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "ml-aoi:split": "train",
+        "event": "Cyclone-Ditwah-Sri-Lanka-Nov-2025",
+        "catalog_id": "10400100B1570400",
+        "accepted_chips": 2641,
+        "extent_basis": "Source raster corners including any NoData borders"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              100.4019444981409,
+              7.053029551669634
+            ],
+            [
+              100.45003318514492,
+              7.052882708554869
+            ],
+            [
+              100.450183170488,
+              7.100923745793274
+            ],
+            [
+              100.40208951343217,
+              7.10107159901215
+            ],
+            [
+              100.4019444981409,
+              7.053029551669634
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "ml-aoi:split": "train",
+        "event": "Cyclone-Senyar-Thailand-Nov-2025",
+        "catalog_id": "103001011FD12B00",
+        "accepted_chips": 1348,
+        "extent_basis": "Source raster corners including any NoData borders"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -82.26218770161604,
+              27.070251917800224
+            ],
+            [
+              -82.20862153379545,
+              27.070722528655267
+            ],
+            [
+              -82.20913648539172,
+              27.11867557565533
+            ],
+            [
+              -82.26272546142856,
+              27.118203996713753
+            ],
+            [
+              -82.26218770161604,
+              27.070251917800224
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "ml-aoi:split": "train",
+        "event": "Hurricane-Ian-9-26-2022",
+        "catalog_id": "105001002F19B100",
+        "accepted_chips": 1653,
+        "extent_basis": "Source raster corners including any NoData borders"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              20.891895861376327,
+              32.49079386961468
+            ],
+            [
+              20.948442611047803,
+              32.490829738159086
+            ],
+            [
+              20.9484152458057,
+              32.538754194420335
+            ],
+            [
+              20.89183848278215,
+              32.53871825998947
+            ],
+            [
+              20.891895861376327,
+              32.49079386961468
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "ml-aoi:split": "train",
+        "event": "Libya-Floods-Sept-2023",
+        "catalog_id": "10300100EDD79100",
+        "accepted_chips": 4080,
+        "extent_basis": "Source raster corners including any NoData borders"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              30.92502836860512,
+              -29.99601514733703
+            ],
+            [
+              30.9800727805233,
+              -29.996871495106355
+            ],
+            [
+              30.98104222617957,
+              -29.948957941766878
+            ],
+            [
+              30.92602418675956,
+              -29.948103238802254
+            ],
+            [
+              30.92502836860512,
+              -29.99601514733703
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "ml-aoi:split": "train",
+        "event": "southafrica-flooding22",
+        "catalog_id": "104001007602E200",
+        "accepted_chips": 1529,
+        "extent_basis": "Source raster corners including any NoData borders"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              36.34275287598763,
+              15.449840272274797
+            ],
+            [
+              36.392220594947645,
+              15.450427951624071
+            ],
+            [
+              36.391619305346644,
+              15.498407412356181
+            ],
+            [
+              36.34214021278474,
+              15.497817819433243
+            ],
+            [
+              36.34275287598763,
+              15.449840272274797
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "ml-aoi:split": "train",
+        "event": "Sudan-flooding-8-22-2022",
+        "catalog_id": "104001007BB6D600",
+        "accepted_chips": 1726,
+        "extent_basis": "Source raster corners including any NoData borders"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -99.26096996965786,
+              30.054415514958738
+            ],
+            [
+              -99.20585863639727,
+              30.054513331380015
+            ],
+            [
+              -99.2059579247883,
+              30.102455693450363
+            ],
+            [
+              -99.26109583832859,
+              30.102357689078747
+            ],
+            [
+              -99.26096996965786,
+              30.054415514958738
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "ml-aoi:split": "train",
+        "event": "Texas-Flooding-July-2025",
+        "catalog_id": "1030010116430E00",
+        "accepted_chips": 4075,
+        "extent_basis": "Source raster corners including any NoData borders"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              109.33905945179228,
+              12.973971926939635
+            ],
+            [
+              109.38802389058783,
+              12.97427993406795
+            ],
+            [
+              109.38771389579783,
+              13.02230024312821
+            ],
+            [
+              109.33874005118255,
+              13.021991057377384
+            ],
+            [
+              109.33905945179228,
+              12.973971926939635
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "ml-aoi:split": "train",
+        "event": "Typhoon-Kalmaegi-Nov-2025",
+        "catalog_id": "10400100B11A5F00",
+        "accepted_chips": 1721,
+        "extent_basis": "Source raster corners including any NoData borders"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -77.8354604594128,
+              18.066466141694338
+            ],
+            [
+              -77.7853192648203,
+              18.067196288289733
+            ],
+            [
+              -77.7860770165056,
+              18.115156555270893
+            ],
+            [
+              -77.83623180791693,
+              18.114424340048974
+            ],
+            [
+              -77.8354604594128,
+              18.066466141694338
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "ml-aoi:split": "validate",
+        "event": "Hurricane-Melissa-Oct-2025",
+        "catalog_id": "10400100AF9F8800",
+        "accepted_chips": 3472,
+        "extent_basis": "Source raster corners including any NoData borders"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              67.69463804326189,
+              26.437932333725627
+            ],
+            [
+              67.74790770657924,
+              26.438408939608806
+            ],
+            [
+              67.74738866256568,
+              26.48636548136749
+            ],
+            [
+              67.69409693175258,
+              26.485887878722817
+            ],
+            [
+              67.69463804326189,
+              26.437932333725627
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "ml-aoi:split": "validate",
+        "event": "pakistan-flooding22",
+        "catalog_id": "10300100D9410100",
+        "accepted_chips": 4923,
+        "extent_basis": "Source raster corners including any NoData borders"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              47.54164784307145,
+              -23.35546425500098
+            ],
+            [
+              47.593570951449266,
+              -23.3546120191173
+            ],
+            [
+              47.59263982969779,
+              -23.306673218736393
+            ],
+            [
+              47.540735312903124,
+              -23.307523502987348
+            ],
+            [
+              47.54164784307145,
+              -23.35546425500098
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "ml-aoi:split": "test",
+        "event": "cyclone-emnati22",
+        "catalog_id": "105001002A31C400",
+        "accepted_chips": 1873,
+        "extent_basis": "Source raster corners including any NoData borders"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -0.5014894214957275,
+              39.496384962692254
+            ],
+            [
+              -0.4397652222027701,
+              39.49504135229157
+            ],
+            [
+              -0.4380078173603388,
+              39.54286198084236
+            ],
+            [
+              -0.4997742766603518,
+              39.544207862937746
+            ],
+            [
+              -0.5014894214957275,
+              39.496384962692254
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "ml-aoi:split": "test",
+        "event": "Floods-Spain-Oct24",
+        "catalog_id": "1030010107742A00",
+        "accepted_chips": 752,
+        "extent_basis": "Source raster corners including any NoData borders"
+      }
+    }
+  ]
+}

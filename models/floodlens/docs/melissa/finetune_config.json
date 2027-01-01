@@ -1,0 +1,86 @@
+{
+  "protocol": "strict",
+  "model": "FloodLens v1.0.0, U-Net / ResNet34",
+  "base_sha256": "470fb78ec016e2a329a17fd0c097b07211dd1b5977e18731732e190c3df0b57a",
+  "precision": "FP32",
+  "seed": 42,
+  "optimizer": "AdamW",
+  "weight_decay": 0.0001,
+  "loss": "Equal masked cross-entropy and symmetric Dice",
+  "ignore_index": 255,
+  "full_encoder_lr": "decoder LR / 10",
+  "batchnorm_running_statistics": "fixed",
+  "checkpoint_selection": "Highest validation water IoU, including original epoch zero",
+  "models": {
+    "Fine-tuned (encoder frozen)": {
+      "checkpoint_status": "Adapted checkpoint, epoch 10",
+      "hyperparameters": {
+        "epochs": 10,
+        "batch_size": 8,
+        "val_ratio": 0.2,
+        "learning_rate": 0.0001,
+        "freeze_encoder": true
+      },
+      "best_epoch": 10,
+      "elapsed_seconds": 5.879664300009608,
+      "encoder_tensors_changed": 0,
+      "total_tensors_changed": 32,
+      "onnx_min_class_agreement": 1.0
+    },
+    "Fine-tuned (full network)": {
+      "checkpoint_status": "Adapted checkpoint, epoch 1",
+      "hyperparameters": {
+        "epochs": 10,
+        "batch_size": 8,
+        "val_ratio": 0.2,
+        "learning_rate": 0.0001,
+        "freeze_encoder": false
+      },
+      "best_epoch": 1,
+      "elapsed_seconds": 4.886521100066602,
+      "encoder_tensors_changed": 108,
+      "total_tensors_changed": 140,
+      "onnx_min_class_agreement": 1.0
+    }
+  },
+  "original_model": "Original pretrained (no adaptation)",
+  "label_support": {
+    "train": {
+      "labelled_chips": 37,
+      "nonwater_pixels": 1657432,
+      "water_pixels": 70851,
+      "mixed_chips": 5
+    },
+    "val": {
+      "labelled_chips": 5,
+      "nonwater_pixels": 21398,
+      "water_pixels": 40034,
+      "mixed_chips": 0
+    },
+    "test": {
+      "labelled_chips": 10,
+      "nonwater_pixels": 42150,
+      "water_pixels": 357108,
+      "mixed_chips": 1
+    }
+  },
+  "split_description": {
+    "train_count": 37,
+    "val_count": 5,
+    "test_count": 10,
+    "strategy": "spatial_4x4_blocks_cross_split_polygons_removed",
+    "description": "Blocks selected from label coverage before training; adjacent blocks, no buffer. Excludes whole cross-split polygons.",
+    "excluded_feature_indices_0_based": [
+      3,
+      11,
+      17,
+      29
+    ]
+  },
+  "label_sha256": "fb63a4093df5deec9199dc098500e90abc964153c50a2e4a16b24e7fd24f8af3",
+  "limitations": [
+    "Held-out local test, not independent of original base checkpoint selection.",
+    "Adjacent blocks without buffer. Cross-split polygons removed.",
+    "Only one mixed-class test chip; scores cover annotated pixels only."
+  ]
+}

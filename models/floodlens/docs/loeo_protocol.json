@@ -1,0 +1,61 @@
+{
+  "manifest_hashes": {
+    "training.csv": "5701ddcaf231d430ec546e925ea199154999a5ffc98ad25af9f7fbd25f7cdec5",
+    "validation.csv": "edcb57dad6e0d8668bf737d5efbcc894cf24ab0ab1dad9b69f99ab0e7d354384"
+  },
+  "preprocessing": {
+    "schema_version": 1,
+    "image_size": [
+      256,
+      256
+    ],
+    "channels": [
+      "red",
+      "green",
+      "blue"
+    ],
+    "input_dtype": "uint8",
+    "rescale_factor": 0.00392156862745098,
+    "mean": [
+      0.485,
+      0.456,
+      0.406
+    ],
+    "std": [
+      0.229,
+      0.224,
+      0.225
+    ],
+    "original_to_model_label": {
+      "0": 255,
+      "1": 1,
+      "2": 0
+    },
+    "id2label": {
+      "0": "non-water",
+      "1": "water"
+    },
+    "ignore_index": 255,
+    "min_train_pixels": 1,
+    "sampling": {
+      "baseline": "uniform shuffle without replacement",
+      "alternative": "weighted replacement; equal-event component plus uniform mixed component",
+      "mixed_component": 0.1,
+      "expected_mixed_fraction": 0.11218639318042692
+    },
+    "path_check_performed": true,
+    "counts": {
+      "Training": 23805,
+      "Validation": 8395,
+      "Test": 2625
+    }
+  },
+  "epochs": 100,
+  "patience": 15,
+  "batch_size": 16,
+  "workers": 4,
+  "precision": "bf16",
+  "seed": 42,
+  "smoke": false,
+  "full_reference": true
+}

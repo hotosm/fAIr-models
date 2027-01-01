@@ -1,0 +1,122 @@
+{
+  "type": "Feature",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://stac-extensions.github.io/label/v1.0.1/schema.json",
+    "https://stac-extensions.github.io/file/v2.1.0/schema.json",
+    "https://stac-extensions.github.io/version/v1.2.0/schema.json",
+    "https://hotosm.github.io/fAIr-models/schemas/v1.0.0/dataset/schema.json"
+  ],
+  "id": "floodlens-sample",
+  "geometry": {
+    "type": "MultiPolygon",
+    "coordinates": [
+      [
+        [
+          [
+            -82.23541259765625,
+            27.08174839579195
+          ],
+          [
+            -82.23541259765625,
+            27.084805155267524
+          ],
+          [
+            -82.23884582519531,
+            27.084805155267524
+          ],
+          [
+            -82.23884582519531,
+            27.08174839579195
+          ],
+          [
+            -82.23541259765625,
+            27.08174839579195
+          ]
+        ]
+      ]
+    ]
+  },
+  "bbox": [
+    -82.23884582519531,
+    27.08174839579195,
+    -82.23541259765625,
+    27.084805155267524
+  ],
+  "properties": {
+    "title": "FloodLens | Hurricane Ian integration sample",
+    "description": "Hurricane Ian, Florida, USA. Maxar Open Data Program RGB imagery 105001002F19B100, cropped, reprojected and resampled to a 5 × 5 grid of zoom-19 tiles. This training location is used for integration testing.",
+    "label:type": "vector",
+    "label:tasks": [
+      "segmentation"
+    ],
+    "label:classes": [
+      {
+        "name": "class",
+        "classes": [
+          "water",
+          "non-water"
+        ]
+      }
+    ],
+    "label:properties": [
+      "class"
+    ],
+    "label:description": "36 reviewed Hurricane Ian polygons. Source codes are 1 for water and 2 for non-water. Model targets are 1 for water and 0 for non-water. Pixels outside annotations are ignored.",
+    "keywords": [
+      "water",
+      "semantic-segmentation",
+      "polygon"
+    ],
+    "fair:user_id": "anonymous",
+    "fair:chip_count": 25,
+    "fair:source_imagery": "https://maxar-opendata.s3.amazonaws.com/events/Hurricane-Ian-9-26-2022/ard/17/031331302111/2022-09-30/105001002F19B100-visual.tif",
+    "fair:geometry_type": "polygon",
+    "version": "4",
+    "deprecated": false,
+    "providers": [
+      {
+        "name": "C-Earth Intelligence",
+        "roles": [
+          "processor"
+        ]
+      },
+      {
+        "name": "Maxar",
+        "roles": [
+          "producer"
+        ]
+      }
+    ],
+    "datetime": "2022-09-30T16:11:00Z"
+  },
+  "links": [
+    {
+      "rel": "source",
+      "href": "https://maxar-opendata.s3.amazonaws.com/events/Hurricane-Ian-9-26-2022/ard/17/031331302111/2022-09-30/105001002F19B100-visual.tif",
+      "title": "Maxar Open Data Program source GeoTIFF"
+    }
+  ],
+  "assets": {
+    "chips-image": {
+      "href": "image.tif",
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+      "title": "Chips for input image",
+      "roles": [
+        "data"
+      ],
+      "license": "CC-BY-NC-4.0",
+      "description": "Maxar Open Data Program. Cropped, reprojected, recompressed. Source terms at https://creativecommons.org/licenses/by-nc/4.0/",
+      "file:size": 3526258
+    },
+    "labels": {
+      "href": "labels.parquet",
+      "type": "application/vnd.apache.parquet",
+      "title": "Training labels",
+      "roles": [
+        "labels"
+      ],
+      "file:size": 18815
+    }
+  }
+}

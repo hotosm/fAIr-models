@@ -1,0 +1,11 @@
+﻿file,tile,subset,base_water_iou,mixed,reference_water_pixels,annotated_pixels,reason
+finetune_visual_01.png,image-148801-235342-19.tif,independent_test,0.0,True,2,42152,Lowest base IoU among water-labelled tiles
+finetune_visual_02.png,image-148796-235342-19.tif,independent_test,1.0,False,12831,12831,Remaining held-out tile
+finetune_visual_03.png,image-148797-235342-19.tif,independent_test,1.0,False,46973,46973,Remaining held-out tile
+finetune_visual_04.png,image-148797-235343-19.tif,independent_test,1.0,False,1262,1262,Remaining held-out tile
+finetune_visual_05.png,image-148798-235342-19.tif,independent_test,1.0,False,57678,57678,Remaining held-out tile
+finetune_visual_06.png,image-148798-235343-19.tif,independent_test,1.0,False,54863,54863,Remaining held-out tile
+finetune_visual_07.png,image-148799-235342-19.tif,independent_test,1.0,False,63015,63015,Remaining held-out tile
+finetune_visual_08.png,image-148799-235343-19.tif,independent_test,1.0,False,52471,52471,Remaining held-out tile
+finetune_visual_09.png,image-148800-235342-19.tif,independent_test,1.0,False,41393,41393,Remaining held-out tile
+finetune_visual_10.png,image-148800-235343-19.tif,independent_test,1.0,False,26620,26620,Remaining held-out tile

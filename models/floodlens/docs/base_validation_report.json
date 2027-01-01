@@ -1,0 +1,24 @@
+{
+  "run": "M1_S2",
+  "precision": "fp32",
+  "architecture": "unet",
+  "variant": null,
+  "mixed_macro_water_iou": 0.8924173426124775,
+  "best_epoch": 27,
+  "validation_chips": 8395,
+  "test_opened": false,
+  "manifest_sha256": "edcb57dad6e0d8668bf737d5efbcc894cf24ab0ab1dad9b69f99ab0e7d354384",
+  "checkpoint_sha256": "470fb78ec016e2a329a17fd0c097b07211dd1b5977e18731732e190c3df0b57a",
+  "macro_water_iou_argmax": 0.9668400148456306,
+  "recorded_macro_water_iou": 0.9668397890165855,
+  "difference": 2.258290451306877e-07,
+  "exploratory_best_threshold": {
+    "threshold": 0.957,
+    "macro_water_iou": 0.9684670615105901
+  },
+  "threshold_resolution": 0.001,
+  "forward_seconds": 16.748288802453317,
+  "validation_pass_seconds": 130.82643719995394,
+  "chips_per_second_including_io_and_metrics": 64.16898739793058,
+  "galleries": 23
+}

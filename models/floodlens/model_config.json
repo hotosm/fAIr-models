@@ -1,0 +1,60 @@
+{
+  "name": "FloodLens",
+  "version": "1.0.0",
+  "architecture": "U-Net",
+  "encoder": "resnet34",
+  "encoder_weights": null,
+  "input_channels": 3,
+  "classes": 2,
+  "chip_size": [
+    256,
+    256
+  ],
+  "input_dtype": "uint8",
+  "runtime_dtype": "float32",
+  "channel_order": [
+    "red",
+    "green",
+    "blue"
+  ],
+  "scale": 255,
+  "mean": [
+    0.485,
+    0.456,
+    0.406
+  ],
+  "std": [
+    0.229,
+    0.224,
+    0.225
+  ],
+  "label_mapping": {
+    "0": 255,
+    "1": 1,
+    "2": 0
+  },
+  "model_classes": {
+    "0": "non-water",
+    "1": "water"
+  },
+  "ignore_index": 255,
+  "output": "two raw logits; argmax",
+  "checkpoint": "M1_S2",
+  "parameters": 24436514,
+  "files": {
+    "floodlens.pth": {
+      "sha256": "470fb78ec016e2a329a17fd0c097b07211dd1b5977e18731732e190c3df0b57a",
+      "bytes": 97921375
+    },
+    "floodlens.onnx": {
+      "sha256": "2a80619a8e68a49e51ce4b986dd93ccdc9a537811fdf07f2bbe5f104875b4b6b",
+      "bytes": 97744913
+    }
+  },
+  "versions": {
+    "torch": "2.14.1+cu126",
+    "smp": "0.6.0",
+    "onnx": "1.24.0",
+    "onnxruntime": "1.32.0"
+  }
+}

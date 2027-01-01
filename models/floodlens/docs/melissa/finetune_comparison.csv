@@ -1,0 +1,7 @@
+﻿protocol,evaluation_subset,model,selected_epoch,checkpoint_status,water_iou,water_f1,precision,recall,nonwater_iou,accuracy,mixed_water_iou,eval_chips,mixed_chips,tn,fp,fn,tp,delta_water_iou_pp
+strict,validation,Original pretrained (no adaptation),0,No local training,0.9486436528950393,0.973645080244065,1.0,0.9486436528950393,0.9123390466444956,,,5,0,,,,,0.0
+strict,validation,Fine-tuned (encoder frozen),10,"Adapted checkpoint, epoch 10",0.9519994009285607,0.9754095216173706,0.999266381952996,0.952665234550632,0.9174430086292019,,,5,0,,,,,0.3355748033521455
+strict,validation,Fine-tuned (full network),1,"Adapted checkpoint, epoch 1",0.95189089274117,0.9753525632822297,1.0,0.95189089274117,0.9174241125021437,,,5,0,,,,,0.3247239846130734
+strict,independent_test,Original pretrained (no adaptation),0,No local training,0.9999943994533866,0.9999971997188518,1.0,0.9999943994533866,0.9999525526665402,0.9999949907077629,0.0,10,1,42150,0,2,357106,0.0
+strict,independent_test,Fine-tuned (encoder frozen),10,"Adapted checkpoint, epoch 10",0.9999943994533866,0.9999971997188518,1.0,0.9999943994533866,0.9999525526665402,0.9999949907077629,0.0,10,1,42150,0,2,357106,0.0
+strict,independent_test,Fine-tuned (full network),1,"Adapted checkpoint, epoch 1",0.9999943994533866,0.9999971997188518,1.0,0.9999943994533866,0.9999525526665402,0.9999949907077629,0.0,10,1,42150,0,2,357106,0.0

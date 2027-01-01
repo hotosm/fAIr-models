@@ -1,0 +1,78 @@
+{
+  "run": "M1_S2",
+  "checkpoint_sha256": "470fb78ec016e2a329a17fd0c097b07211dd1b5977e18731732e190c3df0b57a",
+  "test_manifest_sha256": "ab239aad4db764b6e35330f5b562c150ffd6833102bbc30cd0169f337eac2dd7",
+  "test_opened": true,
+  "decision": "argmax, no test tuning",
+  "precision": "fp32",
+  "device": "cuda",
+  "test_chips": 2625,
+  "event_metrics": {
+    "Floods-Spain-Oct24": {
+      "tn": 11862991,
+      "fp": 789,
+      "fn": 134874,
+      "tp": 1947068,
+      "water_iou": 0.934862927569619,
+      "nonwater_iou": 0.9886934817855403,
+      "mean_iou": 0.9617782046775796,
+      "water_f1": 0.966335045494825,
+      "precision": 0.9995949394642419,
+      "recall": 0.9352172154651762,
+      "accuracy": 0.9902720705317373
+    },
+    "cyclone-emnati22": {
+      "tn": 15396237,
+      "fp": 156743,
+      "fn": 33532,
+      "tp": 29831064,
+      "water_iou": 0.9936620082135577,
+      "nonwater_iou": 0.987792329675812,
+      "mean_iou": 0.9907271689446848,
+      "water_f1": 0.9968209296458824,
+      "precision": 0.9947731089505811,
+      "recall": 0.9988771989415159,
+      "accuracy": 0.9958105425969893
+    }
+  },
+  "macro": {
+    "water_iou": 0.9642624678915883,
+    "nonwater_iou": 0.9882429057306761,
+    "mean_iou": 0.9762526868111322,
+    "water_f1": 0.9815779875703536,
+    "precision": 0.9971840242074115,
+    "recall": 0.967047207203346,
+    "accuracy": 0.9930413065643633
+  },
+  "pooled": {
+    "tn": 27259228,
+    "fp": 157532,
+    "fn": 168406,
+    "tp": 31778132,
+    "water_iou": 0.9898474554783864,
+    "nonwater_iou": 0.9881843016641625,
+    "mean_iou": 0.9890158785712744,
+    "water_f1": 0.9948978277235966,
+    "precision": 0.9950672076209218,
+    "recall": 0.9947285054799991,
+    "accuracy": 0.994509435779663
+  },
+  "mixed_chips": 8,
+  "mixed_zero_iou_chips": 0,
+  "mixed_pooled": {
+    "tn": 59715,
+    "fp": 51143,
+    "fn": 19,
+    "tp": 145168,
+    "water_iou": 0.7394081393572047,
+    "nonwater_iou": 0.5385697664980114,
+    "mean_iou": 0.638988952927608,
+    "water_f1": 0.8501836028322274,
+    "precision": 0.7394797031241245,
+    "recall": 0.9998691342888826,
+    "accuracy": 0.800183561483333
+  },
+  "forward_seconds": 5.878934500156902,
+  "pass_seconds": 64.36635890009347,
+  "peak_gpu_allocated_bytes": 521421824
+}

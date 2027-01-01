@@ -1,0 +1,63 @@
+{
+  "scope": "One geographically separate 2025 retail display. AI-assisted reference with subsequent owner-attested human verification. No humanitarian field claim.",
+  "onnx": "f20a848a130bb8bb2a00e4fc79b728eef36fc4af7eb3350a32db1e72447afd37",
+  "locked_protocol": "2e09dd843e03a4b7be7060b11d6efb3f81bc88830f4d4617a76da47f9a865a81",
+  "reference": "DOP20 0.20 m RGB. Datenquelle: Bayerische Vermessungsverwaltung - www.geodaten.bayern.de (CC BY 4.0). Cropped.",
+  "pixel_counts": {
+    "tn": 30353,
+    "fp": 1477,
+    "fn": 437,
+    "tp": 3092,
+    "known": 35359,
+    "ignored": 30177
+  },
+  "metrics": {
+    "tent_iou": 0.6176588094286856,
+    "tent_dice": 0.7636453445295135,
+    "tent_recall": 0.8761688863700765
+  },
+  "threshold": 0.5,
+  "min_pixels": 50,
+  "objects": {
+    "strict": {
+      "truth": 1,
+      "predictions": 2,
+      "excluded_truth": 13,
+      "excluded_predictions": 14,
+      "tp": 0,
+      "fp": 2,
+      "fn": 1,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "mean_matched_iou": null,
+      "library_precision": 0.0,
+      "library_mean_iou": 0.0
+    },
+    "positive_area_only": {
+      "truth": 14,
+      "predictions": 3,
+      "excluded_truth": 0,
+      "excluded_predictions": 13,
+      "tp": 1,
+      "fp": 2,
+      "fn": 13,
+      "precision": 0.3333333333333333,
+      "recall": 0.07142857142857142,
+      "f1": 0.11764705882352941,
+      "mean_matched_iou": 0.5658573367807951,
+      "library_precision": 0.3333333333333333,
+      "library_mean_iou": 0.5658573367807951
+    }
+  },
+  "primary": "strict",
+  "secondary": "positive_area_only",
+  "matching": "Polymetrics 0.2.2, Hungarian assignment with IoU >= 0.5 in EPSG:3857. Exclude whole polygons contacting the image edge in both protocols. Primary excludes all contact with ignore areas. Secondary excludes overlap exceeding 1e-8 square metres. Undefined matched IoU is null.",
+  "reference_verification": {
+    "human_verified": true,
+    "verification_basis": "owner_attestation",
+    "verification_date": "2026-12-26",
+    "verification_timing": "after_evaluation",
+    "annotation_source": "ai_assisted_visual_inspection"
+  }
+}

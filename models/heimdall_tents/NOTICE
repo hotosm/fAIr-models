@@ -1,0 +1,49 @@
+Heimdall Research | Tent segmentation
+
+Integration software
+Heimdall Research adapted the fAIr model interface, fusion, coverage validation, training and evaluation. GNU Affero General Public License version 3 only. See LICENSE and DEPENDENCIES.md. Retain upstream notices.
+
+Model files
+Heimdall Research contributions to checkpoint.pt and model.onnx are identified under Apache License 2.0. See LICENSE-Apache-2.0.txt. The integration software carries its own terms.
+
+Meta AI, DINOv2 Small, facebook/dinov2-small, revision ed25f3a31f01632728cabb09d1542f84ab7b0056
+https://huggingface.co/facebook/dinov2-small/tree/ed25f3a31f01632728cabb09d1542f84ab7b0056
+Apache License 2.0, https://www.apache.org/licenses/LICENSE-2.0
+Oquab et al., DINOv2, https://arxiv.org/abs/2304.07193
+Heimdall Research combined the frozen encoder with a trained segmentation head and a separately trained ResNet18 U-Net initialized from scratch. The ONNX export uses an equivalent Einsum implementation. The encoder was pretrained on LVD-142M. The project has not verified rights to the individual pretraining images or a corpus-wide license.
+
+Supervised training and development imagery
+Contributors of the Open Imagery Network via OpenAerialMap, https://openaerialmap.org/legal/
+Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/
+Provider credits and scene identifiers follow the source records.
+
+Haiti, Port-au-Prince — Rochester Institute of Technology (RIT) Wildfire Airborne Sensor Program (WASP), 59e62be03d6412ef7220c1c4
+Haiti, Léogâne — World Bank, Rochester Institute of Technology, 5b170f5c2b6a08001185f75c
+Haiti, Les Cayes — ADF Haiti, 61555ec72ccfdd00082b92ec
+Indonesia, Palu — Indonesian Red Cross, 5c01277a6f481200056ffdaa and 5c04b41cb394560007dcc7fb
+Malawi, Dzaleka — MapMalawi, 61885f494dc8f300062cb5e7
+Türkiye, Hatay, development — Help.NGO, Portugese GRU, 63eb829fca43600005f4d927
+
+Imagery was tiled or cropped, with augmentation for training. The 44 training pairs, four development pairs and original annotations are excluded.
+
+Evaluation imagery
+Datenquelle: Bayerische Vermessungsverwaltung - www.geodaten.bayern.de
+Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/
+A 2025 DOP20 WMS crop was used for the retail display evaluation. The reference imagery and annotations are excluded.
+
+Dutch aerial imagery
+© Samenwerkingsverband Beeldmateriaal via PDOK, 2024_orthoHR, beeldmateriaal.nl
+https://www.beeldmateriaal.nl/dataroom
+https://www.pdok.nl/-/nu-hoge-resolutie-luchtfoto-2024-bij-pdok
+Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/
+Zeeburg imagery was cropped, assembled into a 25-tile mosaic and compressed with WebP quality 90. The Nijmegen example uses eight tiles georeferenced with JPEG recompression. Review images were enlarged and overlaid with outlines.
+
+Zeeburg annotations
+Heimdall Research, AI-assisted E1 and W1 outlines and their reviewed-area masks. Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/ to the extent the contributor controls these rights. Retain credit and indicate changes. Review covered those two original-image outlines and their marked surroundings only. The license decision for these two annotations does not extend to other annotations. The imagery carries its own license.
+
+Nijmegen and Biddinghuizen
+Heimdall Research prepared AI-assisted outlines and reviewed-area masks. The owner verified 31 complete visible outlines and 16 marked areas, including three vehicle controls, on corrected source-image panels. No review is implied outside those areas or on recompressed imagery. Creative Commons Attribution 4.0 International applies to the extent of the contributor's rights in the specified annotations and masks.
+https://creativecommons.org/licenses/by/4.0/
+The linked materials include only G01–G19 and corresponding marked areas including G-N1. G-N2 and the independent Biddinghuizen evaluation layers are excluded. The Biddinghuizen evaluation used the original decoded RGB grid. Preserve attribution and indicate changes. Unknown pixels are excluded from supervision.
+
+No endorsement by data providers or upstream authors is implied.

@@ -1,0 +1,123 @@
+{
+  "assets": {
+    "ignore": {
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/heimdall_tents/finetune-ignore.geojson",
+      "type": "application/geo+json",
+      "roles": [
+        "metadata"
+      ],
+      "file:checksum": "1220f7e78445a26b7fbe6417b9da5ac80edafcf3b9570485e80a7380b0c40ffb5d7f"
+    },
+    "labels": {
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/heimdall_tents/finetune-labels.geojson",
+      "type": "application/geo+json",
+      "roles": [
+        "labels"
+      ],
+      "file:checksum": "1220c8b96107bb787fba076bd3e79c488cfdddde252a58e27b894b003044ec2fd8e2"
+    },
+    "support": {
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/heimdall_tents/finetune-support.geojson",
+      "type": "application/geo+json",
+      "roles": [
+        "metadata"
+      ],
+      "file:checksum": "12206576c030314efbf0d99ed88fec032098912013e09a0c4eeb5be46c16531e9163"
+    },
+    "background": {
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/heimdall_tents/finetune-background.geojson",
+      "type": "application/geo+json",
+      "roles": [
+        "metadata"
+      ],
+      "file:checksum": "122016fc754d788921083ce5340831ece85a5da92f49fc8a2d10754dddee49a9f3c5"
+    },
+    "profile": {
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/heimdall_tents/finetune-profile.json",
+      "roles": [
+        "metadata"
+      ],
+      "type": "application/json",
+      "file:checksum": "122076af07a16dc3780f6f4ac9713e6649d4184cbf9bfd72f826d1b89465636e5e8f"
+    }
+  },
+  "bbox": [
+    5.840606689453125,
+    51.889630154514045,
+    5.84197998046875,
+    51.89005393521691
+  ],
+  "geometry": {
+    "coordinates": [
+      [
+        [
+          5.84197998046875,
+          51.889630154514045
+        ],
+        [
+          5.84197998046875,
+          51.89005393521691
+        ],
+        [
+          5.840606689453125,
+          51.89005393521691
+        ],
+        [
+          5.840606689453125,
+          51.889630154514045
+        ],
+        [
+          5.84197998046875,
+          51.889630154514045
+        ]
+      ]
+    ],
+    "type": "Polygon"
+  },
+  "id": "heimdall-tents-nijmegen-de-grift-2024",
+  "links": [
+    {
+      "href": "https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0/2024_orthoHR/OGC:1.0:GoogleMapsCompatible/{z}/{x}/{y}.jpeg",
+      "rel": "xyz"
+    }
+  ],
+  "properties": {
+    "dataset:zoom": 20,
+    "datetime": null,
+    "description": "© Samenwerkingsverband Beeldmateriaal via PDOK, 2024_orthoHR, beeldmateriaal.nl, CC BY 4.0. July 2024 imagery was cropped, georeferenced and JPEG-recompressed. Exact per-pixel dates are unknown. Heimdall Research. AI-assisted outlines and marked areas verified by the project owner on source imagery. Only G01–G19 and their marked areas including G-N1 are included. No review of JPEG recompression or unmarked areas is implied. CC BY 4.0 applies to the extent of the contributor’s rights in the specified annotations and reviewed-area masks. Retain attribution and indicate changes. Imagery is separately licensed.",
+    "end_datetime": "2024-07-31T23:59:59Z",
+    "fair:geometry_type": "polygon",
+    "human_verified": true,
+    "keywords": [
+      "tent",
+      "semantic-segmentation"
+    ],
+    "label:classes": [
+      {
+        "classes": [
+          "tent"
+        ],
+        "name": "class"
+      }
+    ],
+    "label:description": "AI-assisted tracing followed by owner visual verification of the specified outlines and marked support areas. Unknown pixels outside these areas must be ignored. CC BY 4.0 applies only to controlled annotation and reviewed-area mask rights. Imagery © Samenwerkingsverband Beeldmateriaal via PDOK, 2024_orthoHR, beeldmateriaal.nl, CC BY 4.0. Source crops annotated and areas of review delineated.",
+    "label:methods": [
+      "automated"
+    ],
+    "label:properties": [
+      "class"
+    ],
+    "label:tasks": [
+      "segmentation"
+    ],
+    "label:type": "vector",
+    "license": "CC-BY-4.0",
+    "start_datetime": "2024-07-01T00:00:00Z",
+    "title": "Nijmegen De Grift, July 2024"
+  },
+  "stac_version": "1.1.0",
+  "type": "Feature",
+  "stac_extensions": [
+    "https://stac-extensions.github.io/label/v1.0.1/schema.json"
+  ]
+}

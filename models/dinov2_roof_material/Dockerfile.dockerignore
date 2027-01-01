@@ -1,0 +1,7 @@
+*
+!models/dinov2_roof_material/
+!models/conftest.py
+!models/test_integration.py
+models/dinov2_roof_material/artifacts/
+**/__pycache__/
+models/dinov2_roof_material/sample/

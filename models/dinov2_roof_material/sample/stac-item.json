@@ -1,0 +1,122 @@
+{
+  "type": "Feature",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://stac-extensions.github.io/label/v1.0.1/schema.json",
+    "https://stac-extensions.github.io/file/v2.1.0/schema.json",
+    "https://stac-extensions.github.io/version/v1.2.0/schema.json",
+    "https://hotosm.github.io/fAIr-models/schemas/v1.0.0/dataset/schema.json"
+  ],
+  "id": "dinov2-roof-material-sample",
+  "geometry": {
+    "type": "MultiPolygon",
+    "coordinates": [
+      [
+        [
+          [
+            40.691992950439456,
+            -14.522432023237782
+          ],
+          [
+            40.69678573608398,
+            -14.522432023237782
+          ],
+          [
+            40.69678573608398,
+            -14.517792759285056
+          ],
+          [
+            40.691992950439456,
+            -14.517792759285056
+          ],
+          [
+            40.691992950439456,
+            -14.522432023237782
+          ]
+        ]
+      ]
+    ]
+  },
+  "bbox": [
+    40.691992950439456,
+    -14.522432023237782,
+    40.69678573608398,
+    -14.517792759285056
+  ],
+  "properties": {
+    "title": "dinov2-roof-material-sample",
+    "description": "Sample for the dinov2_roof_material pipeline: OpenStreetMap buildings with a roof:material tag over drone imagery of Nacala, Mozambique, of October 2021 (OpenAerialMap: #MapeandoMeuBairro, IHE Delft, LVIA, CMCN; CC BY-SA 4.0). Most of these roofs were in the base model's training data, so the sample shows that the pipeline runs; a score on it is not a test of the model.",
+    "label:type": "vector",
+    "label:tasks": [
+      "classification"
+    ],
+    "label:classes": [
+      {
+        "name": "roof:material",
+        "classes": [
+          "asbestos",
+          "concrete",
+          "metal_sheet",
+          "thatch"
+        ]
+      }
+    ],
+    "label:properties": [
+      "roof:material"
+    ],
+    "keywords": [
+      "building",
+      "roof",
+      "classification",
+      "polygon"
+    ],
+    "fair:user_id": "anonymous",
+    "version": "1",
+    "deprecated": false,
+    "providers": [
+      {
+        "name": "anonymous",
+        "roles": [
+          "producer"
+        ]
+      }
+    ],
+    "fair:location": {
+      "country": "Mozambique",
+      "country_code": "MZ",
+      "name": "Nacala"
+    },
+    "fair:source_imagery": "https://tiles.openaerialmap.org/61b0cd230348c500089be90c/0/61b0cd230348c500089be90d/{z}/{x}/{y}",
+    "fair:geometry_type": "polygon",
+    "license": "ODbL-1.0",
+    "label:description": "OpenStreetMap building footprints with their roof:material tag, as mapped by OpenStreetMap contributors; ODbL 1.0.",
+    "created": "2026-12-26T19:09:24.792668+00:00",
+    "updated": "2026-12-26T19:09:24.792668+00:00",
+    "datetime": "2026-12-26T19:09:24.792668Z"
+  },
+  "links": [
+    {
+      "rel": "source",
+      "href": "https://tiles.openaerialmap.org/61b0cd230348c500089be90c/0/61b0cd230348c500089be90d/{z}/{x}/{y}",
+      "title": "Imagery for input image"
+    }
+  ],
+  "assets": {
+    "chips-image": {
+      "href": "image.tif",
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+      "title": "Chips for input image",
+      "roles": [
+        "data"
+      ]
+    },
+    "labels": {
+      "href": "labels.parquet",
+      "type": "application/vnd.apache.parquet",
+      "title": "Training labels",
+      "roles": [
+        "labels"
+      ]
+    }
+  }
+}

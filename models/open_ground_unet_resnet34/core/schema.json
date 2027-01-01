@@ -1,0 +1,58 @@
+{
+  "schema_id": "open-ground-v1",
+  "num_classes": 5,
+  "class_names": ["candidate_open_ground", "agriculture", "tree", "pavement", "other"],
+  "classes": [
+    {
+      "id": 0,
+      "name": "candidate_open_ground",
+      "title": "Natural open ground",
+      "description": "Natural exposed ground or relatively open low vegetation, excluding identifiable agriculture. This is a candidate surface, not a determination of humanitarian suitability.",
+      "annotation_rule": "OEM-compatible natural exposed soil/sand/rock and uncultivated vegetation, including non-tree scrub. Exclude identifiable agriculture and developed surfacing. Class 0 is a broad surface proxy; record scrub/rock obstruction and suitability separately. Unknown cover is ignored. Distinct readable grass and natural soil remain class 0 inside residential/institutional boundaries."
+    },
+    {
+      "id": 1,
+      "name": "agriculture",
+      "title": "Agriculture / cropland",
+      "description": "Identifiable cultivated, harvested or fallow agricultural fields, including OEM agricultural land.",
+      "annotation_rule": "Use crop rows, field patterns and dated context for cultivated/harvested/fallow land and identified agricultural orchards. In Nepal, identifiable crop-production tunnels and greenhouses are agriculture (1). Ordinary roofs remain other; unresolved identification is ignored. Enclosure, green colour or a bare parcel alone is insufficient: require positive cultivation/field evidence; lawns and utility/woodland clearings are not cropland."
+    },
+    {
+      "id": 2,
+      "name": "tree",
+      "title": "Tree canopy",
+      "description": "Visible individual tree crowns or groups of tree crowns, excluding identifiable agricultural orchards assigned to agriculture under the OEM-compatible convention.",
+      "annotation_rule": "Trace visible canopy rather than the unseen ground underneath. Dense shrubs are not automatically equivalent to the OEM tree class; review ambiguous vegetation before assigning it."
+    },
+    {
+      "id": 3,
+      "name": "pavement",
+      "title": "Developed ground",
+      "description": "OEM developed space: paved or compacted ground, courts, artificial sports surfaces, footpaths, parking areas and construction ground. It is neither automatically excluded from review nor automatically accepted as candidate open ground.",
+      "annotation_rule": "Include paved/compacted yards, courts, parking, pedestrian paths and industrial/construction surfaces. Preserve OEM-like mixed surface labels rather than carving every small vehicle or material pile into other. Buildings, canopy, water and vehicle roads remain separate; record surface obstructions as review notes. Keep class 3 separate from class 0 in model output. Material storage does not extend developed labels across adjacent distinct vegetation or natural soil; boundary walls and building proximity alone are insufficient."
+    },
+    {
+      "id": 4,
+      "name": "other",
+      "title": "Other land cover",
+      "description": "Buildings, motor-vehicle roads, water and other clearly separable excluded structures; not all small objects within developed space.",
+      "annotation_rule": "Other is an annotated negative class. It must not be used as a substitute for unannotated or unreadable pixels."
+    }
+  ],
+  "ignore": {
+    "value": 255,
+    "description": "Unannotated or invalid pixels; excluded from loss and metrics."
+  },
+  "raw_oem_to_target": {
+    "1": 0,
+    "2": 0,
+    "3": 3,
+    "4": 4,
+    "5": 2,
+    "6": 4,
+    "7": 1,
+    "8": 4
+  },
+  "candidate_export_classes": [0],
+  "review_export_classes": [3]
+}

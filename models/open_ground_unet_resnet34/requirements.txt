@@ -1,0 +1,15 @@
+torch==2.5.1
+torchvision==0.20.1
+segmentation-models-pytorch==0.6.0
+huggingface-hub==0.36.0
+numpy==2.5.4
+rasterio==1.5.2
+scipy==1.18.1
+pyproj==3.8.0
+shapely==2.2.0
+onnx==1.24.0
+onnxruntime==1.28.0
+onnx-opcounter==0.1.0
+geopandas==1.2.1
+pyarrow==22.0.0
+Pillow==13.0.0

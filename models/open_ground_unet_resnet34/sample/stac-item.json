@@ -1,0 +1,115 @@
+{
+  "type": "Feature",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://stac-extensions.github.io/label/v1.0.1/schema.json",
+    "https://stac-extensions.github.io/version/v1.2.0/schema.json",
+    "https://hotosm.github.io/fAIr-models/schemas/v1.0.0/dataset/schema.json"
+  ],
+  "id": "open-ground-oem-chiangmai-sample",
+  "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+      [
+        [
+          98.8886260986328,
+          18.602323701559737
+        ],
+        [
+          98.8886260986328,
+          18.604601388455237
+        ],
+        [
+          98.88072967529295,
+          18.604601388455237
+        ],
+        [
+          98.88072967529295,
+          18.602323701559737
+        ],
+        [
+          98.8886260986328,
+          18.602323701559737
+        ]
+      ]
+    ]
+  },
+  "bbox": [
+    98.88072967529295,
+    18.602323701559737,
+    98.8886260986328,
+    18.604601388455237
+  ],
+  "properties": {
+    "datetime": "2026-12-31T00:00:00Z",
+    "title": "OpenEarthMap Chiang Mai sample",
+    "description": "161 z20 chips from adjacent OEM Chiang Mai scenes for pipeline verification.",
+    "label:type": "vector",
+    "label:tasks": [
+      "segmentation"
+    ],
+    "label:classes": [
+      {
+        "name": "class",
+        "classes": [
+          "candidate_open_ground",
+          "agriculture",
+          "tree",
+          "pavement",
+          "other"
+        ]
+      }
+    ],
+    "label:properties": [
+      "class"
+    ],
+    "label:description": "OEM surface labels remapped and polygonized within each source scene; unmarked pixels are ignored.",
+    "keywords": [
+      "open-ground",
+      "semantic-segmentation",
+      "polygon"
+    ],
+    "fair:user_id": "open-ground",
+    "fair:geometry_type": "polygon",
+    "version": "2",
+    "deprecated": false,
+    "license": "CC-BY-4.0",
+    "providers": [
+      {
+        "name": "UR Field Lab Chiang Mai; OpenEarthMap project contributors",
+        "roles": [
+          "producer",
+          "licensor"
+        ]
+      }
+    ],
+    "gsd": 0.14929107086948487
+  },
+  "assets": {
+    "chips-image": {
+      "href": "image.tif",
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+      "roles": [
+        "data"
+      ]
+    },
+    "labels": {
+      "href": "labels.parquet",
+      "type": "application/vnd.apache.parquet",
+      "roles": [
+        "labels"
+      ]
+    }
+  },
+  "links": [
+    {
+      "rel": "source",
+      "href": "https://open-earth-map.org/attribution.html",
+      "title": "UR Field Lab Chiang Mai; OpenEarthMap project contributors"
+    },
+    {
+      "rel": "license",
+      "href": "https://creativecommons.org/licenses/by/4.0/"
+    }
+  ]
+}

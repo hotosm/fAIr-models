@@ -1,0 +1,51 @@
+{
+  "sources": [
+    {
+      "image": "chiangmai_3.tif",
+      "label": "chiangmai_3.tif",
+      "image_sha256": "e394b1e29b159d441e8a64ecef244a6888f034851ddea23e47f20fa72cccb078",
+      "label_sha256": "a8b6f66ec6c976ae60d365e083a0ea3cd6b8a3e1e049493052b8cfa344295d49",
+      "source_gsd_m": 0.30000106943073096
+    },
+    {
+      "image": "chiangmai_2.tif",
+      "label": "chiangmai_2.tif",
+      "image_sha256": "02e7e8bd53be4705ef3962fd2e322b4d1c77c6454c90f7e669c93ac190e1559f",
+      "label_sha256": "ca5c4c838919a96774434292fe4672b0292cbd81afdeb1d67cd3d73a04c3592e",
+      "source_gsd_m": 0.30000106943073096
+    },
+    {
+      "image": "chiangmai_1.tif",
+      "label": "chiangmai_1.tif",
+      "image_sha256": "d00e3f5f80b5168760e419b45afb3f9a0648b6bfa9bfc0ce797fecee5b855b48",
+      "label_sha256": "ce058f30be4ec7bd519d199df24aa07406e7d802ab044a269a6343706b59e323",
+      "source_gsd_m": 0.30000106943073096
+    }
+  ],
+  "attribution": "UR Field Lab Chiang Mai; OpenEarthMap project contributors",
+  "license": "CC-BY-4.0",
+  "tile_origin": [
+    812299,
+    469120,
+    20
+  ],
+  "tile_grid": [
+    23,
+    7
+  ],
+  "imagery_resampling": "bilinear",
+  "image_compression": "JPEG quality 85",
+  "label_resampling": "nearest",
+  "overlap_ownership": "first source with valid imagery",
+  "label_mapping": {
+    "1": 0,
+    "2": 0,
+    "3": 3,
+    "4": 4,
+    "5": 2,
+    "6": 4,
+    "7": 1,
+    "8": 4
+  },
+  "base_training_overlap": "All source scenes belong to the retained OEM training split"
+}

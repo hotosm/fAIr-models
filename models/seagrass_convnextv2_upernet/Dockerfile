@@ -1,7 +1,7 @@
 ARG FAIR_PY_OPS_VERSION=0.10.1
 # Model code: the ss-hot package of the Omdena seagrass team, pinned to a release tag.
 ARG SS_HOT_REPO=https://github.com/OmdenaAI/HOTOSM-fAIr-Seagrass.git
-ARG SS_HOT_REF=v0.2.4
+ARG SS_HOT_REF=v0.2.5
 
 # Builder stage: training and batch dependencies (torch from PyPI is the CUDA build on linux/amd64).
 FROM ghcr.io/astral-sh/uv:0.11.8-python3.13-trixie-slim AS builder

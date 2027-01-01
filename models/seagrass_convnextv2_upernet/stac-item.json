@@ -84,22 +84,22 @@
     "mlm:accelerator": "amd64",
     "gsd": 0.0184,
     "fair:preview": {
-      "center": [125.6946, -8.5316],
+      "center": [10.132655, 59.007065],
       "zoom": {
         "recommended": 23,
         "min": 22,
         "max": 23
       },
       "imagery": {
-        "url": "https://api.imagery.hotosm.org/raster/collections/openaerialmap/items/6a029e0cef395bce007be62b/tiles/WebMercatorQuad/{z}/{x}/{y}.png?assets=visual",
+        "url": "https://api.imagery.hotosm.org/raster/collections/openaerialmap/items/9e206932-66d0-490f-9ec7-4a1eed0b845e/tiles/WebMercatorQuad/{z}/{x}/{y}.png?assets=visual",
         "type": "tms",
-        "name": "OpenAerialMap - Avenida Hera",
-        "attribution": "Konservasaun Flora no Fauna via OpenAerialMap (CC BY 4.0)"
+        "name": "OpenAerialMap - MASSIMAL Larvik Olbergholmen",
+        "attribution": "MASSIMAL project (UiT, NIVA, Nord University) via OpenAerialMap (CC BY 4.0)"
       },
       "place": {
-        "name": "Hera",
-        "country": "Timor-Leste",
-        "country_code": "TL"
+        "name": "Larvik",
+        "country": "Norway",
+        "country_code": "NO"
       }
     },
     "keywords": ["seagrass", "semantic-segmentation", "polygon"],

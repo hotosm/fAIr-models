@@ -27,9 +27,11 @@ that site.
 The model is a UPerNet decoder on a ConvNeXt V2-Tiny encoder, 37.1 M parameters in all. It reads RGB windows of
 256 × 256 pixels and returns the probability that each pixel is seagrass.
 
-The model works at one ground resolution, 1.84 cm per pixel. A zoom-23 chip is used as it is, and a zoom-22 or zoom-21
-chip is enlarged to that resolution first. At zoom 20 and coarser the seagrass texture is lost, so the model returns no
-polygons there.
+The model works at one ground resolution, 1.84 cm per pixel. Each chip is scaled to it from its zoom and latitude: near
+the equator a zoom-23 chip is used as it is and a zoom-22 or zoom-21 chip is enlarged, while at Larvik (59° N) a
+zoom-22 chip is already about 1.9 cm and a zoom-23 chip is shrunk. At zoom 20 and coarser the seagrass texture is lost,
+so the model returns no polygons there. Where a chip has no imagery, such as the black part of a tile past an image's
+edge, the model returns no seagrass.
 
 The pixels at or above the confidence threshold become seagrass. Their outlines are cleaned of specks and small holes,
 polygons under the minimum area are dropped, and the outlines are simplified. Each polygon carries its class (1, seagrass),
@@ -104,8 +106,11 @@ faster.
 
 ## Usage
 
-**Try it.** Open the model's try-now page in fAIr to see its predictions on drone imagery near Hera. The base model has
-not seen this area, so expect a rough first result.
+**Try it.** Open the model's try-now page in fAIr to see its predictions on MASSIMAL drone imagery of Olbergholmen,
+Larvik, the site the model was trained on. The preview uses images that were held out for validation, shown in three
+hyperspectral bands (640, 550 and 460 nm) as RGB, so the colours are not true colour. On the preview's 5 × 5 tiles at
+zoom 23 the base model reaches seagrass IoU 0.90 against the MASSIMAL labels. Elsewhere, such as in Timor-Leste,
+fine-tune it first.
 
 **Prepare labels.** OpenStreetMap has few seagrass polygons, so a fine-tuning dataset usually brings its own: polygons with
 `class` set to `seagrass`, or tagged `seamark:type=seagrass`. Label every meadow inside the chosen area, because unlabelled
@@ -164,6 +169,6 @@ A fine-tuned model's default `confidence_threshold` is the one fAIr picked after
 
 The weights are released under CC-BY-NC-4.0, the `license` of the STAC item, because the ConvNeXt V2 ImageNet weights
 they start from are CC-BY-NC-4.0. The code in this folder is part of fAIr-models and uses AGPL-3.0-only. It installs the
-model code from the `ss-hot` package of [OmdenaAI/HOTOSM-fAIr-Seagrass](https://github.com/OmdenaAI/HOTOSM-fAIr-Seagrass/tree/v0.2.4),
+model code from the `ss-hot` package of [OmdenaAI/HOTOSM-fAIr-Seagrass](https://github.com/OmdenaAI/HOTOSM-fAIr-Seagrass/tree/v0.2.5),
 under MIT. The training data, MASSIMAL, is CC BY 4.0. The evaluation and sample imagery is CC BY 4.0 (OpenAerialMap), and
 its labels are ODbL-1.0.

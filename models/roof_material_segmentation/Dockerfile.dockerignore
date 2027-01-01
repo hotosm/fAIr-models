@@ -1,0 +1,8 @@
+*
+!models/__init__.py
+!models/roof_material_segmentation/
+!models/conftest.py
+!models/test_integration.py
+models/roof_material_segmentation/artifacts/
+models/roof_material_segmentation/**/__pycache__/
+models/roof_material_segmentation/sample/

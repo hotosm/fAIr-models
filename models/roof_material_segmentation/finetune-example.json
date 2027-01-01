@@ -1,0 +1,106 @@
+{
+  "type": "Feature",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://stac-extensions.github.io/label/v1.0.1/schema.json",
+    "https://stac-extensions.github.io/web-map-links/v1.3.0/schema.json"
+  ],
+  "id": "roof-material-segmentation-finetune-example",
+  "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+      [
+        [
+          85.526,
+          27.6335
+        ],
+        [
+          85.526,
+          27.637
+        ],
+        [
+          85.522,
+          27.637
+        ],
+        [
+          85.522,
+          27.6335
+        ],
+        [
+          85.526,
+          27.6335
+        ]
+      ]
+    ]
+  },
+  "bbox": [
+    85.522,
+    27.6335,
+    85.526,
+    27.637
+  ],
+  "properties": {
+    "title": "Banepa roof material fine-tune example",
+    "description": "Area the base model did not train on. Imagery: UAV Images of Banepa Municipality, Geomatics Engineering Society, CC-BY-4.0, from OpenAerialMap. Labels: roof:material tags, © OpenStreetMap contributors, ODbL-1.0.",
+    "datetime": "2026-12-24T00:00:00Z",
+    "dataset:zoom": 21,
+    "dataset:labels": 137,
+    "label:description": "OpenStreetMap building polygons with a roof:material tag.",
+    "label:type": "vector",
+    "label:properties": [
+      "roof:material"
+    ],
+    "label:classes": [
+      {
+        "name": "roof:material",
+        "classes": [
+          "concerte",
+          "concrete",
+          "tin"
+        ]
+      }
+    ],
+    "label:tasks": [
+      "segmentation"
+    ],
+    "label:methods": [
+      "manual"
+    ],
+    "label:overviews": [
+      {
+        "property_key": "roof:material",
+        "counts": [
+          {
+            "name": "concrete",
+            "count": 79
+          },
+          {
+            "name": "tin",
+            "count": 30
+          },
+          {
+            "name": "concerte",
+            "count": 28
+          }
+        ]
+      }
+    ]
+  },
+  "links": [
+    {
+      "rel": "xyz",
+      "href": "https://api.imagery.hotosm.org/raster/collections/openaerialmap/items/62d86c65d8499800053796c4/tiles/WebMercatorQuad/{z}/{x}/{y}?assets=visual",
+      "title": "image"
+    }
+  ],
+  "assets": {
+    "labels": {
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/roof_material_segmentation/finetune-labels.geojson",
+      "type": "application/geo+json",
+      "roles": [
+        "labels",
+        "labels-vector"
+      ]
+    }
+  }
+}

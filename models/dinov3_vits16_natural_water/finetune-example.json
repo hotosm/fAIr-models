@@ -1,0 +1,187 @@
+{
+  "type": "Feature",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://stac-extensions.github.io/label/v1.0.1/schema.json",
+    "https://stac-extensions.github.io/web-map-links/v1.3.0/schema.json"
+  ],
+  "id": "dinov3-vits16-natural-water-finetune-example",
+  "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+      [
+        [
+          -13.252945,
+          8.485276
+        ],
+        [
+          -13.252945,
+          8.485955
+        ],
+        [
+          -13.253632,
+          8.485955
+        ],
+        [
+          -13.253632,
+          8.486634
+        ],
+        [
+          -13.253632,
+          8.487313
+        ],
+        [
+          -13.252945,
+          8.487313
+        ],
+        [
+          -13.252258,
+          8.487313
+        ],
+        [
+          -13.251572,
+          8.487313
+        ],
+        [
+          -13.251572,
+          8.486634
+        ],
+        [
+          -13.250885,
+          8.486634
+        ],
+        [
+          -13.250198,
+          8.486634
+        ],
+        [
+          -13.250198,
+          8.485955
+        ],
+        [
+          -13.250198,
+          8.485276
+        ],
+        [
+          -13.250198,
+          8.484597
+        ],
+        [
+          -13.250198,
+          8.483918
+        ],
+        [
+          -13.250885,
+          8.483918
+        ],
+        [
+          -13.250885,
+          8.483239
+        ],
+        [
+          -13.251572,
+          8.483239
+        ],
+        [
+          -13.251572,
+          8.483918
+        ],
+        [
+          -13.251572,
+          8.484597
+        ],
+        [
+          -13.250885,
+          8.484597
+        ],
+        [
+          -13.250885,
+          8.485276
+        ],
+        [
+          -13.251572,
+          8.485276
+        ],
+        [
+          -13.252258,
+          8.485276
+        ],
+        [
+          -13.252945,
+          8.485276
+        ]
+      ],
+      [
+        [
+          -13.252258,
+          8.486634
+        ],
+        [
+          -13.252258,
+          8.485955
+        ],
+        [
+          -13.251572,
+          8.485955
+        ],
+        [
+          -13.251572,
+          8.486634
+        ],
+        [
+          -13.252258,
+          8.486634
+        ]
+      ]
+    ]
+  },
+  "bbox": [
+    -13.2536316,
+    8.4832386,
+    -13.2501984,
+    8.4873133
+  ],
+  "properties": {
+    "title": "Kolleh Town natural water fine-tune example",
+    "description": "Water polygons over OpenAerialMap imagery of Kolleh Town (Sierra Leone (Kolleh Town, Freetown), acquired 2026-10-14, CC-BY-4.0), from the dataset's water masks (hand_label). The area is in the held-out test split: the base model didn't train on it.",
+    "datetime": "2026-12-30T00:00:00Z",
+    "dataset:zoom": 19,
+    "dataset:labels": 48,
+    "label:description": "Natural water polygons from the dataset's per-chip water masks.",
+    "label:type": "vector",
+    "label:properties": [
+      "class"
+    ],
+    "label:classes": [
+      {
+        "name": "class",
+        "classes": [
+          "water"
+        ]
+      }
+    ],
+    "label:tasks": [
+      "segmentation"
+    ],
+    "label:methods": [
+      "manual"
+    ]
+  },
+  "links": [
+    {
+      "rel": "xyz",
+      "href": "https://tiles.openaerialmap.org/6ae37fb04a6a202508c00005/0/6ae37fb04a6a202508c00006/{z}/{x}/{y}",
+      "title": "image"
+    }
+  ],
+  "assets": {
+    "labels": {
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/dinov3_vits16_natural_water/finetune-labels.geojson",
+      "type": "application/geo+json",
+      "title": "Water labels",
+      "roles": [
+        "labels"
+      ]
+    }
+  }
+}

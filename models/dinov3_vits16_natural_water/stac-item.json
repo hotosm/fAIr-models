@@ -1,0 +1,572 @@
+{
+  "type": "Feature",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://stac-extensions.github.io/mlm/v1.5.1/schema.json",
+    "https://stac-extensions.github.io/version/v1.2.0/schema.json",
+    "https://stac-extensions.github.io/classification/v2.0.0/schema.json",
+    "https://stac-extensions.github.io/file/v2.1.0/schema.json",
+    "https://stac-extensions.github.io/raster/v1.1.0/schema.json",
+    "https://stac-extensions.github.io/datacube/v2.3.0/schema.json",
+    "https://hotosm.github.io/fAIr-models/schemas/v1.0.0/base-model/schema.json"
+  ],
+  "id": "dinov3_vits16_natural_water",
+  "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+      [
+        [
+          -180,
+          -90
+        ],
+        [
+          180,
+          -90
+        ],
+        [
+          180,
+          90
+        ],
+        [
+          -180,
+          90
+        ],
+        [
+          -180,
+          -90
+        ]
+      ]
+    ]
+  },
+  "bbox": [
+    -180,
+    -90,
+    180,
+    90
+  ],
+  "properties": {
+    "datetime": "2026-12-19T00:00:00Z",
+    "created": "2026-12-19T00:00:00Z",
+    "updated": "2026-12-29T00:00:00Z",
+    "title": "DINOv3 ViT-S/16 natural water bodies",
+    "description": "Semantic segmentation of natural water bodies (lakes, ponds, rivers, reservoirs) in RGB aerial and satellite imagery under 1 m. A DINOv3 ViT-S/16 encoder (LVD-1689M; its last 4 blocks fine-tuned at 0.1x the learning rate) feeds a fixed multi-scale neck (64/32/16/8 px maps) and an UPerNet decoder with water-mask, shoreline-boundary and signed-distance heads plus an auxiliary head. The water probability is thresholded, small regions are dropped and the rest become polygons; water that runs across neighbouring chips is merged.",
+    "gsd": 0.17,
+    "mlm:name": "dinov3-vits16-natural-water",
+    "mlm:architecture": "DINOv3 ViT-S/16 + multi-scale neck + UPerNet (mask, boundary, distance heads)",
+    "mlm:tasks": [
+      "semantic-segmentation"
+    ],
+    "mlm:framework": "PyTorch",
+    "mlm:framework_version": "2.14.1",
+    "mlm:pretrained": true,
+    "mlm:pretrained_source": "DINOv3 ViT-S/16 LVD-1689M (encoder, Meta AI); decoder and last 4 encoder blocks trained on dataset_clean_final: 1,869 RGB 256 px chips (main 1,466 + RivAIrSet 304 + OAM Asia 99; run R5_final, seed 42)",
+    "mlm:total_parameters": 26558227,
+    "fair:flops": 44964536848,
+    "mlm:accelerator": "amd64",
+    "mlm:accelerator_count": 1,
+    "fair:cpu_request": "1",
+    "fair:cpu_limit": "2",
+    "fair:memory_request": "2Gi",
+    "fair:memory_limit": "4Gi",
+    "fair:preview": {
+      "center": [
+        38.22521209716797,
+        56.087554023433626
+      ],
+      "zoom": {
+        "recommended": 19,
+        "min": 18,
+        "max": 20
+      },
+      "imagery": {
+        "url": "https://tiles.openaerialmap.org/59cc013423c8440011d7b233/0/6157caf3-3876-4b2a-9cc0-1e739bb6917f/{z}/{x}/{y}.png",
+        "type": "tms",
+        "name": "OpenAerialMap - 2017-09-27_petrovskoe",
+        "attribution": "OpenAerialMap"
+      },
+      "place": {
+        "name": "Petrovskoe",
+        "country": "Russia",
+        "country_code": "RU"
+      }
+    },
+    "keywords": [
+      "water",
+      "natural-water",
+      "lake",
+      "river",
+      "pond",
+      "semantic-segmentation",
+      "polygon",
+      "WASH"
+    ],
+    "license": "other",
+    "version": "1",
+    "deprecated": false,
+    "providers": [
+      {
+        "name": "Rasha Salim and Shashi Gharti",
+        "roles": [
+          "producer",
+          "processor"
+        ],
+        "description": "Designed the combined model, prepared the water dataset and its spatial split, and trained the decoder and the last 4 encoder blocks (run R5_final). Contact: rs@rashasalim.com, shashi.gharti@gmail.com."
+      },
+      {
+        "name": "Facebook Research",
+        "roles": [
+          "licensor"
+        ],
+        "url": "https://arxiv.org/abs/2508.10104",
+        "description": "DINOv3 ViT-S/16 encoder, used under the DINOv3 License."
+      },
+      {
+        "name": "HOTOSM",
+        "roles": [
+          "host"
+        ],
+        "url": "https://www.hotosm.org",
+        "description": "Humanitarian OpenStreetMap Team."
+      }
+    ],
+    "fair:metrics_spec": [
+      {
+        "key": "water_iou",
+        "name": "Water IoU",
+        "description": "Pixel IoU of water over the held-out chips (test split, val when there is none), nodata excluded."
+      },
+      {
+        "key": "water_precision",
+        "name": "Water Precision",
+        "description": "Share of predicted water pixels that are labelled water."
+      },
+      {
+        "key": "water_recall",
+        "name": "Water Recall",
+        "description": "Share of labelled water pixels that are predicted water."
+      },
+      {
+        "key": "water_f1",
+        "name": "Water F1",
+        "description": "Harmonic mean of water precision and recall."
+      },
+      {
+        "key": "boundary_iou",
+        "name": "Boundary IoU (3 px)",
+        "description": "IoU of the water pixels within 3 px of the shoreline (Cheng et al., 2021), pooled over the held-out chips; chip edges are not shorelines."
+      },
+      {
+        "key": "polygon_precision",
+        "name": "Polygon Precision @ IoU>0.5",
+        "description": "Share of predicted water polygons that match a labelled one at IoU > 0.5. A polygon is a connected water region within one chip; predicted regions under min_area_px are dropped. Pooled over the held-out chips (test split, val when there is none)."
+      },
+      {
+        "key": "polygon_recall",
+        "name": "Polygon Recall @ IoU>0.5",
+        "description": "Share of labelled water polygons matched by a predicted one at IoU > 0.5. A polygon is a connected water region within one chip; predicted regions under min_area_px are dropped. Pooled over the held-out chips (test split, val when there is none)."
+      },
+      {
+        "key": "polygon_f1",
+        "name": "Polygon F1 @ IoU>0.5",
+        "description": "Harmonic mean of polygon precision and recall."
+      }
+    ],
+    "mlm:input": [
+      {
+        "name": "image",
+        "bands": [
+          {
+            "name": "red"
+          },
+          {
+            "name": "green"
+          },
+          {
+            "name": "blue"
+          }
+        ],
+        "input": {
+          "shape": [
+            -1,
+            3,
+            256,
+            256
+          ],
+          "dim_order": [
+            "batch",
+            "bands",
+            "height",
+            "width"
+          ],
+          "data_type": "float32"
+        },
+        "norm_type": "z-score",
+        "statistics": [
+          {
+            "mean": 0.485,
+            "stddev": 0.229
+          },
+          {
+            "mean": 0.456,
+            "stddev": 0.224
+          },
+          {
+            "mean": 0.406,
+            "stddev": 0.225
+          }
+        ],
+        "pre_processing_function": {
+          "format": "python",
+          "expression": "models.dinov3_vits16_natural_water.pipeline:preprocess"
+        }
+      }
+    ],
+    "mlm:output": [
+      {
+        "name": "water_prob",
+        "description": "Water probability per pixel, at the input resolution.",
+        "tasks": [
+          "semantic-segmentation"
+        ],
+        "result": {
+          "shape": [
+            -1,
+            1,
+            256,
+            256
+          ],
+          "dim_order": [
+            "batch",
+            "channel",
+            "height",
+            "width"
+          ],
+          "data_type": "float32"
+        },
+        "classification:classes": [
+          {
+            "name": "background",
+            "value": 0,
+            "description": "Land, built-up areas and anything that is not water."
+          },
+          {
+            "name": "water",
+            "value": 1,
+            "description": "Natural water bodies: lakes, ponds, rivers, streams, reservoirs and oxbows.",
+            "fair:osm_tags": {
+              "natural": [
+                "water"
+              ],
+              "water": [
+                "lake",
+                "pond",
+                "river",
+                "reservoir",
+                "oxbow",
+                "stream_pool",
+                "lagoon"
+              ]
+            }
+          }
+        ],
+        "post_processing_function": {
+          "format": "python",
+          "expression": "models.dinov3_vits16_natural_water.pipeline:postprocess"
+        },
+        "bands": []
+      },
+      {
+        "name": "water_bodies",
+        "description": "Water polygons after thresholding, dropping small regions and merging across neighbouring chips. There is one row per feature.",
+        "tasks": [
+          "semantic-segmentation"
+        ],
+        "result": {
+          "shape": [
+            -1,
+            2
+          ],
+          "dim_order": [
+            "batch",
+            "variables"
+          ],
+          "data_type": "float32"
+        },
+        "variables": [
+          "class",
+          "confidence"
+        ],
+        "classification:classes": [
+          {
+            "name": "water",
+            "value": 1,
+            "description": "Natural water bodies: lakes, ponds, rivers, streams, reservoirs and oxbows.",
+            "fair:osm_tags": {
+              "natural": [
+                "water"
+              ],
+              "water": [
+                "lake",
+                "pond",
+                "river",
+                "reservoir",
+                "oxbow",
+                "stream_pool",
+                "lagoon"
+              ]
+            }
+          }
+        ],
+        "post_processing_function": {
+          "format": "python",
+          "expression": "models.dinov3_vits16_natural_water.pipeline:postprocess"
+        }
+      }
+    ],
+    "cube:dimensions": {
+      "features": {
+        "type": "geometry",
+        "bbox": [
+          -180,
+          -90,
+          180,
+          90
+        ],
+        "geometry_types": [
+          "Polygon"
+        ],
+        "reference_system": 4326
+      }
+    },
+    "cube:variables": {
+      "class": {
+        "dimensions": [
+          "features"
+        ],
+        "type": "data",
+        "description": "Predicted class value (1 = water).",
+        "values": [
+          1
+        ],
+        "data_type": "uint8"
+      },
+      "confidence": {
+        "dimensions": [
+          "features"
+        ],
+        "type": "data",
+        "description": "Mean water probability over the polygon.",
+        "extent": [
+          0,
+          1
+        ],
+        "data_type": "float32"
+      }
+    },
+    "mlm:hyperparameters": {
+      "training.epochs": 40,
+      "training.early_stop_patience": 15,
+      "training.batch_size": 8,
+      "training.learning_rate": 0.001,
+      "training.val_ratio": 0.2,
+      "training.block_size": 4,
+      "inference.confidence_threshold": 0.5,
+      "inference.min_area_px": 32
+    },
+    "fair:metrics": {
+      "water_iou": 0.8337,
+      "water_precision": 0.9799,
+      "water_recall": 0.8482,
+      "water_f1": 0.9093,
+      "boundary_iou": 0.1887,
+      "polygon_precision": 0.6571,
+      "polygon_recall": 0.4012,
+      "polygon_f1": 0.4982
+    },
+    "fair:split": {
+      "train_count": 1372,
+      "val_count": 300,
+      "test_count": 197
+    },
+    "fair:split_spec": {
+      "strategy": "spatial",
+      "default_ratio": 0.2,
+      "seed": 42,
+      "block_size": 4,
+      "description": "Spatial block split based on OAM-x-y-z chip names. Chips are grouped into (x // block_size, y // block_size, zoom) blocks, and whole blocks go to val until val_ratio of the chips are there. The last block in the shuffled order always stays in train. Chips with other names, or a single block, fall back to a seeded random split. The base model itself was split by geographic group (nearby imagery areas merged, at least 35 km apart), so its test areas are new places."
+    },
+    "fair:hyperparameters_spec": [
+      {
+        "key": "epochs",
+        "type": "int",
+        "default": 40,
+        "min": 1,
+        "max": 500,
+        "description": "Training epochs. Val IoU of the EMA weights is checked before training and after every epoch; the best epoch is kept, and the base weights if no epoch beats them."
+      },
+      {
+        "key": "early_stop_patience",
+        "type": "int",
+        "default": 15,
+        "min": 0,
+        "max": 500,
+        "description": "Stop once val IoU has not improved for this many epochs. 0 turns it off."
+      },
+      {
+        "key": "batch_size",
+        "type": "int",
+        "default": 8,
+        "min": 1,
+        "max": 64,
+        "description": "Chips per optimizer step."
+      },
+      {
+        "key": "learning_rate",
+        "type": "float",
+        "default": 0.001,
+        "min": 1e-06,
+        "max": 0.1,
+        "description": "Peak OneCycle learning rate of the decoder (2% warmup); the last 4 encoder blocks train at 0.1x this."
+      },
+      {
+        "key": "val_ratio",
+        "type": "float",
+        "default": 0.2,
+        "min": 0.05,
+        "max": 0.5,
+        "description": "Share of chips held out for spatial validation."
+      },
+      {
+        "key": "block_size",
+        "type": "int",
+        "default": 4,
+        "min": 1,
+        "max": 32,
+        "description": "Side length, in OAM tiles, of the spatial blocks that keep neighbouring chips together."
+      },
+      {
+        "key": "confidence_threshold",
+        "type": "float",
+        "default": 0.5,
+        "min": 0.0,
+        "max": 1.0,
+        "description": "Water probability at which a pixel counts as water. 0.50 was chosen on the validation split (grid 0.30-0.70)."
+      },
+      {
+        "key": "min_area_px",
+        "type": "int",
+        "default": 32,
+        "min": 0,
+        "max": 65536,
+        "description": "Water regions smaller than this many pixels in a chip are dropped."
+      }
+    ]
+  },
+  "assets": {
+    "checkpoint": {
+      "href": "https://huggingface.co/rashasalim22/dinov3s_water/resolve/ddeb1710ca49cc6ef5d873805fb208246df8ceea/dinov3_vits16_natural_water.pt",
+      "title": "Full PyTorch checkpoint (encoder, neck and decoder)",
+      "type": "application/octet-stream; framework=pytorch",
+      "roles": [
+        "mlm:model",
+        "mlm:weights"
+      ],
+      "mlm:artifact_type": "torch.save",
+      "raster:bands": [
+        {
+          "name": "red"
+        },
+        {
+          "name": "green"
+        },
+        {
+          "name": "blue"
+        }
+      ]
+    },
+    "model": {
+      "href": "https://huggingface.co/rashasalim22/dinov3s_water/resolve/ddeb1710ca49cc6ef5d873805fb208246df8ceea/dinov3_vits16_natural_water.onnx",
+      "title": "Portable ONNX model for inference",
+      "type": "application/octet-stream; framework=onnx",
+      "roles": [
+        "mlm:model",
+        "mlm:compiled"
+      ],
+      "mlm:artifact_type": "onnx",
+      "raster:bands": [
+        {
+          "name": "red"
+        },
+        {
+          "name": "green"
+        },
+        {
+          "name": "blue"
+        }
+      ]
+    },
+    "source-code": {
+      "href": "https://github.com/hotosm/fAIr-models/tree/develop/models/dinov3_vits16_natural_water",
+      "type": "text/html",
+      "roles": [
+        "code"
+      ],
+      "mlm:entrypoint": "models.dinov3_vits16_natural_water.pipeline:run_inference"
+    },
+    "mlm:training": {
+      "href": "ghcr.io/hotosm/fair-models/dinov3_vits16_natural_water:latest",
+      "type": "application/vnd.oci.image.index.v1+json",
+      "title": "Training Docker Image",
+      "roles": [
+        "mlm:training-runtime"
+      ],
+      "mlm:accelerator": "cuda",
+      "mlm:accelerator_count": 1
+    },
+    "mlm:inference": {
+      "href": "ghcr.io/hotosm/fair-models/dinov3_vits16_natural_water:latest-inference",
+      "type": "application/vnd.oci.image.index.v1+json",
+      "title": "Inference Docker Image",
+      "roles": [
+        "mlm:inference-runtime"
+      ],
+      "mlm:accelerator": "amd64"
+    },
+    "readme": {
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/dinov3_vits16_natural_water/README.md",
+      "type": "text/markdown",
+      "roles": [
+        "metadata"
+      ],
+      "title": "Model README"
+    },
+    "splits": {
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/dinov3_vits16_natural_water/splits.geojson",
+      "type": "application/geo+json",
+      "title": "Water dataset train, validation and test areas, one feature per split and imagery layer",
+      "roles": [
+        "metadata"
+      ]
+    }
+  },
+  "links": [
+    {
+      "rel": "license",
+      "href": "https://ai.meta.com/resources/models-and-libraries/dinov3-license/",
+      "type": "text/html",
+      "title": "DINOv3 License (code and weights; no further restrictions added)"
+    },
+    {
+      "rel": "cite-as",
+      "href": "https://arxiv.org/abs/2508.10104",
+      "type": "text/html",
+      "title": "DINOv3 encoder (Siméoni et al., 2025)"
+    },
+    {
+      "rel": "fair:finetune-example",
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/dinov3_vits16_natural_water/finetune-example.json",
+      "type": "application/geo+json",
+      "title": "Kolleh Town natural water fine-tune example"
+    }
+  ]
+}

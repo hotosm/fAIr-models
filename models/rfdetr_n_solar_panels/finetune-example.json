@@ -1,0 +1,49 @@
+{
+  "type": "Feature",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://stac-extensions.github.io/label/v1.0.1/schema.json",
+    "https://stac-extensions.github.io/web-map-links/v1.3.0/schema.json"
+  ],
+  "id": "rfdetr-n-solar-panels-finetune-example",
+  "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+      [
+        [34.8484629, 3.7176358],
+        [34.8498327, 3.7176358],
+        [34.8498327, 3.7190027],
+        [34.8484629, 3.7190027],
+        [34.8484629, 3.7176358]
+      ]
+    ]
+  },
+  "bbox": [34.8484629, 3.7176358, 34.8498327, 3.7190027],
+  "properties": {
+    "title": "Kakuma rooftop solar panel fine-tune example",
+    "description": "OpenStreetMap rooftop solar panels in Kakuma, Kenya, on OpenAerialMap imagery from Kakuma Mission 14B Flight 03. The base model trained on Freetown imagery, not this area.",
+    "datetime": "2026-12-15T00:00:00Z",
+    "dataset:zoom": 21,
+    "dataset:labels": 172,
+    "label:description": "OpenStreetMap generator:source=solar polygons, ODbL-1.0.",
+    "label:type": "vector",
+    "label:properties": ["class"],
+    "label:classes": [{"name": "class", "classes": ["solar_panel"]}],
+    "label:tasks": ["object-detection"],
+    "label:methods": ["manual"]
+  },
+  "links": [
+    {
+      "rel": "xyz",
+      "href": "https://tiles.openaerialmap.org/64b1298cf1006f000147aec0/0/64b1298cf1006f000147aec1/{z}/{x}/{y}",
+      "title": "OpenAerialMap - Kakuma Mission 14B Flight 03"
+    }
+  ],
+  "assets": {
+    "labels": {
+      "href": "https://huggingface.co/HeidiAhmed/rfdetr-n-solar-panels/resolve/8047e6734a62a6bb7d9d369aed86d6bf51b9f6d4/compare_area/kakuma_14b_flight03_solar_panels.geojson",
+      "type": "application/geo+json",
+      "roles": ["labels", "labels-vector"]
+    }
+  }
+}

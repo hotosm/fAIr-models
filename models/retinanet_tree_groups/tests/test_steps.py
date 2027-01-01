@@ -832,6 +832,51 @@ def test_tune_postprocess_fits_sized_trees_on_the_original_points(
     assert _tune(network, monkeypatch, toy_chips, tree_labels, split_info, point_crowns) == 0.225
 
 
+def test_tune_postprocess_on_labels_of_tree_groups_only(
+    toy_chips: Path,
+    toy_labels: Path,
+    split_info: dict[str, Any],
+    stub_network: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    collection = json.loads((toy_labels / "labels.geojson").read_text())
+    collection["features"] = [f for f in collection["features"] if f["properties"]["tags"]["natural"] == "tree_group"]
+    labels = tmp_path / "labels.geojson"
+    labels.write_text(json.dumps(collection))
+    network = stub_network(train={"false_group": 0.3}, val={"false_group": 0.3})
+
+    assert _tune(network, monkeypatch, toy_chips, labels, split_info) == 0.3
+
+
+def test_tune_postprocess_keeps_the_default_without_val_labels(
+    toy_chips: Path,
+    toy_labels: Path,
+    split_info: dict[str, Any],
+    stub_network: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    import rasterio
+    from rasterio.warp import transform_bounds
+    from shapely.geometry import box, shape
+
+    val_areas = []
+    for name in split_info["val_chip_names"]:
+        with rasterio.open(toy_chips / name) as chip:
+            val_areas.append(box(*transform_bounds(chip.crs, "EPSG:4326", *chip.bounds)))
+    collection = json.loads((toy_labels / "labels.geojson").read_text())
+    kept = [
+        f for f in collection["features"] if not any(shape(f["geometry"]).centroid.within(area) for area in val_areas)
+    ]
+    assert len(kept) < len(collection["features"])
+    labels = tmp_path / "labels.geojson"
+    labels.write_text(json.dumps(collection | {"features": kept}))
+
+    # With val labels these scores move the threshold to 0.15.
+    assert _tune(stub_network(train=FAINT, val=FAINT), monkeypatch, toy_chips, labels, split_info) == DEFAULT_THRESHOLD
+
+
 def test_tuned_thresholds_hold_the_default() -> None:
     from models.retinanet_tree_groups.pipeline import TUNED_THRESHOLDS
 

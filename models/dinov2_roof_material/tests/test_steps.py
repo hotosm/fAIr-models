@@ -356,13 +356,15 @@ def test_run_inference_fetches_the_footprints_once_and_returns_each_building_onc
     footprints = json.dumps({"type": "FeatureCollection", "features": buildings}).encode()
     fetched = []
 
-    def fetch_osm(_engine: str, _tags: Any, _geometry_type: str, _area: Any, target: Path) -> Path:
-        fetched.append("")
+    def fetch_osm(
+        _engine: str, _tags: Any, _geometry_types: list[str], _area: Any, target: Path, *, timeout_s: float
+    ) -> Path:
+        fetched.append(("", timeout_s))
         target.write_bytes(footprints)
         return target
 
     def urlopen(url: str, timeout: float) -> io.BytesIO:
-        fetched.append(url)
+        fetched.append((url, timeout))
         return io.BytesIO(footprints)
 
     monkeypatch.setattr("fair.osm.fetch_osm", fetch_osm)
@@ -373,7 +375,7 @@ def test_run_inference_fetches_the_footprints_once_and_returns_each_building_onc
         "model.onnx", {"image": str(wide_toy_dataset["chips"])}, {**INFERENCE_PARAMS, "buildings_geojson_uri": uri}
     )
 
-    assert fetched == [uri]
+    assert fetched == [(uri, 600)]
     by_id = {building["properties"]["osm_id"]: building["geometry"] for building in buildings}
     assert sorted(feature["properties"]["osm_id"] for feature in result["features"]) == sorted(by_id)
     assert all(feature["geometry"] == by_id[feature["properties"]["osm_id"]] for feature in result["features"])

@@ -1,4 +1,4 @@
-ARG FAIR_PY_OPS_VERSION=0.8.3
+ARG FAIR_PY_OPS_VERSION=0.11.0
 # Commit of the fair-rooftop library, for training and serving alike: release v0.2.1.
 ARG FAIR_ROOFTOP_REF=4a5f21930979198161c73bc24826e0b07dac746c
 

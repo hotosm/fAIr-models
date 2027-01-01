@@ -105,7 +105,7 @@ def _build_dataset_stac_item(chips_dir: Path, labels_dir: Path, bbox: list[float
             "label:properties": ["class"],
             "label:classes": [{"name": "class", "classes": [name for _, name, _ in CHIPS]}],
             "label:description": "Roof material labels",
-            "keywords": ["building"],
+            "keywords": ["building", "polygon"],
             "fair:user_id": "test",
             "version": "1",
             "deprecated": False,

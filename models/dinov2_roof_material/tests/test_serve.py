@@ -91,6 +91,23 @@ def test_predict_reads_footprints_from_the_url(input_images: dict[str, str], req
 
 
 @pytest.mark.usefixtures("no_osm")
+def test_predict_waits_a_minute_at_most_for_the_url(
+    input_images: dict[str, str], footprints: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    timeouts = []
+
+    def urlopen(_url: str, timeout: float) -> Any:
+        timeouts.append(timeout)
+        return footprints.open("rb")
+
+    monkeypatch.setattr("urllib.request.urlopen", urlopen)
+
+    predict(_BrightnessSession(), input_images, {**PARAMS, "buildings_geojson_uri": "https://example.com/a.geojson"})
+
+    assert timeouts == [60]
+
+
+@pytest.mark.usefixtures("no_osm")
 def test_footprint_url_with_parent_folders_reaches_no_local_file(
     input_images: dict[str, str], requested_urls: list[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -240,8 +257,16 @@ def test_predict_falls_back_to_osm(
 ) -> None:
     queries = []
 
-    def fetch_osm(engine: str, tags: dict[str, list[str]], geometry_type: str, area: dict[str, Any], target: Path):
-        queries.append((engine, tags, geometry_type, area))
+    def fetch_osm(
+        engine: str,
+        tags: dict[str, list[str]],
+        geometry_types: list[str],
+        area: dict[str, Any],
+        target: Path,
+        *,
+        timeout_s: float,
+    ) -> Path:
+        queries.append((engine, tags, geometry_types, area, timeout_s))
         target.write_bytes(footprints.read_bytes())
         return target
 
@@ -250,8 +275,9 @@ def test_predict_falls_back_to_osm(
     result = predict(_BrightnessSession(), input_images, PARAMS)
 
     assert [feature["properties"]["osm_id"] for feature in result["features"]] == [1000, 1001]
-    [(engine, tags, geometry_type, area)] = queries
-    assert (engine, tags, geometry_type) == ("raw-data", {"building": ["*"]}, "polygon")
+    [(engine, tags, geometry_types, area, timeout_s)] = queries
+    assert (engine, tags, geometry_types) == ("raw-data", {"building": ["*"]}, ["polygon"])
+    assert timeout_s == 60
     tiles = [mercantile.Tile(*map(int, chip.stem.split("-")[1:])) for chip in toy_chips.glob("OAM-*.tif")]
     bounds = np.array([mercantile.bounds(tile) for tile in tiles])
     np.testing.assert_allclose(shape(area).bounds, [*bounds[:, :2].min(axis=0), *bounds[:, 2:].max(axis=0)])

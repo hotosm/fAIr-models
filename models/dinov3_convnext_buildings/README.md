@@ -89,6 +89,14 @@ targets (interior, perimeter, vectors) are rasterized from the polygons, so the 
 returns a fine-tuned ONNX model and val metrics: pixel IoU, and instance precision, recall, F1 and panoptic quality at
 IoU 0.5.
 
+The base model covers a wide range of imagery, so try it without fine-tuning first and fine-tune where its results
+fall short. Every training step runs the frozen encoder, so a CUDA GPU is recommended. A GPU is used when present, and
+`FAIR_FORCE_CPU=1` keeps training on the CPU.
+
+To try it locally, run `just setup` and `just build dinov3_convnext_buildings`, then
+`FAIR_CI=1 just example dinov3_convnext_buildings`. This registers the model and its sample dataset (`sample/`), runs a short
+fine-tune, promotes the model and predicts.
+
 - **What trains**: the decoder (2.91 M parameters). Its output head learns at the learning rate and the rest of the
   decoder at a tenth of it. The encoder stays frozen. See [How much of the decoder to train](#how-much-of-the-decoder-to-train).
 - **Data**: the train chips are cut into 256 px windows at z19. Each epoch draws `samples_per_epoch` windows (default 512)
@@ -149,19 +157,23 @@ Head-only training scored highest at 100 and 200 polygons. At 50 polygons, addin
 over the head alone, which is likely a fluke. Training the whole decoder at the full learning rate scored lowest at every
 budget.
 
-With the v1.1-a checkpoint, the whole decoder was trained with the layers below the head at a tenth of the learning rate
-and 512 windows per epoch, on OSM buildings in five areas. In the three areas with a head-only run it scored at least as
-high as head-only. Against the base model the gain is clear in Mtandire; the Nairobi and Borongan intervals include zero. Each area was split with
-`fair.stac.splits.spatial_split`, and instance F1 at IoU 0.5 was measured on its test tiles. The interval is the 95%
-interval of the change against the base model over the test blocks (`block_intervals`).
+#### Fine-tune example
 
-| Area                               | Train chips | Base F1 | Head only | Decoder | Decoder change against base |
-| ---------------------------------- | ----------: | ------: | --------: | ------: | --------------------------- |
-| Nairobi, Kenya                     |         354 |   0.596 |     0.599 |   0.652 | -0.032 to +0.143            |
-| Mtandire, Malawi                   |         567 |   0.792 |     0.792 |   0.814 | +0.015 to +0.028            |
-| Borongan, Philippines              |         623 |   0.643 |     0.643 |   0.644 | -0.033 to +0.034            |
-| Mtandire, Malawi (small area)      |          24 |   0.823 |   not run |   0.865 | one test block, no interval |
-| Borongan, Philippines (small area) |          31 |   0.717 |   not run |   0.750 | one test block, no interval |
+A fine-tune on fAIr with the default hyperparameters used OSM buildings from the [KYC Nairobi Mapping dataset](https://huggingface.co/datasets/hotosm/fAIr-guru-td-buildings/raw/v0.4.1/stac/project-50793/project-50793.json) (Tasking Manager project 50793,
+Kenya). `fair.stac.splits.spatial_split` gave 331 train, 99 validation and 57 test chips, and left out 54 chips: those
+in the gap around the test blocks and those touching a building that reaches into test. Both models were scored on the
+test chips with the default inference parameters. A predicted building matches a labelled one at IoU > 0.5. The interval
+is the 95% block jackknife interval of the change; the 6 test blocks form 3 groups of touching blocks ([method](https://github.com/hotosm/fAIr-models/blob/develop/docs/decisions/0001-spatial-test-split.md#spread-of-the-score)).
+
+| Metric             | Base model | Fine-tuned | Change | 95% interval of the change |
+| ------------------ | ---------: | ---------: | -----: | -------------------------- |
+| Instance F1        |      0.517 |      0.589 | +0.072 | -0.122 to +0.265           |
+| Instance precision |      0.609 |      0.699 | +0.090 | +0.058 to +0.122           |
+| Instance recall    |      0.449 |      0.509 | +0.059 | -0.225 to +0.344           |
+| Panoptic quality   |      0.417 |      0.474 | +0.057 | -0.104 to +0.218           |
+| Pixel IoU          |      0.641 |      0.774 | +0.133 | -0.157 to +0.424           |
+
+Only the precision interval excludes zero. The other changes can't be told from zero on this test set.
 
 #### Tuning the inference parameters
 
@@ -181,14 +193,6 @@ shows the most the four parameters can gain.
 
 In these runs tuning helped on the blurry satellite imagery and kept the defaults elsewhere, so the defaults are close
 to the best values. The four-parameter search took 1-3 minutes on CPU.
-
-The gain from fine-tuning is usually small, because the base model already covers a wide range of imagery, so try it
-zero-shot first. Every training step runs the frozen encoder, so a CUDA GPU is recommended. A GPU is used when present, and
-`FAIR_FORCE_CPU=1` keeps training on the CPU.
-
-To try it locally, run `just setup` and `just build dinov3_convnext_buildings`, then
-`FAIR_CI=1 just example dinov3_convnext_buildings`. This registers the model and its sample dataset (`sample/`), runs a short
-fine-tune, promotes the model and predicts.
 
 ### Inference parameters
 

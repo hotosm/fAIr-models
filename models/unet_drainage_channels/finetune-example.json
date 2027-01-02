@@ -1,0 +1,55 @@
+{
+  "type": "Feature",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://stac-extensions.github.io/label/v1.0.1/schema.json",
+    "https://stac-extensions.github.io/web-map-links/v1.3.0/schema.json"
+  ],
+  "id": "unet-drainage-channels-finetune-example",
+  "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+      [
+        [-0.239289, 5.612576],
+        [-0.23381, 5.612576],
+        [-0.23381, 5.618029],
+        [-0.239289, 5.618029],
+        [-0.239289, 5.612576]
+      ]
+    ]
+  },
+  "bbox": [-0.239289, 5.612576, -0.23381, 5.618029],
+  "properties": {
+    "title": "Akweteman drains fine-tune example",
+    "description": "Drains of part of Akweteman, Accra, Ghana, on the Open Cities Africa drone image (GFDRR via OpenAerialMap, October 2018, 3 cm, CC BY-SA 4.0). The base model trained on Dar es Salaam, Tanzania only. About 3.4 km of open drain; as much again is tagged as a culvert or covered, which the pipeline leaves out of training and scoring.",
+    "datetime": "2018-10-06T00:00:00Z",
+    "dataset:zoom": 20,
+    "dataset:labels": 170,
+    "label:description": "OpenStreetMap drain and ditch centrelines with their tags, © OpenStreetMap contributors, ODbL 1.0.",
+    "label:type": "vector",
+    "label:properties": ["class"],
+    "label:classes": [
+      {
+        "name": "class",
+        "classes": ["drain"]
+      }
+    ],
+    "label:tasks": ["segmentation"],
+    "label:methods": ["manual"]
+  },
+  "links": [
+    {
+      "rel": "xyz",
+      "href": "https://tiles.openaerialmap.org/5bb9323e9ed15b0006d24f33/0/5bb9323e9ed15b0006d24f34/{z}/{x}/{y}",
+      "title": "OpenAerialMap - Akweteman, Accra"
+    }
+  ],
+  "assets": {
+    "labels": {
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/unet_drainage_channels/finetune-labels.geojson",
+      "type": "application/geo+json",
+      "title": "OpenStreetMap drains in Akweteman",
+      "roles": ["labels"]
+    }
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "type": "Feature",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://stac-extensions.github.io/label/v1.0.1/schema.json",
+    "https://stac-extensions.github.io/web-map-links/v1.3.0/schema.json"
+  ],
+  "id": "unet-roof-material-finetune-example",
+  "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+      [
+        [-0.243073, 5.607786],
+        [-0.243073, 5.611886],
+        [-0.238953, 5.611886],
+        [-0.238953, 5.607786],
+        [-0.243073, 5.607786]
+      ]
+    ]
+  },
+  "bbox": [-0.243073, 5.607786, -0.238953, 5.611886],
+  "properties": {
+    "title": "Akweteman roof material fine-tune example",
+    "description": "Roofs of Akweteman, Accra, Ghana, on the Open Cities Africa drone image (GFDRR via OpenAerialMap, October 2018, 3 cm, CC BY-SA 4.0). The base model trained on Nacala, Mozambique only. 496 of the 645 OpenStreetMap buildings here carry a roof:material the model knows; the others (untagged, tile or slate roofs) are left out, so they count as background.",
+    "datetime": "2018-10-06T00:00:00Z",
+    "dataset:zoom": 20,
+    "dataset:labels": 496,
+    "label:description": "OpenStreetMap building outlines with their roof:material tag (metal is written metal_sheet), © OpenStreetMap contributors, ODbL 1.0.",
+    "label:type": "vector",
+    "label:properties": ["roof:material"],
+    "label:classes": [{ "name": "roof:material", "classes": ["concrete", "metal_sheet"] }],
+    "label:tasks": ["segmentation"],
+    "label:methods": ["manual"]
+  },
+  "links": [
+    {
+      "rel": "xyz",
+      "href": "https://tiles.openaerialmap.org/5bb9323e9ed15b0006d24f33/0/5bb9323e9ed15b0006d24f34/{z}/{x}/{y}",
+      "title": "OpenAerialMap - Akweteman, Accra"
+    }
+  ],
+  "assets": {
+    "labels": {
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/unet_roof_material/finetune-labels.geojson",
+      "type": "application/geo+json",
+      "title": "OpenStreetMap roofs with roof:material in Akweteman",
+      "roles": ["labels"]
+    }
+  }
+}

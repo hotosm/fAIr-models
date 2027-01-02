@@ -1,0 +1,9 @@
+# BuildKit uses <Dockerfile>.dockerignore automatically (no repo-level side effects)
+*
+!models/__init__.py
+!models/unet_resnet34_water/
+!models/conftest.py
+!models/test_integration.py
+models/unet_resnet34_water/artifacts/
+models/unet_resnet34_water/**/__pycache__/
+models/unet_resnet34_water/sample/

@@ -1,0 +1,54 @@
+{
+  "type": "Feature",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://stac-extensions.github.io/label/v1.0.1/schema.json",
+    "https://stac-extensions.github.io/web-map-links/v1.3.0/schema.json"
+  ],
+  "id": "unet-resnet34-water-finetune-example",
+  "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+      [
+        [135.91825, 35.010656],
+        [135.922635, 35.010656],
+        [135.922635, 35.013364],
+        [135.91825, 35.013364],
+        [135.91825, 35.010656]
+      ]
+    ]
+  },
+  "bbox": [135.91825, 35.010656, 135.922635, 35.013364],
+  "properties": {
+    "title": "Kusatsu (Lake Biwa) water shoreline fine-tune example",
+    "description": "OpenStreetMap water shoreline of Lake Biwa in Kusatsu, Shiga, Japan, over OpenAerialMap imagery (CC-BY 4.0, kusatsu20200101opendataDT68308). Not in the base model's training or validation splits (~74 km from the nearest training image).",
+    "datetime": "2026-12-29T00:00:00Z",
+    "dataset:zoom": 19,
+    "dataset:labels": 1,
+    "label:description": "Clipped OpenStreetMap natural=water polygon for Lake Biwa; OpenStreetMap contributors, ODbL-1.0.",
+    "label:type": "vector",
+    "label:properties": ["natural"],
+    "label:classes": [
+      {
+        "name": "natural",
+        "classes": ["water"]
+      }
+    ],
+    "label:tasks": ["semantic-segmentation"],
+    "label:methods": ["manual"]
+  },
+  "links": [
+    {
+      "rel": "xyz",
+      "href": "https://tiles.openaerialmap.org/5f1f2e7257ddda00054a04e2/0/5f1f2e7257ddda00054a04e3/{z}/{x}/{y}",
+      "title": "OpenAerialMap - Kusatsu (Lake Biwa)"
+    }
+  ],
+  "assets": {
+    "labels": {
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/unet_resnet34_water/finetune-labels.geojson",
+      "type": "application/geo+json",
+      "roles": ["labels", "labels-vector"]
+    }
+  }
+}

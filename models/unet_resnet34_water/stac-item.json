@@ -1,0 +1,469 @@
+{
+  "type": "Feature",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://stac-extensions.github.io/mlm/v1.5.1/schema.json",
+    "https://stac-extensions.github.io/version/v1.2.0/schema.json",
+    "https://stac-extensions.github.io/classification/v2.0.0/schema.json",
+    "https://stac-extensions.github.io/file/v2.1.0/schema.json",
+    "https://stac-extensions.github.io/raster/v1.1.0/schema.json",
+    "https://stac-extensions.github.io/datacube/v2.3.0/schema.json",
+    "https://hotosm.github.io/fAIr-models/schemas/v1.0.0/base-model/schema.json"
+  ],
+  "id": "unet-resnet34-water",
+  "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+      [
+        [
+          -180,
+          -90
+        ],
+        [
+          180,
+          -90
+        ],
+        [
+          180,
+          90
+        ],
+        [
+          -180,
+          90
+        ],
+        [
+          -180,
+          -90
+        ]
+      ]
+    ]
+  },
+  "bbox": [
+    -180,
+    -90,
+    180,
+    90
+  ],
+  "properties": {
+    "datetime": "2026-12-26T09:42:00Z",
+    "created": "2026-12-26T09:42:00Z",
+    "updated": "2026-12-26T09:42:00Z",
+    "title": "U-Net ResNet34 Surface Water Segmentation",
+    "description": "U-Net with a ResNet34 encoder for binary semantic segmentation of surface water in high-resolution RGB aerial imagery. Produces one water-mask logit channel. Initial training used manually downloaded OpenAerialMap orthomosaics converted to 256 x 256 chips with rasterized water polygons and validity masks. The fAIr fine-tuning workflow consumes fAIr OAM image chips and GeoJSON water labels. Ponds and other surface water bodies are the primary target; rivers and canals are included only where represented in the supplied labels.",
+    "mlm:name": "unet-resnet34-water",
+    "mlm:architecture": "UNet",
+    "mlm:total_parameters": 24426865,
+    "fair:flops": 125229858816,
+    "gsd": 0.05,
+    "mlm:tasks": [
+      "semantic-segmentation"
+    ],
+    "mlm:framework": "PyTorch",
+    "mlm:framework_version": "2.10.0",
+    "mlm:pretrained": true,
+    "mlm:pretrained_source": "ImageNet (ResNet34 encoder via segmentation-models-pytorch); 68 OpenAerialMap orthomosaics (54 train, 14 val; 175,175 256x256 chips)",
+    "mlm:accelerator": "amd64",
+    "mlm:accelerator_count": 1,
+    "fair:cpu_request": "1",
+    "fair:cpu_limit": "2",
+    "fair:memory_request": "2Gi",
+    "fair:memory_limit": "4Gi",
+    "keywords": [
+      "surface-water",
+      "water-body",
+      "pond",
+      "semantic-segmentation",
+      "aerial-imagery",
+      "polygon"
+    ],
+    "license": "Apache-2.0",
+    "version": "0.1.0",
+    "deprecated": false,
+    "providers": [
+      {
+        "name": "HOTOSM",
+        "roles": ["producer", "host"],
+        "url": "https://www.hotosm.org",
+        "description": "Humanitarian OpenStreetMap Team"
+      }
+    ],
+    "fair:metrics_spec": [
+      {
+        "key": "pixel_dice",
+        "name": "Pixel Dice",
+        "description": "Dice coefficient for the water class on held-out validation chips, excluding invalid pixels."
+      },
+      {
+        "key": "pixel_iou",
+        "name": "Pixel IoU",
+        "description": "Intersection over union for the water class on held-out validation chips, excluding invalid pixels."
+      },
+      {
+        "key": "precision",
+        "name": "Water precision",
+        "description": "Fraction of predicted water pixels that are labelled water, excluding invalid pixels."
+      },
+      {
+        "key": "recall",
+        "name": "Water recall",
+        "description": "Fraction of labelled water pixels recovered by the model, excluding invalid pixels."
+      },
+      {
+        "key": "pixel_accuracy",
+        "name": "Pixel accuracy",
+        "description": "Fraction of correctly classified valid pixels."
+      }
+    ],
+    "mlm:input": [
+      {
+        "name": "image",
+        "bands": [
+          {
+            "name": "red"
+          },
+          {
+            "name": "green"
+          },
+          {
+            "name": "blue"
+          }
+        ],
+        "input": {
+          "shape": [
+            -1,
+            3,
+            256,
+            256
+          ],
+          "dim_order": [
+            "batch",
+            "bands",
+            "height",
+            "width"
+          ],
+          "data_type": "float32"
+        },
+        "pre_processing_function": {
+          "format": "python",
+          "expression": "models.unet_resnet34_water.pipeline:preprocess"
+        }
+      }
+    ],
+    "mlm:output": [
+      {
+        "name": "water mask logits",
+        "description": "Single-channel raw logits. Apply sigmoid and confidence threshold to obtain the binary water mask.",
+        "tasks": [
+          "semantic-segmentation"
+        ],
+        "result": {
+          "shape": [
+            -1,
+            1,
+            256,
+            256
+          ],
+          "dim_order": [
+            "batch",
+            "channel",
+            "height",
+            "width"
+          ],
+          "data_type": "float32"
+        },
+        "classification:classes": [
+          {
+            "name": "background",
+            "value": 0,
+            "description": "Non-water pixels."
+          },
+          {
+            "name": "water",
+            "value": 1,
+            "description": "Surface-water pixels represented by training labels.",
+            "fair:osm_tags": {
+              "natural": ["water"],
+              "landuse": ["reservoir", "basin"]
+            }
+          }
+        ],
+        "post_processing_function": {
+          "format": "python",
+          "expression": "models.unet_resnet34_water.pipeline:postprocess"
+        },
+        "bands": []
+      },
+      {
+        "name": "water_bodies",
+        "description": "Vectorized water-body polygons after sigmoid thresholding and connected-component filtering, one row per feature.",
+        "tasks": [
+          "semantic-segmentation"
+        ],
+        "result": {
+          "shape": [
+            -1,
+            2
+          ],
+          "dim_order": [
+            "batch",
+            "variables"
+          ],
+          "data_type": "float32"
+        },
+        "variables": [
+          "class",
+          "confidence"
+        ],
+        "classification:classes": [
+          {
+            "name": "water",
+            "value": 1,
+            "description": "Surface-water polygons."
+          }
+        ],
+        "post_processing_function": {
+          "format": "python",
+          "expression": "models.unet_resnet34_water.pipeline:postprocess"
+        }
+      }
+    ],
+    "cube:dimensions": {
+      "features": {
+        "type": "geometry",
+        "bbox": [
+          -180,
+          -90,
+          180,
+          90
+        ],
+        "geometry_types": [
+          "Polygon"
+        ],
+        "reference_system": 4326
+      }
+    },
+    "cube:variables": {
+      "class": {
+        "dimensions": [
+          "features"
+        ],
+        "type": "data",
+        "description": "Predicted class value (1 = water).",
+        "values": [
+          1
+        ],
+        "data_type": "uint8"
+      },
+      "confidence": {
+        "dimensions": [
+          "features"
+        ],
+        "type": "data",
+        "description": "Mean water probability over the polygon.",
+        "extent": [
+          0,
+          1
+        ],
+        "data_type": "float32"
+      }
+    },
+    "fair:preview": {
+      "center": [30.4298595, 59.8745675],
+      "zoom": {
+        "recommended": 18,
+        "min": 17,
+        "max": 21
+      },
+      "imagery": {
+        "url": "https://tiles.imagery.hotosm.org/raster/collections/openaerialmap/items/5d891f8dc54930000548a7af/tiles/WebMercatorQuad/{z}/{x}/{y}?assets=visual",
+        "type": "tms",
+        "name": "OpenAerialMap - St Petersburg",
+        "attribution": "OpenAerialMap"
+      },
+      "place": {
+        "name": "St Petersburg",
+        "country": "Russia",
+        "country_code": "RU"
+      }
+    },
+    "mlm:hyperparameters": {
+      "training.epochs": 10,
+      "training.batch_size": 4,
+      "training.learning_rate": 0.0001,
+      "training.weight_decay": 0.0001,
+      "training.val_ratio": 0.2,
+      "training.split_seed": 42,
+      "training.block_size": 4,
+      "inference.confidence_threshold": 0.5
+    },
+    "fair:metrics": {
+      "pixel_dice": 0.8428,
+      "pixel_iou": 0.7283,
+      "precision": 0.8189,
+      "recall": 0.8681,
+      "pixel_accuracy": 0.8654
+    },
+    "fair:split": {
+      "train_count": 150956,
+      "val_count": 24219
+    },
+    "fair:split_spec": {
+      "strategy": "spatial_block",
+      "default_ratio": 0.2,
+      "seed": 42,
+      "block_size": 4,
+      "description": "Spatial block split based on OAM tile x-y-z coordinates. Keep neighbouring chips together to reduce spatial leakage. Record actual split counts after training."
+    },
+    "fair:hyperparameters_spec": [
+      {
+        "key": "epochs",
+        "type": "int",
+        "default": 10,
+        "min": 1,
+        "max": 500,
+        "description": "Number of fine-tuning epochs."
+      },
+      {
+        "key": "batch_size",
+        "type": "int",
+        "default": 4,
+        "min": 1,
+        "max": 128,
+        "description": "Samples per training batch."
+      },
+      {
+        "key": "learning_rate",
+        "type": "float",
+        "default": 0.0001,
+        "min": 1e-07,
+        "max": 1.0,
+        "description": "AdamW learning rate."
+      },
+      {
+        "key": "weight_decay",
+        "type": "float",
+        "default": 0.0001,
+        "min": 0.0,
+        "max": 1.0,
+        "description": "AdamW weight decay."
+      },
+      {
+        "key": "val_ratio",
+        "type": "float",
+        "default": 0.2,
+        "min": 0.05,
+        "max": 0.5,
+        "description": "Fraction of spatial blocks held out for validation."
+      },
+      {
+        "key": "split_seed",
+        "type": "int",
+        "default": 42,
+        "min": 0,
+        "max": 2147483647,
+        "description": "Seed for deterministic spatial splitting."
+      },
+      {
+        "key": "block_size",
+        "type": "int",
+        "default": 4,
+        "min": 1,
+        "max": 64,
+        "description": "Tile-coordinate block size used to group neighbouring OAM chips."
+      },
+      {
+        "key": "confidence_threshold",
+        "type": "float",
+        "default": 0.5,
+        "min": 0.0,
+        "max": 1.0,
+        "description": "Sigmoid probability threshold for binary water mask."
+      }
+    ]
+  },
+  "assets": {
+    "checkpoint": {
+      "href": "https://huggingface.co/ph4ni/unet_resnet34_water/resolve/0399d376e66148ef6f13d337b4525413c34ed6bf/best.pth",
+      "title": "PyTorch checkpoint (U-Net ResNet34 water segmentation)",
+      "type": "application/octet-stream; framework=pytorch",
+      "roles": ["mlm:model", "mlm:weights"],
+      "mlm:artifact_type": "torch.save",
+      "raster:bands": [
+        { "name": "red" },
+        { "name": "green" },
+        { "name": "blue" }
+      ]
+    },
+    "model": {
+      "href": "https://huggingface.co/ph4ni/unet_resnet34_water/resolve/0399d376e66148ef6f13d337b4525413c34ed6bf/model.onnx",
+      "title": "Portable ONNX model for inference",
+      "type": "application/octet-stream; framework=onnx",
+      "roles": ["mlm:model", "mlm:compiled"],
+      "mlm:artifact_type": "onnx",
+      "raster:bands": [
+        { "name": "red" },
+        { "name": "green" },
+        { "name": "blue" }
+      ]
+    },
+    "source-code": {
+      "href": "https://github.com/hotosm/fAIr-models/tree/develop/models/unet_resnet34_water",
+      "type": "text/html",
+      "roles": ["code"],
+      "mlm:entrypoint": "models.unet_resnet34_water.pipeline:training_pipeline"
+    },
+    "mlm:training": {
+      "href": "ghcr.io/hotosm/fair-models/unet_resnet34_water:latest",
+      "type": "application/vnd.oci.image.index.v1+json",
+      "title": "Training Docker Image",
+      "roles": ["mlm:training-runtime"],
+      "mlm:accelerator": "cuda",
+      "mlm:accelerator_count": 1
+    },
+    "mlm:inference": {
+      "href": "ghcr.io/hotosm/fair-models/unet_resnet34_water:latest-inference",
+      "type": "application/vnd.oci.image.index.v1+json",
+      "title": "Inference Docker Image",
+      "roles": ["mlm:inference-runtime"],
+      "mlm:accelerator": "amd64"
+    },
+    "readme": {
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/unet_resnet34_water/README.md",
+      "type": "text/markdown",
+      "roles": ["metadata"],
+      "title": "Model README"
+    },
+    "splits": {
+      "href": "https://huggingface.co/ph4ni/unet_resnet34_water/resolve/c84292cac7a0e283a0ad339c6f5e05b19ea9a8f6/splits.geojson",
+      "type": "application/geo+json",
+      "title": "Train and validation areas of the published checkpoint, one feature per source orthomosaic",
+      "roles": ["metadata"]
+    }
+  },
+  "links": [
+    {
+      "rel": "fair:finetune-example",
+      "href": "https://raw.githubusercontent.com/hotosm/fAIr-models/refs/heads/develop/models/unet_resnet34_water/finetune-example.json",
+      "type": "application/geo+json",
+      "title": "Kusatsu (Lake Biwa) water shoreline fine-tune example"
+    },
+    {
+      "rel": "license",
+      "href": "https://www.apache.org/licenses/LICENSE-2.0",
+      "type": "text/html",
+      "title": "Apache License 2.0"
+    },
+    {
+      "rel": "cite-as",
+      "href": "https://arxiv.org/abs/1505.04597",
+      "type": "text/html",
+      "title": "U-Net architecture reference"
+    },
+    {
+      "rel": "cite-as",
+      "href": "https://arxiv.org/abs/1512.03385",
+      "type": "text/html",
+      "title": "ResNet architecture reference"
+    }
+  ]
+}

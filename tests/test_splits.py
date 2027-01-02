@@ -373,6 +373,15 @@ def test_block_intervals_give_the_change_from_the_baseline_on_the_same_blocks():
     assert same["change"]["recall"] == [0.0, 0.0]
 
 
+@pytest.mark.parametrize("offsets", [(0, 8, 16), (0,), (0, 16), ()], ids=["extra", "missing", "different", "empty"])
+def test_block_intervals_reject_a_baseline_on_different_chips(offsets: tuple[int, ...]):
+    counts = {**block_of_chips(0, 1), **block_of_chips(8, 1)}
+    baseline = {name: values for offset in offsets for name, values in block_of_chips(offset, 1).items()}
+
+    with pytest.raises(ValueError, match="same test chips"):
+        block_intervals(counts, recall, block_size=4, baseline_counts=baseline)
+
+
 @pytest.mark.parametrize("y0", [0, 4], ids=["side", "corner"])
 def test_block_intervals_leave_out_touching_blocks_together(y0: int):
     counts = {**block_of_chips(0, 1), **block_of_chips(4, 0, y0), **block_of_chips(12, 1)}

@@ -288,10 +288,14 @@ def block_intervals(
     standard error, and the interval is the metric plus or minus the t quantile on groups - 1
     degrees of freedom times it. With `baseline_counts` for the same chips, `change` holds intervals
     of each metric minus the base model's. With under 2 groups, or when the whole split or the split
-    without one group can't be scored, `metrics` and `change` are empty. `metrics` raises
-    ZeroDivisionError or ValueError on counts it can't score; it never returns NaN.
+    without one group can't be scored, `metrics` and `change` are empty. A baseline with different
+    test chip names raises ValueError. On counts it can't score, `metrics` raises ZeroDivisionError
+    or ValueError. It never returns NaN.
     """
     from scipy.stats import t
+
+    if baseline_counts is not None and baseline_counts.keys() != counts.keys():
+        raise ValueError("counts and baseline_counts must contain the same test chips")
 
     blocks: dict[tuple[int, int], list[str]] = {}
     for name in counts:

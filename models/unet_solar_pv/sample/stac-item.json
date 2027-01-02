@@ -1,0 +1,116 @@
+{
+  "type": "Feature",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://stac-extensions.github.io/label/v1.0.1/schema.json",
+    "https://stac-extensions.github.io/file/v2.1.0/schema.json",
+    "https://stac-extensions.github.io/version/v1.2.0/schema.json",
+    "https://hotosm.github.io/fAIr-models/schemas/v1.0.0/dataset/schema.json"
+  ],
+  "id": "unet-solar-pv-sample",
+  "geometry": {
+    "type": "MultiPolygon",
+    "coordinates": [
+      [
+        [
+          [
+            7.4319110870361325,
+            10.469247469046563
+          ],
+          [
+            7.433620834350586,
+            10.469247469046563
+          ],
+          [
+            7.433620834350586,
+            10.470928634590292
+          ],
+          [
+            7.4319110870361325,
+            10.470928634590292
+          ],
+          [
+            7.4319110870361325,
+            10.469247469046563
+          ]
+        ]
+      ]
+    ]
+  },
+  "bbox": [
+    7.4319110870361325,
+    10.469247469046563,
+    7.433620834350586,
+    10.470928634590292
+  ],
+  "properties": {
+    "title": "unet-solar-pv-sample",
+    "description": "Sample for the unet_solar_pv pipeline: solar panel arrays traced by hand over the Cbn Quarters drone image of Kaduna, Nigeria (shamaki via OpenAerialMap, May 2025, CC BY 4.0).",
+    "label:type": "vector",
+    "label:tasks": [
+      "semantic-segmentation"
+    ],
+    "label:classes": [
+      {
+        "name": "class",
+        "classes": [
+          "solar_panel"
+        ]
+      }
+    ],
+    "label:properties": [
+      "class"
+    ],
+    "keywords": [
+      "solar",
+      "solar-panel",
+      "photovoltaic",
+      "energy",
+      "semantic-segmentation",
+      "polygon"
+    ],
+    "fair:user_id": "anonymous",
+    "version": "1",
+    "deprecated": false,
+    "providers": [
+      {
+        "name": "anonymous",
+        "roles": [
+          "producer"
+        ]
+      }
+    ],
+    "fair:source_imagery": "https://tiles.openaerialmap.org/6a063f1eaadd51d1db86b61f/0/6a063f1eaadd51d1db86b620/{z}/{x}/{y}",
+    "fair:geometry_type": "polygon",
+    "license": "CC-BY-4.0",
+    "label:description": "Solar panel outlines traced on this image by the model's author, each with class solar_panel (CC BY 4.0).",
+    "created": "2026-12-07T09:32:04.251538+00:00",
+    "updated": "2026-12-07T09:32:04.251538+00:00",
+    "datetime": "2026-12-07T09:32:04.251538Z"
+  },
+  "links": [
+    {
+      "rel": "source",
+      "href": "https://tiles.openaerialmap.org/6a063f1eaadd51d1db86b61f/0/6a063f1eaadd51d1db86b620/{z}/{x}/{y}",
+      "title": "Imagery for input image"
+    }
+  ],
+  "assets": {
+    "chips-image": {
+      "href": "image.tif",
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+      "title": "Chips for input image",
+      "roles": [
+        "data"
+      ]
+    },
+    "labels": {
+      "href": "labels.parquet",
+      "type": "application/vnd.apache.parquet",
+      "title": "Training labels",
+      "roles": [
+        "labels"
+      ]
+    }
+  }
+}

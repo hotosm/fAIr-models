@@ -1,0 +1,7 @@
+# BuildKit uses <Dockerfile>.dockerignore automatically (no repo-level side effects)
+*
+!models/unet_roads/
+models/unet_roads/__pycache__/
+models/unet_roads/sample/
+!models/conftest.py
+!models/test_integration.py

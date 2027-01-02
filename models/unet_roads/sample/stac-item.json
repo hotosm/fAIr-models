@@ -1,0 +1,127 @@
+{
+  "type": "Feature",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://stac-extensions.github.io/label/v1.0.1/schema.json",
+    "https://stac-extensions.github.io/file/v2.1.0/schema.json",
+    "https://stac-extensions.github.io/version/v1.2.0/schema.json",
+    "https://hotosm.github.io/fAIr-models/schemas/v1.0.0/dataset/schema.json"
+  ],
+  "id": "unet-roads-sample",
+  "geometry": {
+    "type": "MultiPolygon",
+    "coordinates": [
+      [
+        [
+          [
+            85.51689834594727,
+            27.63305570068278
+          ],
+          [
+            85.5223777770996,
+            27.63305570068278
+          ],
+          [
+            85.5223777770996,
+            27.63790845244935
+          ],
+          [
+            85.51689834594727,
+            27.63790845244935
+          ],
+          [
+            85.51689834594727,
+            27.63305570068278
+          ]
+        ]
+      ]
+    ]
+  },
+  "bbox": [
+    85.51689834594727,
+    27.63305570068278,
+    85.5223777770996,
+    27.63790845244935
+  ],
+  "properties": {
+    "title": "unet-roads sample: Banepa roads",
+    "description": "Sixty-four OpenAerialMap drone chips of Banepa, Nepal, at zoom 19 with OpenStreetMap highway centrelines, for the fAIr example run and CI.",
+    "label:type": "vector",
+    "label:tasks": [
+      "semantic-segmentation"
+    ],
+    "label:classes": [
+      {
+        "name": "highway",
+        "classes": [
+          "cycleway",
+          "living_street",
+          "path",
+          "primary",
+          "residential",
+          "service",
+          "track",
+          "unclassified"
+        ]
+      }
+    ],
+    "label:properties": [
+      "highway"
+    ],
+    "keywords": [
+      "road",
+      "semantic-segmentation",
+      "line"
+    ],
+    "fair:user_id": "anonymous",
+    "version": "1",
+    "deprecated": false,
+    "providers": [
+      {
+        "name": "Rafael Cardoso",
+        "roles": [
+          "producer"
+        ]
+      },
+      {
+        "name": "OpenStreetMap contributors",
+        "roles": [
+          "licensor"
+        ],
+        "url": "https://www.openstreetmap.org/copyright"
+      }
+    ],
+    "fair:source_imagery": "https://tiles.openaerialmap.org/62d85d11d8499800053796c1/0/62d85d11d8499800053796c2/{z}/{x}/{y}",
+    "fair:geometry_type": "line",
+    "license": "ODbL-1.0",
+    "label:description": "OpenStreetMap highway centrelines inside the chips; OpenStreetMap contributors, ODbL.",
+    "created": "2026-12-21T19:30:17.317294+00:00",
+    "updated": "2026-12-21T19:30:17.317294+00:00",
+    "datetime": "2026-12-21T19:30:17.317294Z"
+  },
+  "links": [
+    {
+      "rel": "source",
+      "href": "https://tiles.openaerialmap.org/62d85d11d8499800053796c1/0/62d85d11d8499800053796c2/{z}/{x}/{y}",
+      "title": "Imagery for input image"
+    }
+  ],
+  "assets": {
+    "chips-image": {
+      "href": "image.tif",
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+      "title": "Chips for input image",
+      "roles": [
+        "data"
+      ]
+    },
+    "labels": {
+      "href": "labels.parquet",
+      "type": "application/vnd.apache.parquet",
+      "title": "Training labels",
+      "roles": [
+        "labels"
+      ]
+    }
+  }
+}
